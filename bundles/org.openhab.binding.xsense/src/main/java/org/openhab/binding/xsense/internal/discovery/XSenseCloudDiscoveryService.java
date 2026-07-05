@@ -28,9 +28,11 @@ import org.openhab.binding.xsense.internal.api.dto.XSenseApiDto.House;
 import org.openhab.binding.xsense.internal.api.dto.XSenseApiDto.Station;
 import org.openhab.binding.xsense.internal.api.dto.XSenseApiDto.StationList;
 import org.openhab.binding.xsense.internal.handler.XSenseAccountHandler;
+import org.openhab.binding.xsense.internal.handler.XSenseHomeHandler;
 import org.openhab.binding.xsense.internal.handler.XSenseStationHandler;
 import org.openhab.core.config.discovery.AbstractThingHandlerDiscoveryService;
 import org.openhab.core.config.discovery.DiscoveryResultBuilder;
+import org.openhab.core.thing.Bridge;
 import org.openhab.core.thing.Thing;
 import org.openhab.core.thing.ThingTypeUID;
 import org.openhab.core.thing.ThingUID;
@@ -42,8 +44,10 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * The {@link XSenseCloudDiscoveryService} discovers the base stations of the X-Sense account and
- * the sensors attached to already configured stations from the cloud inventory.
+ * The {@link XSenseCloudDiscoveryService} discovers the full account tree from the cloud
+ * inventory: homes below the account, base stations below already configured homes and sensors
+ * below already configured stations. Discovery therefore progresses level by level as the user
+ * approves the parent things; each poll re-publishes all levels whose parent exists.
  *
  * @author Markus Michels - Initial contribution
  */
@@ -53,8 +57,9 @@ public class XSenseCloudDiscoveryService extends AbstractThingHandlerDiscoverySe
         implements XSenseAccountHandler.CloudDataListener {
 
     private static final int SCAN_TIMEOUT_SEC = 30;
-    private static final Set<ThingTypeUID> DISCOVERABLE_THING_TYPES = Set.of(THING_TYPE_STATION, THING_TYPE_SMOKE,
-            THING_TYPE_CO, THING_TYPE_SMOKECO, THING_TYPE_HEAT, THING_TYPE_WATER, THING_TYPE_THERMOHYGRO);
+    private static final Set<ThingTypeUID> DISCOVERABLE_THING_TYPES = Set.of(THING_TYPE_HOME, THING_TYPE_STATION,
+            THING_TYPE_SMOKE, THING_TYPE_CO, THING_TYPE_SMOKECO, THING_TYPE_HEAT, THING_TYPE_WATER,
+            THING_TYPE_THERMOHYGRO);
 
     private final Logger logger = LoggerFactory.getLogger(XSenseCloudDiscoveryService.class);
 
@@ -91,18 +96,40 @@ public class XSenseCloudDiscoveryService extends AbstractThingHandlerDiscoverySe
         Map<String, StationList> stationsByHouseId = thingHandler.getStationsByHouseId();
         for (House house : thingHandler.getHouses()) {
             String houseId = house.houseId;
-            StationList stationList = houseId != null ? stationsByHouseId.get(houseId) : null;
-            List<Station> stations = stationList != null ? stationList.stations : null;
-            if (stations == null) {
+            if (houseId == null) {
                 continue;
             }
-            for (Station station : stations) {
-                publishStation(accountUID, house, station);
+            publishHome(accountUID, houseId, house);
+            ThingUID homeUID = findChildThingUID(thingHandler.getThing().getThings(), houseId);
+            if (homeUID == null) {
+                // Home thing not added yet, stations follow once the user has approved it
+                continue;
+            }
+            StationList stationList = stationsByHouseId.get(houseId);
+            List<Station> stations = stationList != null ? stationList.stations : null;
+            if (stations != null) {
+                for (Station station : stations) {
+                    publishStation(homeUID, house, station);
+                }
             }
         }
     }
 
-    private void publishStation(ThingUID accountUID, House house, Station station) {
+    private void publishHome(ThingUID accountUID, String houseId, House house) {
+        Map<String, Object> properties = new HashMap<>();
+        properties.put(CONFIG_HOUSE_ID, houseId);
+        String houseName = house.houseName;
+        if (houseName != null) {
+            properties.put(PROPERTY_HOUSE_NAME, houseName);
+        }
+
+        ThingUID homeUID = new ThingUID(THING_TYPE_HOME, accountUID, houseId);
+        String label = "X-Sense Home " + (houseName != null ? houseName : houseId);
+        thingDiscovered(DiscoveryResultBuilder.create(homeUID).withBridge(accountUID).withLabel(label)
+                .withProperties(properties).withRepresentationProperty(CONFIG_HOUSE_ID).build());
+    }
+
+    private void publishStation(ThingUID homeUID, House house, Station station) {
         String stationSn = station.stationSn;
         if (stationSn == null) {
             return;
@@ -114,22 +141,18 @@ public class XSenseCloudDiscoveryService extends AbstractThingHandlerDiscoverySe
         if (category != null) {
             properties.put(Thing.PROPERTY_MODEL_ID, category);
         }
-        String houseId = house.houseId;
-        if (houseId != null) {
-            properties.put(PROPERTY_HOUSE_ID, houseId);
-        }
         String houseName = house.houseName;
         if (houseName != null) {
             properties.put(PROPERTY_HOUSE_NAME, houseName);
         }
 
-        ThingUID stationUID = new ThingUID(THING_TYPE_STATION, accountUID, stationSn);
+        ThingUID stationUID = new ThingUID(THING_TYPE_STATION, homeUID, stationSn);
         String stationName = station.stationName;
         String label = "X-Sense Base Station " + (stationName != null ? stationName : stationSn);
-        thingDiscovered(DiscoveryResultBuilder.create(stationUID).withBridge(accountUID).withLabel(label)
+        thingDiscovered(DiscoveryResultBuilder.create(stationUID).withBridge(homeUID).withLabel(label)
                 .withProperties(properties).withRepresentationProperty(Thing.PROPERTY_SERIAL_NUMBER).build());
 
-        publishDevices(station, findStationThingUID(stationSn));
+        publishDevices(station, findStationThingUID(homeUID, stationSn));
     }
 
     /**
@@ -170,12 +193,27 @@ public class XSenseCloudDiscoveryService extends AbstractThingHandlerDiscoverySe
         }
     }
 
-    private @Nullable ThingUID findStationThingUID(String stationSn) {
-        for (Thing thing : thingHandler.getThing().getThings()) {
+    private static @Nullable ThingUID findChildThingUID(List<Thing> things, String houseId) {
+        for (Thing thing : things) {
             ThingHandler handler = thing.getHandler();
-            if (handler instanceof XSenseStationHandler stationHandler
-                    && stationSn.equals(stationHandler.getStationSn())) {
+            if (handler instanceof XSenseHomeHandler homeHandler && houseId.equals(homeHandler.getHouseId())) {
                 return thing.getUID();
+            }
+        }
+        return null;
+    }
+
+    private @Nullable ThingUID findStationThingUID(ThingUID homeUID, String stationSn) {
+        for (Thing homeThing : thingHandler.getThing().getThings()) {
+            if (!homeThing.getUID().equals(homeUID) || !(homeThing instanceof Bridge bridge)) {
+                continue;
+            }
+            for (Thing thing : bridge.getThings()) {
+                ThingHandler handler = thing.getHandler();
+                if (handler instanceof XSenseStationHandler stationHandler
+                        && stationSn.equals(stationHandler.getStationSn())) {
+                    return thing.getUID();
+                }
             }
         }
         return null;

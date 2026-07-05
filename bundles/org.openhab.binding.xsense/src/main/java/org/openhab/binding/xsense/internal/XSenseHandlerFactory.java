@@ -14,10 +14,14 @@ package org.openhab.binding.xsense.internal;
 
 import static org.openhab.binding.xsense.internal.XSenseBindingConstants.*;
 
+import java.util.Map;
+
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.eclipse.jetty.client.HttpClient;
+import org.openhab.binding.xsense.internal.config.XSenseBindingConfiguration;
 import org.openhab.binding.xsense.internal.handler.XSenseAccountHandler;
+import org.openhab.binding.xsense.internal.handler.XSenseHomeHandler;
 import org.openhab.binding.xsense.internal.handler.XSenseSensorHandler;
 import org.openhab.binding.xsense.internal.handler.XSenseStationHandler;
 import org.openhab.core.io.net.http.HttpClientFactory;
@@ -29,6 +33,7 @@ import org.openhab.core.thing.binding.ThingHandler;
 import org.openhab.core.thing.binding.ThingHandlerFactory;
 import org.osgi.service.component.annotations.Activate;
 import org.osgi.service.component.annotations.Component;
+import org.osgi.service.component.annotations.Modified;
 import org.osgi.service.component.annotations.Reference;
 
 /**
@@ -42,10 +47,18 @@ import org.osgi.service.component.annotations.Reference;
 public class XSenseHandlerFactory extends BaseThingHandlerFactory {
 
     private final HttpClient httpClient;
+    // Volatile for safe publication after @Modified callbacks
+    private volatile XSenseBindingConfiguration bindingConfig = new XSenseBindingConfiguration();
 
     @Activate
-    public XSenseHandlerFactory(@Reference HttpClientFactory httpClientFactory) {
+    public XSenseHandlerFactory(@Reference HttpClientFactory httpClientFactory, Map<String, Object> properties) {
         httpClient = httpClientFactory.getCommonHttpClient();
+        bindingConfig = XSenseBindingConfiguration.fromConfig(properties);
+    }
+
+    @Modified
+    protected void modified(Map<String, Object> properties) {
+        bindingConfig = XSenseBindingConfiguration.fromConfig(properties);
     }
 
     @Override
@@ -58,7 +71,11 @@ public class XSenseHandlerFactory extends BaseThingHandlerFactory {
         ThingTypeUID thingTypeUID = thing.getThingTypeUID();
 
         if (THING_TYPE_ACCOUNT.equals(thingTypeUID)) {
-            return new XSenseAccountHandler((Bridge) thing, httpClient);
+            // Supplier so that later binding configuration changes reach existing handlers
+            return new XSenseAccountHandler((Bridge) thing, httpClient, () -> bindingConfig);
+        }
+        if (THING_TYPE_HOME.equals(thingTypeUID)) {
+            return new XSenseHomeHandler((Bridge) thing);
         }
         if (THING_TYPE_STATION.equals(thingTypeUID)) {
             return new XSenseStationHandler((Bridge) thing);

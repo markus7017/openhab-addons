@@ -32,6 +32,7 @@ public class XSenseBindingConstants {
 
     // Bridge Thing Type UIDs
     public static final ThingTypeUID THING_TYPE_ACCOUNT = new ThingTypeUID(BINDING_ID, "account");
+    public static final ThingTypeUID THING_TYPE_HOME = new ThingTypeUID(BINDING_ID, "home");
     public static final ThingTypeUID THING_TYPE_STATION = new ThingTypeUID(BINDING_ID, "station");
 
     // Sensor Thing Type UIDs
@@ -45,8 +46,8 @@ public class XSenseBindingConstants {
     public static final Set<ThingTypeUID> SENSOR_THING_TYPES = Set.of(THING_TYPE_SMOKE, THING_TYPE_CO,
             THING_TYPE_SMOKECO, THING_TYPE_HEAT, THING_TYPE_WATER, THING_TYPE_THERMOHYGRO);
 
-    public static final Set<ThingTypeUID> SUPPORTED_THING_TYPES = Set.of(THING_TYPE_ACCOUNT, THING_TYPE_STATION,
-            THING_TYPE_SMOKE, THING_TYPE_CO, THING_TYPE_SMOKECO, THING_TYPE_HEAT, THING_TYPE_WATER,
+    public static final Set<ThingTypeUID> SUPPORTED_THING_TYPES = Set.of(THING_TYPE_ACCOUNT, THING_TYPE_HOME,
+            THING_TYPE_STATION, THING_TYPE_SMOKE, THING_TYPE_CO, THING_TYPE_SMOKECO, THING_TYPE_HEAT, THING_TYPE_WATER,
             THING_TYPE_THERMOHYGRO);
 
     /**
@@ -72,6 +73,7 @@ public class XSenseBindingConstants {
 
     // Thing configuration parameters
     public static final String CONFIG_DEVICE_SN = "deviceSn";
+    public static final String CONFIG_HOUSE_ID = "houseId";
     public static final String CONFIG_STATION_SN = "stationSn";
 
     // Thing properties
@@ -80,6 +82,10 @@ public class XSenseBindingConstants {
     public static final String PROPERTY_HOUSE_NAME = "houseName";
     public static final String PROPERTY_ROOM_NAME = "roomName";
     public static final String PROPERTY_STATION_SN = "stationSn";
+    public static final String PROPERTY_UNIQUE_ID = "uniqueId";
+
+    // Channels
+    public static final String CHANNEL_PATH = "info#path";
 
     /**
      * Returns the thing type for an X-Sense model code or null for unsupported models.

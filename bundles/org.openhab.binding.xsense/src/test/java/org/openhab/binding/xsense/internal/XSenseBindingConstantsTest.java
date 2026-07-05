@@ -44,7 +44,8 @@ public class XSenseBindingConstantsTest {
     public void supportedThingTypesContainAllSensorAndBridgeTypes() {
         assertTrue(SUPPORTED_THING_TYPES.containsAll(SENSOR_THING_TYPES));
         assertTrue(SUPPORTED_THING_TYPES.contains(THING_TYPE_ACCOUNT));
+        assertTrue(SUPPORTED_THING_TYPES.contains(THING_TYPE_HOME));
         assertTrue(SUPPORTED_THING_TYPES.contains(THING_TYPE_STATION));
-        assertEquals(SENSOR_THING_TYPES.size() + 2, SUPPORTED_THING_TYPES.size());
+        assertEquals(SENSOR_THING_TYPES.size() + 3, SUPPORTED_THING_TYPES.size());
     }
 }

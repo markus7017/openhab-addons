@@ -22,9 +22,34 @@
 			</parameter>
 			<parameter name="refreshInterval" type="integer" unit="s" min="30">
 				<label>Refresh Interval</label>
-				<description>Interval in seconds for polling the device inventory from the X-Sense cloud.</description>
-				<default>300</default>
+				<description>Interval in seconds for polling the device inventory from the X-Sense cloud. If not set, the
+					default
+					from the binding configuration applies.</description>
 				<advanced>true</advanced>
+			</parameter>
+		</config-description>
+	</bridge-type>
+
+	<!-- Home Bridge -->
+	<bridge-type id="home">
+		<supported-bridge-type-refs>
+			<bridge-type-ref id="account"/>
+		</supported-bridge-type-refs>
+
+		<label>X-Sense Home</label>
+		<description>A home (house) registered in the X-Sense account, grouping its base stations and
+			sensors.</description>
+
+		<channel-groups>
+			<channel-group id="info" typeId="info"/>
+		</channel-groups>
+
+		<representation-property>houseId</representation-property>
+
+		<config-description>
+			<parameter name="houseId" type="text" required="true">
+				<label>House ID</label>
+				<description>Identifier of the home in the X-Sense cloud.</description>
 			</parameter>
 		</config-description>
 	</bridge-type>
@@ -32,12 +57,16 @@
 	<!-- Base Station Bridge -->
 	<bridge-type id="station">
 		<supported-bridge-type-refs>
-			<bridge-type-ref id="account"/>
+			<bridge-type-ref id="home"/>
 		</supported-bridge-type-refs>
 
 		<label>X-Sense Base Station</label>
 		<description>X-Sense base station (e.g. SBS50) connecting the battery powered sensors to the X-Sense
 			cloud.</description>
+
+		<channel-groups>
+			<channel-group id="info" typeId="info"/>
+		</channel-groups>
 
 		<representation-property>serialNumber</representation-property>
 
@@ -60,6 +89,7 @@
 		<semantic-equipment-tag>SmokeDetector</semantic-equipment-tag>
 
 		<channel-groups>
+			<channel-group id="info" typeId="info"/>
 			<channel-group id="device" typeId="device"/>
 			<channel-group id="alarm" typeId="alarm-smoke"/>
 			<channel-group id="control" typeId="control"/>
@@ -85,6 +115,7 @@
 		<semantic-equipment-tag>COSensor</semantic-equipment-tag>
 
 		<channel-groups>
+			<channel-group id="info" typeId="info"/>
 			<channel-group id="device" typeId="device"/>
 			<channel-group id="alarm" typeId="alarm-co"/>
 			<channel-group id="control" typeId="control"/>
@@ -110,6 +141,7 @@
 		<semantic-equipment-tag>SmokeDetector</semantic-equipment-tag>
 
 		<channel-groups>
+			<channel-group id="info" typeId="info"/>
 			<channel-group id="device" typeId="device"/>
 			<channel-group id="alarm" typeId="alarm-smokeco"/>
 			<channel-group id="control" typeId="control"/>
@@ -135,6 +167,7 @@
 		<semantic-equipment-tag>HeatDetector</semantic-equipment-tag>
 
 		<channel-groups>
+			<channel-group id="info" typeId="info"/>
 			<channel-group id="device" typeId="device"/>
 			<channel-group id="control" typeId="control"/>
 		</channel-groups>
@@ -159,6 +192,7 @@
 		<semantic-equipment-tag>LeakSensor</semantic-equipment-tag>
 
 		<channel-groups>
+			<channel-group id="info" typeId="info"/>
 			<channel-group id="device" typeId="device"/>
 			<channel-group id="alarm" typeId="alarm-water"/>
 			<channel-group id="control" typeId="control"/>
@@ -184,6 +218,7 @@
 		<semantic-equipment-tag>Sensor</semantic-equipment-tag>
 
 		<channel-groups>
+			<channel-group id="info" typeId="info"/>
 			<channel-group id="device" typeId="device"/>
 			<channel-group id="sensor" typeId="sensor-th"/>
 		</channel-groups>
@@ -199,6 +234,14 @@
 	</thing-type>
 
 	<!-- Channel Group Types -->
+	<channel-group-type id="info">
+		<label>Information</label>
+		<description>General information about the device and its place in the account hierarchy.</description>
+		<channels>
+			<channel id="path" typeId="path"/>
+		</channels>
+	</channel-group-type>
+
 	<channel-group-type id="device">
 		<label>Device Status</label>
 		<description>General device status information.</description>
@@ -262,6 +305,14 @@
 	</channel-group-type>
 
 	<!-- Channel Types -->
+	<channel-type id="path" advanced="true">
+		<item-type>String</item-type>
+		<label>Hierarchy Path</label>
+		<description>JSON describing where this thing belongs in the account/home/station/device hierarchy, e.g.
+			{"account":"a@b.c","home":{"id":"h1","name":"Home"},"station":{"sn":"SN1","name":"Hall"}}.</description>
+		<state readOnly="true"/>
+	</channel-type>
+
 	<channel-type id="signal">
 		<item-type>Number</item-type>
 		<label>Signal Strength</label>

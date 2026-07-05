@@ -12,15 +12,21 @@
  */
 package org.openhab.binding.xsense.internal.handler;
 
+import static org.openhab.binding.xsense.internal.XSenseBindingConstants.CHANNEL_PATH;
+
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.xsense.internal.XSenseBindingConstants;
 import org.openhab.binding.xsense.internal.api.dto.XSenseApiDto.Device;
 import org.openhab.binding.xsense.internal.config.XSenseDeviceConfiguration;
+import org.openhab.core.library.types.StringType;
 import org.openhab.core.thing.Bridge;
+import org.openhab.core.thing.Channel;
 import org.openhab.core.thing.ChannelUID;
 import org.openhab.core.thing.Thing;
 import org.openhab.core.thing.ThingStatus;
@@ -29,6 +35,7 @@ import org.openhab.core.thing.ThingStatusInfo;
 import org.openhab.core.thing.binding.BaseThingHandler;
 import org.openhab.core.types.Command;
 import org.openhab.core.types.RefreshType;
+import org.openhab.core.types.State;
 
 /**
  * The {@link XSenseSensorHandler} represents a sensor attached to an X-Sense base station (smoke,
@@ -42,6 +49,8 @@ public class XSenseSensorHandler extends BaseThingHandler {
 
     // Written in initialize(), read via getDeviceSn() from the station handler's update path
     private volatile XSenseDeviceConfiguration config = new XSenseDeviceConfiguration();
+    private final Map<String, State> channelCache = new ConcurrentHashMap<>();
+    private final XSenseChannelLabeler labeler = new XSenseChannelLabeler();
 
     public XSenseSensorHandler(Thing thing) {
         super(thing);
@@ -61,9 +70,10 @@ public class XSenseSensorHandler extends BaseThingHandler {
     @Override
     public void handleCommand(ChannelUID channelUID, Command command) {
         if (command instanceof RefreshType) {
+            channelCache.remove(channelUID.getId());
             Bridge bridge = getBridge();
             if (bridge != null && bridge.getHandler() instanceof XSenseStationHandler stationHandler) {
-                stationHandler.handleCommand(channelUID, command);
+                stationHandler.requestRefresh();
             }
         }
     }
@@ -82,17 +92,30 @@ public class XSenseSensorHandler extends BaseThingHandler {
     /**
      * Called by the station handler after each inventory poll with the matching device data or
      * null when the device is no longer attached to the station.
+     *
+     * @param device the device data or null
+     * @param stationPath the hierarchy path of the station this sensor belongs to
      */
-    public void updateFromCloud(@Nullable Device device) {
+    public void updateFromCloud(@Nullable Device device, XSensePath stationPath) {
         if (device == null) {
             updateStatus(ThingStatus.OFFLINE, ThingStatusDetail.GONE, "@text/offline.device-not-found");
             return;
         }
-        updateProperties(device);
+        XSensePath path = stationPath.withDevice(config.deviceSn, device.deviceName);
+        updateProperties(device, path);
+        applyChannelLabels(device.deviceName);
         updateStatus(ThingStatus.ONLINE);
+        updateChannel(CHANNEL_PATH, new StringType(path.toJson()));
     }
 
-    private void updateProperties(Device device) {
+    private void applyChannelLabels(@Nullable String name) {
+        List<Channel> channels = labeler.relabel(getThing(), name);
+        if (channels != null) {
+            updateThing(editThing().withChannels(channels).build());
+        }
+    }
+
+    private void updateProperties(Device device, XSensePath path) {
         Map<String, String> properties = new HashMap<>();
         String deviceType = device.deviceType;
         if (deviceType != null) {
@@ -104,6 +127,13 @@ public class XSenseSensorHandler extends BaseThingHandler {
         }
         properties.put(Thing.PROPERTY_SERIAL_NUMBER, config.deviceSn);
         properties.put(Thing.PROPERTY_VENDOR, "X-Sense");
+        properties.put(XSenseBindingConstants.PROPERTY_UNIQUE_ID, path.getUniqueId());
         updateProperties(properties);
+    }
+
+    private void updateChannel(String channelId, State state) {
+        if (!state.equals(channelCache.put(channelId, state))) {
+            updateState(channelId, state);
+        }
     }
 }
