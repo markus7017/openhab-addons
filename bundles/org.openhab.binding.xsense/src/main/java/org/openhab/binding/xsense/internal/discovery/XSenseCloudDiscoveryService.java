@@ -23,6 +23,7 @@ import java.util.Set;
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.xsense.internal.XSenseBindingConstants;
+import org.openhab.binding.xsense.internal.api.XSenseDtoUtil;
 import org.openhab.binding.xsense.internal.api.dto.XSenseApiDto.Device;
 import org.openhab.binding.xsense.internal.api.dto.XSenseApiDto.House;
 import org.openhab.binding.xsense.internal.api.dto.XSenseApiDto.Station;
@@ -91,6 +92,11 @@ public class XSenseCloudDiscoveryService extends AbstractThingHandlerDiscoverySe
         publishResults();
     }
 
+    /**
+     * Publishes discovery results for every level whose parent thing already exists: homes are
+     * always published below the account, stations only below an already added home, sensors only
+     * below an already added station (see {@link #publishDevices}).
+     */
     private void publishResults() {
         ThingUID accountUID = thingHandler.getThing().getUID();
         Map<String, StationList> stationsByHouseId = thingHandler.getStationsByHouseId();
@@ -115,6 +121,10 @@ public class XSenseCloudDiscoveryService extends AbstractThingHandlerDiscoverySe
         }
     }
 
+    /**
+     * Publishes a home discovery result below the account. Homes have no prerequisite and are
+     * therefore always published once they appear in the account's house list.
+     */
     private void publishHome(ThingUID accountUID, String houseId, House house) {
         Map<String, Object> properties = new HashMap<>();
         properties.put(CONFIG_HOUSE_ID, houseId);
@@ -124,11 +134,15 @@ public class XSenseCloudDiscoveryService extends AbstractThingHandlerDiscoverySe
         }
 
         ThingUID homeUID = new ThingUID(THING_TYPE_HOME, accountUID, houseId);
-        String label = "X-Sense Home " + (houseName != null ? houseName : houseId);
+        String label = "X-Sense Home " + XSenseDtoUtil.orDefault(houseName, houseId);
         thingDiscovered(DiscoveryResultBuilder.create(homeUID).withBridge(accountUID).withLabel(label)
                 .withProperties(properties).withRepresentationProperty(CONFIG_HOUSE_ID).build());
     }
 
+    /**
+     * Publishes a station discovery result below the given (already existing) home thing, then
+     * attempts to publish its devices in case the station itself has already been added too.
+     */
     private void publishStation(ThingUID homeUID, House house, Station station) {
         String stationSn = station.stationSn;
         if (stationSn == null) {
@@ -148,7 +162,7 @@ public class XSenseCloudDiscoveryService extends AbstractThingHandlerDiscoverySe
 
         ThingUID stationUID = new ThingUID(THING_TYPE_STATION, homeUID, stationSn);
         String stationName = station.stationName;
-        String label = "X-Sense Base Station " + (stationName != null ? stationName : stationSn);
+        String label = "X-Sense Base Station " + XSenseDtoUtil.orDefault(stationName, stationSn);
         thingDiscovered(DiscoveryResultBuilder.create(stationUID).withBridge(homeUID).withLabel(label)
                 .withProperties(properties).withRepresentationProperty(Thing.PROPERTY_SERIAL_NUMBER).build());
 
@@ -186,13 +200,16 @@ public class XSenseCloudDiscoveryService extends AbstractThingHandlerDiscoverySe
             }
 
             String deviceName = device.deviceName;
-            String label = "X-Sense " + deviceType + " " + (deviceName != null ? deviceName : deviceSn);
+            String label = "X-Sense " + deviceType + " " + XSenseDtoUtil.orDefault(deviceName, deviceSn);
             thingDiscovered(DiscoveryResultBuilder.create(new ThingUID(thingTypeUID, stationUID, deviceSn))
                     .withBridge(stationUID).withLabel(label).withProperties(properties)
                     .withRepresentationProperty(Thing.PROPERTY_SERIAL_NUMBER).build());
         }
     }
 
+    /**
+     * Finds the thing UID of the home thing with the given houseId among the account's children.
+     */
     private static @Nullable ThingUID findChildThingUID(List<Thing> things, String houseId) {
         for (Thing thing : things) {
             ThingHandler handler = thing.getHandler();
@@ -203,6 +220,10 @@ public class XSenseCloudDiscoveryService extends AbstractThingHandlerDiscoverySe
         return null;
     }
 
+    /**
+     * Finds the thing UID of the station thing with the given serial number among the children of
+     * the home identified by homeUID.
+     */
     private @Nullable ThingUID findStationThingUID(ThingUID homeUID, String stationSn) {
         for (Thing homeThing : thingHandler.getThing().getThings()) {
             if (!homeThing.getUID().equals(homeUID) || !(homeThing instanceof Bridge bridge)) {

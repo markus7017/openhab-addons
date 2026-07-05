@@ -90,13 +90,16 @@ public class XSenseSensorHandler extends BaseThingHandler {
     }
 
     /**
-     * Called by the station handler after each inventory poll with the matching device data or
-     * null when the device is no longer attached to the station.
+     * Applies the current inventory data to this thing: status, properties and path channel. This
+     * is the single state-application entry point for the sensor level, called by the station
+     * handler after each inventory poll. It is intentionally source-agnostic: the upcoming MQTT/WSS
+     * live-update phase will feed live alarm/measurement channels separately, but presence and
+     * property changes are expected to keep flowing through this same method.
      *
-     * @param device the device data or null
+     * @param device the device data, or null when the device is no longer attached to the station
      * @param stationPath the hierarchy path of the station this sensor belongs to
      */
-    public void updateFromCloud(@Nullable Device device, XSensePath stationPath) {
+    public void updateFromInventory(@Nullable Device device, XSensePath stationPath) {
         if (device == null) {
             updateStatus(ThingStatus.OFFLINE, ThingStatusDetail.GONE, "@text/offline.device-not-found");
             return;
@@ -131,6 +134,10 @@ public class XSenseSensorHandler extends BaseThingHandler {
         updateProperties(properties);
     }
 
+    /**
+     * Publishes the channel state only when it differs from the last known value, avoiding
+     * redundant event bus traffic on unchanged inventory polls.
+     */
     private void updateChannel(String channelId, State state) {
         if (!state.equals(channelCache.put(channelId, state))) {
             updateState(channelId, state);

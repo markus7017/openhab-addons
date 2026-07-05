@@ -102,10 +102,17 @@ public class XSenseHomeHandler extends BaseBridgeHandler {
     }
 
     /**
-     * Called by the account handler after each inventory poll with the matching house data or
-     * null when the house is no longer part of the account.
+     * Applies the current inventory data to this thing: status, properties, path channel and
+     * propagation to child station handlers. This is the single state-application entry point for
+     * the home level, called by the account handler after each inventory poll. It is intentionally
+     * source-agnostic: a later MQTT/WSS live-update phase can feed presence/config changes through
+     * the same method instead of introducing a parallel update path.
+     *
+     * @param house the house data, or null when the house is no longer part of the account
+     * @param stationList the stations of the house, or null when unavailable
+     * @param accountId the id of the owning account (email), used to build the path channel
      */
-    public void updateFromCloud(@Nullable House house, @Nullable StationList stationList, String accountId) {
+    public void updateFromInventory(@Nullable House house, @Nullable StationList stationList, String accountId) {
         if (house == null) {
             updateStatus(ThingStatus.OFFLINE, ThingStatusDetail.GONE, "@text/offline.home-not-found");
             return;
@@ -141,7 +148,7 @@ public class XSenseHomeHandler extends BaseBridgeHandler {
         for (Thing thing : getThing().getThings()) {
             ThingHandler handler = thing.getHandler();
             if (handler instanceof XSenseStationHandler stationHandler) {
-                stationHandler.updateFromCloud(findStation(stations, stationHandler.getStationSn()), path);
+                stationHandler.updateFromInventory(findStation(stations, stationHandler.getStationSn()), path);
             }
         }
     }
@@ -157,6 +164,10 @@ public class XSenseHomeHandler extends BaseBridgeHandler {
         return null;
     }
 
+    /**
+     * Publishes the channel state only when it differs from the last known value, avoiding
+     * redundant event bus traffic on unchanged inventory polls.
+     */
     private void updateChannel(String channelId, State state) {
         if (!state.equals(channelCache.put(channelId, state))) {
             updateState(channelId, state);
