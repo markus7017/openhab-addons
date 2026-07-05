@@ -5,6 +5,8 @@
 
 	<type>binding</type>
 	<name>X-Sense Binding</name>
-	<description>This is the binding for X-Sense.</description>
+	<description>Integrates X-Sense smoke, carbon monoxide, heat and water leak detectors as well as thermo-hygrometers
+		connected through an X-Sense base station (e.g. SBS50) using the X-Sense cloud.</description>
+	<connection>cloud</connection>
 
 </addon:addon>

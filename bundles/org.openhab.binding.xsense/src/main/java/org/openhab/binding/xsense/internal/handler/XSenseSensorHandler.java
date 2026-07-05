@@ -1,0 +1,109 @@
+/*
+ * Copyright (c) 2010-2026 Contributors to the openHAB project
+ *
+ * See the NOTICE file(s) distributed with this work for additional
+ * information.
+ *
+ * This program and the accompanying materials are made available under the
+ * terms of the Eclipse Public License 2.0 which is available at
+ * http://www.eclipse.org/legal/epl-2.0
+ *
+ * SPDX-License-Identifier: EPL-2.0
+ */
+package org.openhab.binding.xsense.internal.handler;
+
+import java.util.HashMap;
+import java.util.Map;
+
+import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jdt.annotation.Nullable;
+import org.openhab.binding.xsense.internal.XSenseBindingConstants;
+import org.openhab.binding.xsense.internal.api.dto.XSenseApiDto.Device;
+import org.openhab.binding.xsense.internal.config.XSenseDeviceConfiguration;
+import org.openhab.core.thing.Bridge;
+import org.openhab.core.thing.ChannelUID;
+import org.openhab.core.thing.Thing;
+import org.openhab.core.thing.ThingStatus;
+import org.openhab.core.thing.ThingStatusDetail;
+import org.openhab.core.thing.ThingStatusInfo;
+import org.openhab.core.thing.binding.BaseThingHandler;
+import org.openhab.core.types.Command;
+import org.openhab.core.types.RefreshType;
+
+/**
+ * The {@link XSenseSensorHandler} represents a sensor attached to an X-Sense base station (smoke,
+ * CO, heat, water leak or thermo-hygrometer). In the current phase it maintains the thing status
+ * and properties from the cloud inventory; live channel states follow with the MQTT shadow phase.
+ *
+ * @author Markus Michels - Initial contribution
+ */
+@NonNullByDefault
+public class XSenseSensorHandler extends BaseThingHandler {
+
+    // Written in initialize(), read via getDeviceSn() from the station handler's update path
+    private volatile XSenseDeviceConfiguration config = new XSenseDeviceConfiguration();
+
+    public XSenseSensorHandler(Thing thing) {
+        super(thing);
+    }
+
+    @Override
+    public void initialize() {
+        config = getConfigAs(XSenseDeviceConfiguration.class);
+        if (config.deviceSn.isBlank()) {
+            updateStatus(ThingStatus.OFFLINE, ThingStatusDetail.CONFIGURATION_ERROR,
+                    "@text/offline.config-error-device-sn");
+            return;
+        }
+        updateStatus(ThingStatus.UNKNOWN);
+    }
+
+    @Override
+    public void handleCommand(ChannelUID channelUID, Command command) {
+        if (command instanceof RefreshType) {
+            Bridge bridge = getBridge();
+            if (bridge != null && bridge.getHandler() instanceof XSenseStationHandler stationHandler) {
+                stationHandler.handleCommand(channelUID, command);
+            }
+        }
+    }
+
+    @Override
+    public void bridgeStatusChanged(ThingStatusInfo bridgeStatusInfo) {
+        if (bridgeStatusInfo.getStatus() != ThingStatus.ONLINE) {
+            updateStatus(ThingStatus.OFFLINE, ThingStatusDetail.BRIDGE_OFFLINE);
+        }
+    }
+
+    public String getDeviceSn() {
+        return config.deviceSn;
+    }
+
+    /**
+     * Called by the station handler after each inventory poll with the matching device data or
+     * null when the device is no longer attached to the station.
+     */
+    public void updateFromCloud(@Nullable Device device) {
+        if (device == null) {
+            updateStatus(ThingStatus.OFFLINE, ThingStatusDetail.GONE, "@text/offline.device-not-found");
+            return;
+        }
+        updateProperties(device);
+        updateStatus(ThingStatus.ONLINE);
+    }
+
+    private void updateProperties(Device device) {
+        Map<String, String> properties = new HashMap<>();
+        String deviceType = device.deviceType;
+        if (deviceType != null) {
+            properties.put(Thing.PROPERTY_MODEL_ID, deviceType);
+        }
+        String roomName = device.roomName;
+        if (roomName != null) {
+            properties.put(XSenseBindingConstants.PROPERTY_ROOM_NAME, roomName);
+        }
+        properties.put(Thing.PROPERTY_SERIAL_NUMBER, config.deviceSn);
+        properties.put(Thing.PROPERTY_VENDOR, "X-Sense");
+        updateProperties(properties);
+    }
+}
