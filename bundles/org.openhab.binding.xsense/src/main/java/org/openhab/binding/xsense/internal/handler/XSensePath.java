@@ -48,18 +48,34 @@ public class XSensePath {
         this.deviceName = deviceName;
     }
 
+    /**
+     * Creates the root path for an account (email address).
+     */
     public static XSensePath account(String account) {
         return new XSensePath(account, null, null, null, null, null, null);
     }
 
+    /**
+     * Returns a new path with the home level appended; deeper levels are dropped, this builds a
+     * path for a home entity itself or as the base for {@link #withStation}.
+     */
     public XSensePath withHome(String homeId, @Nullable String homeName) {
         return new XSensePath(account, homeId, homeName, null, null, null, null);
     }
 
+    /**
+     * Returns a new path with the station level appended; deeper levels are dropped, this builds a
+     * path for a station entity itself or as the base for {@link #withDevice}. Must be called on a
+     * path that already has a home level.
+     */
     public XSensePath withStation(String stationSn, @Nullable String stationName) {
         return new XSensePath(account, homeId, homeName, stationSn, stationName, null, null);
     }
 
+    /**
+     * Returns a new path with the device level appended, building the full path for a sensor
+     * entity. Must be called on a path that already has home and station levels.
+     */
     public XSensePath withDevice(String deviceSn, @Nullable String deviceName) {
         return new XSensePath(account, homeId, homeName, stationSn, stationName, deviceSn, deviceName);
     }

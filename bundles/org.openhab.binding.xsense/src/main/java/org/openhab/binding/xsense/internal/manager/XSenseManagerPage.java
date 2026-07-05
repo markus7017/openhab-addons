@@ -32,14 +32,20 @@ public class XSenseManagerPage {
      * One row of the manager table; level controls the tree indentation (0 = account).
      */
     public static class Row {
+        /** Tree indentation depth: 0 = account, 1 = home, 2 = station, 3 = sensor. */
         public final int level;
         public final String uid;
+        /** Thing type id, e.g. "account" or "smoke". */
         public final String type;
         public final String label;
+        /** Thing status name, e.g. "ONLINE"; drives the status badge CSS class. */
         public final String status;
+        /** Status detail text, e.g. an offline reason; empty when not applicable. */
         public final String statusDetail;
+        /** Pre-formatted, credential-masked configuration summary. */
         public final String config;
         public final String uniqueId;
+        /** Whether to render the rescan/reconnect action buttons (account rows only). */
         public final boolean accountActions;
 
         public Row(int level, String uid, String type, String label, String status, String statusDetail, String config,

@@ -80,6 +80,22 @@ All sensor things (`smoke`, `co`, `smokeco`, `heat`, `water`, `thermohygro`) sha
 |----------|------|-----------------------------|---------|----------|----------|
 | deviceSn | text | Serial number of the sensor | N/A     | yes      | no       |
 
+### Full Example (`.things` file)
+
+Things can be created through auto-discovery (see below) or manually via a `.things` file.
+The `deviceSn`/`stationSn`/`houseId` values are taken from the X-Sense app or from a discovered thing's properties.
+
+```java
+Bridge xsense:account:myaccount "My X-Sense Account" [ email="user@example.com", password="secret" ] {
+    Bridge home h1a2b3 "My Home" [ houseId="h1a2b3" ] {
+        Bridge station sbs50 "Hallway Base Station" [ stationSn="SBS50-1234" ] {
+            Thing smoke kitchen "Kitchen Smoke Detector" [ deviceSn="DEV567" ]
+            Thing thermohygro living "Living Room Sensor" [ deviceSn="DEV890" ]
+        }
+    }
+}
+```
+
 ## Channels
 
 Channels are organized in channel groups.

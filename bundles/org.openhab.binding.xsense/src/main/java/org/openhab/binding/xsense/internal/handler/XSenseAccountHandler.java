@@ -174,6 +174,10 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
         return apiClient.isLoggedIn();
     }
 
+    /**
+     * Performs the Cognito login and, on success, starts inventory polling. On failure, either
+     * gives up (bad credentials) or schedules a reconnect with exponential backoff.
+     */
     private synchronized void connect() {
         if (disposed) {
             return;
@@ -215,6 +219,11 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
         return bindingConfig.get().refreshInterval;
     }
 
+    /**
+     * Fetches the current house/station inventory, replaces the snapshot atomically and notifies
+     * home handlers and the discovery service. On an authentication failure, stops polling and
+     * schedules a reconnect; other failures leave polling running for the next attempt.
+     */
     private synchronized void poll() {
         if (disposed || !apiClient.isLoggedIn()) {
             // Initial login still pending or session lost, connect()/reconnect handles this case
@@ -252,13 +261,16 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
         }
     }
 
+    /**
+     * Pushes the latest inventory snapshot to every home child handler, matched by houseId.
+     */
     private void notifyHomeHandlers() {
         Inventory snapshot = inventory;
         for (Thing thing : getThing().getThings()) {
             ThingHandler handler = thing.getHandler();
             if (handler instanceof XSenseHomeHandler homeHandler) {
                 String houseId = homeHandler.getHouseId();
-                homeHandler.updateFromCloud(findHouse(snapshot.houses, houseId),
+                homeHandler.updateFromInventory(findHouse(snapshot.houses, houseId),
                         snapshot.stationsByHouseId.get(houseId), getAccountId());
             }
         }
@@ -273,6 +285,10 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
         return null;
     }
 
+    /**
+     * Schedules the next {@link #connect()} attempt with exponential backoff, doubling the delay
+     * up to {@link #RETRY_DELAY_MAX_SEC} on every consecutive failure.
+     */
     private void scheduleReconnect() {
         if (disposed) {
             return;
