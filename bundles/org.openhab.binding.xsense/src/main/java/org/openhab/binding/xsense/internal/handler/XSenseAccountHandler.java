@@ -12,12 +12,12 @@
  */
 package org.openhab.binding.xsense.internal.handler;
 
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -25,9 +25,9 @@ import org.eclipse.jetty.client.HttpClient;
 import org.openhab.binding.xsense.internal.api.XSenseApiClient;
 import org.openhab.binding.xsense.internal.api.XSenseApiException;
 import org.openhab.binding.xsense.internal.api.dto.XSenseApiDto.House;
-import org.openhab.binding.xsense.internal.api.dto.XSenseApiDto.Station;
 import org.openhab.binding.xsense.internal.api.dto.XSenseApiDto.StationList;
 import org.openhab.binding.xsense.internal.config.XSenseAccountConfiguration;
+import org.openhab.binding.xsense.internal.config.XSenseBindingConfiguration;
 import org.openhab.core.thing.Bridge;
 import org.openhab.core.thing.ChannelUID;
 import org.openhab.core.thing.Thing;
@@ -76,6 +76,7 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
 
     private final Logger logger = LoggerFactory.getLogger(XSenseAccountHandler.class);
     private final XSenseApiClient apiClient;
+    private final Supplier<XSenseBindingConfiguration> bindingConfig;
 
     private volatile XSenseAccountConfiguration config = new XSenseAccountConfiguration();
     // Only accessed from the synchronized connect()/poll() methods
@@ -90,9 +91,11 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
     // Latest inventory snapshot, replaced atomically after each poll
     private volatile Inventory inventory = Inventory.EMPTY;
 
-    public XSenseAccountHandler(Bridge bridge, HttpClient httpClient) {
+    public XSenseAccountHandler(Bridge bridge, HttpClient httpClient,
+            Supplier<XSenseBindingConfiguration> bindingConfig) {
         super(bridge);
         apiClient = new XSenseApiClient(httpClient);
+        this.bindingConfig = bindingConfig;
     }
 
     @Override
@@ -144,10 +147,31 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
     }
 
     /**
+     * Returns the id of this account used in path/unique ids (the configured email address).
+     */
+    public String getAccountId() {
+        return config.email;
+    }
+
+    /**
      * Triggers an immediate inventory refresh, e.g. on a discovery scan or child initialization.
      */
     public void requestRefresh() {
         scheduler.execute(this::poll);
+    }
+
+    /**
+     * Triggers a full reconnect including a new cloud login, e.g. from the XSense Manager.
+     */
+    public void reconnect() {
+        scheduler.execute(this::connect);
+    }
+
+    /**
+     * Returns whether the cloud session is currently established (for the XSense Manager).
+     */
+    public boolean isLoggedIn() {
+        return apiClient.isLoggedIn();
     }
 
     private synchronized void connect() {
@@ -176,7 +200,19 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
             return;
         }
         stopJob(pollJob);
-        pollJob = scheduler.scheduleWithFixedDelay(this::poll, 0, config.refreshInterval, TimeUnit.SECONDS);
+        pollJob = scheduler.scheduleWithFixedDelay(this::poll, 0, effectiveRefreshInterval(), TimeUnit.SECONDS);
+    }
+
+    /**
+     * Returns the polling interval: the thing configuration when set, otherwise the binding
+     * configuration default.
+     */
+    private long effectiveRefreshInterval() {
+        int thingInterval = config.refreshInterval;
+        if (thingInterval > 0) {
+            return Math.max(XSenseBindingConfiguration.MIN_REFRESH_INTERVAL_SEC, thingInterval);
+        }
+        return bindingConfig.get().refreshInterval;
     }
 
     private synchronized void poll() {
@@ -196,7 +232,7 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
             inventory = new Inventory(List.copyOf(newHouses), Map.copyOf(newStations));
             retryDelay = RETRY_DELAY_MIN_SEC;
             updateStatus(ThingStatus.ONLINE);
-            notifyStationHandlers();
+            notifyHomeHandlers();
             CloudDataListener listener = cloudDataListener;
             if (listener != null) {
                 listener.onCloudDataChanged();
@@ -216,26 +252,22 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
         }
     }
 
-    private void notifyStationHandlers() {
-        List<Station> allStations = new ArrayList<>();
-        for (StationList stationList : inventory.stationsByHouseId.values()) {
-            List<Station> stations = stationList.stations;
-            if (stations != null) {
-                allStations.addAll(stations);
-            }
-        }
+    private void notifyHomeHandlers() {
+        Inventory snapshot = inventory;
         for (Thing thing : getThing().getThings()) {
             ThingHandler handler = thing.getHandler();
-            if (handler instanceof XSenseStationHandler stationHandler) {
-                stationHandler.updateFromCloud(findStation(allStations, stationHandler.getStationSn()));
+            if (handler instanceof XSenseHomeHandler homeHandler) {
+                String houseId = homeHandler.getHouseId();
+                homeHandler.updateFromCloud(findHouse(snapshot.houses, houseId),
+                        snapshot.stationsByHouseId.get(houseId), getAccountId());
             }
         }
     }
 
-    private static @Nullable Station findStation(List<Station> stations, String stationSn) {
-        for (Station station : stations) {
-            if (stationSn.equals(station.stationSn)) {
-                return station;
+    private static @Nullable House findHouse(List<House> houses, String houseId) {
+        for (House house : houses) {
+            if (houseId.equals(house.houseId)) {
+                return house;
             }
         }
         return null;

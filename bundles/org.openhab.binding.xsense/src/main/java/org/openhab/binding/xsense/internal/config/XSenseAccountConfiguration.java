@@ -23,5 +23,6 @@ import org.eclipse.jdt.annotation.NonNullByDefault;
 public class XSenseAccountConfiguration {
     public String email = "";
     public String password = "";
-    public int refreshInterval = 300;
+    // 0 = not configured, the binding configuration default applies
+    public int refreshInterval;
 }

@@ -12,16 +12,22 @@
  */
 package org.openhab.binding.xsense.internal.handler;
 
+import static org.openhab.binding.xsense.internal.XSenseBindingConstants.CHANNEL_PATH;
+
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
+import org.openhab.binding.xsense.internal.XSenseBindingConstants;
 import org.openhab.binding.xsense.internal.api.dto.XSenseApiDto.Device;
 import org.openhab.binding.xsense.internal.api.dto.XSenseApiDto.Station;
 import org.openhab.binding.xsense.internal.config.XSenseStationConfiguration;
+import org.openhab.core.library.types.StringType;
 import org.openhab.core.thing.Bridge;
+import org.openhab.core.thing.Channel;
 import org.openhab.core.thing.ChannelUID;
 import org.openhab.core.thing.Thing;
 import org.openhab.core.thing.ThingStatus;
@@ -31,19 +37,22 @@ import org.openhab.core.thing.binding.BaseBridgeHandler;
 import org.openhab.core.thing.binding.ThingHandler;
 import org.openhab.core.types.Command;
 import org.openhab.core.types.RefreshType;
+import org.openhab.core.types.State;
 
 /**
  * The {@link XSenseStationHandler} represents an X-Sense base station (SBS50). It receives the
- * station state from the account handler's inventory polls and propagates the attached device
- * list to its sensor child handlers.
+ * station state from the home handler and propagates the attached device list to its sensor
+ * child handlers.
  *
  * @author Markus Michels - Initial contribution
  */
 @NonNullByDefault
 public class XSenseStationHandler extends BaseBridgeHandler {
 
-    // Written in initialize(), read via getStationSn() from the account handler's poll thread
+    // Written in initialize(), read via getStationSn() from the home handler's update path
     private volatile XSenseStationConfiguration config = new XSenseStationConfiguration();
+    private final Map<String, State> channelCache = new ConcurrentHashMap<>();
+    private final XSenseChannelLabeler labeler = new XSenseChannelLabeler();
 
     public XSenseStationHandler(Bridge bridge) {
         super(bridge);
@@ -58,29 +67,21 @@ public class XSenseStationHandler extends BaseBridgeHandler {
             return;
         }
         updateStatus(ThingStatus.UNKNOWN);
-        XSenseAccountHandler accountHandler = getAccountHandler();
-        if (accountHandler != null) {
-            accountHandler.requestRefresh();
-        }
+        requestRefresh();
     }
 
     @Override
     public void handleCommand(ChannelUID channelUID, Command command) {
         if (command instanceof RefreshType) {
-            XSenseAccountHandler accountHandler = getAccountHandler();
-            if (accountHandler != null) {
-                accountHandler.requestRefresh();
-            }
+            channelCache.remove(channelUID.getId());
+            requestRefresh();
         }
     }
 
     @Override
     public void bridgeStatusChanged(ThingStatusInfo bridgeStatusInfo) {
         if (bridgeStatusInfo.getStatus() == ThingStatus.ONLINE) {
-            XSenseAccountHandler accountHandler = getAccountHandler();
-            if (accountHandler != null) {
-                accountHandler.requestRefresh();
-            }
+            requestRefresh();
         } else {
             updateStatus(ThingStatus.OFFLINE, ThingStatusDetail.BRIDGE_OFFLINE);
         }
@@ -91,25 +92,41 @@ public class XSenseStationHandler extends BaseBridgeHandler {
     }
 
     /**
-     * Called by the account handler after each inventory poll with the matching station data or
-     * null when the station is no longer part of the account.
+     * Requests an inventory refresh via the home handler.
      */
-    public void updateFromCloud(@Nullable Station station) {
+    public void requestRefresh() {
+        Bridge bridge = getBridge();
+        if (bridge != null && bridge.getHandler() instanceof XSenseHomeHandler homeHandler) {
+            homeHandler.requestRefresh();
+        }
+    }
+
+    /**
+     * Called by the home handler after each inventory poll with the matching station data or
+     * null when the station is no longer part of the home.
+     *
+     * @param station the station data or null
+     * @param homePath the hierarchy path of the home this station belongs to
+     */
+    public void updateFromCloud(@Nullable Station station, XSensePath homePath) {
         if (station == null) {
             updateStatus(ThingStatus.OFFLINE, ThingStatusDetail.GONE, "@text/offline.station-not-found");
             return;
         }
-        updateProperties(station);
+        XSensePath path = homePath.withStation(config.stationSn, station.stationName);
+        updateProperties(station, path);
+        applyChannelLabels(station.stationName);
         Integer onLine = station.onLine;
         if (onLine != null && onLine == 1) {
             updateStatus(ThingStatus.ONLINE);
         } else {
             updateStatus(ThingStatus.OFFLINE, ThingStatusDetail.COMMUNICATION_ERROR, "@text/offline.station-offline");
         }
-        notifySensorHandlers(station.devices);
+        updateChannel(CHANNEL_PATH, new StringType(path.toJson()));
+        notifySensorHandlers(station.devices, path);
     }
 
-    private void updateProperties(Station station) {
+    private void updateProperties(Station station, XSensePath path) {
         Map<String, String> properties = new HashMap<>();
         String category = station.category;
         if (category != null) {
@@ -117,14 +134,15 @@ public class XSenseStationHandler extends BaseBridgeHandler {
         }
         properties.put(Thing.PROPERTY_SERIAL_NUMBER, config.stationSn);
         properties.put(Thing.PROPERTY_VENDOR, "X-Sense");
+        properties.put(XSenseBindingConstants.PROPERTY_UNIQUE_ID, path.getUniqueId());
         updateProperties(properties);
     }
 
-    private void notifySensorHandlers(@Nullable List<Device> devices) {
+    private void notifySensorHandlers(@Nullable List<Device> devices, XSensePath path) {
         for (Thing thing : getThing().getThings()) {
             ThingHandler handler = thing.getHandler();
             if (handler instanceof XSenseSensorHandler sensorHandler) {
-                sensorHandler.updateFromCloud(findDevice(devices, sensorHandler.getDeviceSn()));
+                sensorHandler.updateFromCloud(findDevice(devices, sensorHandler.getDeviceSn()), path);
             }
         }
     }
@@ -140,11 +158,16 @@ public class XSenseStationHandler extends BaseBridgeHandler {
         return null;
     }
 
-    private @Nullable XSenseAccountHandler getAccountHandler() {
-        Bridge bridge = getBridge();
-        if (bridge != null && bridge.getHandler() instanceof XSenseAccountHandler accountHandler) {
-            return accountHandler;
+    private void applyChannelLabels(@Nullable String name) {
+        List<Channel> channels = labeler.relabel(getThing(), name);
+        if (channels != null) {
+            updateThing(editThing().withChannels(channels).build());
         }
-        return null;
+    }
+
+    private void updateChannel(String channelId, State state) {
+        if (!state.equals(channelCache.put(channelId, state))) {
+            updateState(channelId, state);
+        }
     }
 }

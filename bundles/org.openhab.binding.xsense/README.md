@@ -4,38 +4,67 @@ This binding integrates [X-Sense](https://www.x-sense.com) home safety devices i
 X-Sense offers smoke detectors, carbon monoxide (CO) detectors, heat alarms, water leak sensors and thermo-hygrometers.
 Sensors are connected through the X-Sense SBS50 Base Station, which links the battery powered sensors via a proprietary RF protocol and connects to the network via 2.4 GHz Wi-Fi.
 
+## Scope and Cloud Usage
+
 The X-Sense system does not provide a documented local API.
 Communication is therefore performed through the X-Sense cloud services using the credentials of your X-Sense account.
+The binding polls the device inventory via the cloud REST API; real-time state updates (alarms, sensor values) will be added with the upcoming MQTT support.
+All cloud communication uses HTTPS.
 A future version may add local communication once a local API becomes available.
+
+The binding maps the X-Sense cloud data model to a four level thing hierarchy: `account` → `home` → `station` → sensor.
+Multiple accounts, multiple homes per account, multiple base stations per home and multiple sensors per station are supported.
+
+## Binding Configuration
+
+The binding configuration (Settings → Add-on Settings → X-Sense Binding) provides defaults for all accounts:
+
+| Name            | Type    | Description                                                          | Default |
+|-----------------|---------|----------------------------------------------------------------------|---------|
+| refreshInterval | integer | Default interval in seconds for polling the device inventory (min 30) | 300     |
+
+Account things inherit this value unless they configure their own interval.
 
 ## Supported Things
 
-| Thing Type  | Type   | Description                                            |
-|-------------|--------|--------------------------------------------------------|
-| account     | Bridge | Represents your X-Sense account (cloud connection)     |
-| station     | Bridge | X-Sense SBS50 Base Station                             |
-| smoke       | Thing  | Smoke detector (e.g. XS01-M, XS0B-MR, XS0D-MR)         |
-| co          | Thing  | Carbon monoxide detector (e.g. XC01-M)                 |
-| smokeco     | Thing  | Combined smoke/CO detector (e.g. SC07-MR, XP0A-MR)     |
-| heat        | Thing  | Heat detector (e.g. XH02-M)                            |
-| water       | Thing  | Water leak detector (e.g. SWS51, SWS54)                |
-| thermohygro | Thing  | Thermo-hygrometer (e.g. STH51, STH0A, STH0B)           |
+| Thing Type UID      | Type   | Description                                            |
+|---------------------|--------|--------------------------------------------------------|
+| xsense:account      | Bridge | Represents your X-Sense account (cloud connection)     |
+| xsense:home         | Bridge | A home (house) registered in the account               |
+| xsense:station      | Bridge | X-Sense SBS50 Base Station                             |
+| xsense:smoke        | Thing  | Smoke detector (e.g. XS01-M, XS0B-MR, XS0D-MR)         |
+| xsense:co           | Thing  | Carbon monoxide detector (e.g. XC01-M)                 |
+| xsense:smokeco      | Thing  | Combined smoke/CO detector (e.g. SC07-MR, XP0A-MR)     |
+| xsense:heat         | Thing  | Heat detector (e.g. XH02-M)                            |
+| xsense:water        | Thing  | Water leak detector (e.g. SWS51, SWS54)                |
+| xsense:thermohygro  | Thing  | Thermo-hygrometer (e.g. STH51, STH0A, STH0B)           |
 
 ## Discovery
 
-After creating and configuring the `account` bridge, the binding discovers all base stations registered in your X-Sense account and adds them to the inbox.
-The sensors attached to a base station are discovered once the corresponding `station` thing has been added.
+Discovery imports the whole account tree progressively, starting automatically as soon as the `account` bridge goes online (or manually via a scan):
+
+1. Once the `account` bridge is online, all homes of the account appear in the inbox.
+1. Once a `home` thing has been added, its base stations appear.
+1. Once a `station` thing has been added, its attached sensors appear.
+
+Each inventory poll re-publishes all levels whose parent thing already exists, so after approving a thing the next level appears within seconds without a manual rescan.
 Unsupported device models are logged on debug level, please report them so support can be added.
 
 ## Thing Configuration
 
 ### `account` Bridge Configuration
 
-| Name            | Type    | Description                                                | Default | Required | Advanced |
-|-----------------|---------|------------------------------------------------------------|---------|----------|----------|
-| email           | text    | Email address of your X-Sense account                      | N/A     | yes      | no       |
-| password        | text    | Password of your X-Sense account                           | N/A     | yes      | no       |
-| refreshInterval | integer | Interval in seconds for polling the device inventory (min 30) | 300     | no       | yes      |
+| Name            | Type    | Description                                                          | Default          | Required | Advanced |
+|-----------------|---------|----------------------------------------------------------------------|------------------|----------|----------|
+| email           | text    | Email address of your X-Sense account                                | N/A              | yes      | no       |
+| password        | text    | Password of your X-Sense account                                     | N/A              | yes      | no       |
+| refreshInterval | integer | Interval in seconds for polling the device inventory (min 30)         | binding default  | no       | yes      |
+
+### `home` Bridge Configuration
+
+| Name    | Type | Description                                 | Default | Required | Advanced |
+|---------|------|---------------------------------------------|---------|----------|----------|
+| houseId | text | Identifier of the home in the X-Sense cloud | N/A     | yes      | no       |
 
 ### `station` Bridge Configuration
 
@@ -53,18 +82,63 @@ All sensor things (`smoke`, `co`, `smokeco`, `heat`, `water`, `thermohygro`) sha
 
 ## Channels
 
+Channels are organized in channel groups.
+The groups are identical across thing types, therefore they are described once here; the table below lists which groups each thing type provides.
 Live channel states are pushed by the X-Sense cloud and will be filled with the upcoming real-time (MQTT) support.
-The channel model is already defined as follows:
 
-| Group   | Channel     | Type               | Access | Things                             | Description                                  |
-|---------|-------------|--------------------|--------|------------------------------------|----------------------------------------------|
-| device  | battery     | Number             | R      | all sensors                        | Battery level in percent                     |
-| device  | lowBattery  | Switch             | R      | all sensors                        | Low battery indication                       |
-| device  | signal      | Number             | R      | all sensors                        | RF signal strength to the base station (0-3) |
-| alarm   | smoke       | Switch             | R      | smoke, smokeco                     | Smoke alarm active                           |
-| alarm   | co          | Switch             | R      | co, smokeco                        | CO alarm active                              |
-| alarm   | coPpm       | Number:Dimensionless | R    | co, smokeco                        | Measured CO concentration                    |
-| alarm   | water       | Switch             | R      | water                              | Water leak alarm active                      |
-| control | mute        | Switch             | R/W    | smoke, co, smokeco, heat, water    | Mute an active alarm                         |
-| sensor  | temperature | Number:Temperature | R      | thermohygro                        | Measured temperature                         |
-| sensor  | humidity    | Number:Dimensionless | R    | thermohygro                        | Measured relative humidity                   |
+### Channel Groups
+
+| Group   | Channel     | Type                 | Access | Description                                  |
+|---------|-------------|----------------------|--------|----------------------------------------------|
+| info    | path        | String               | R      | Hierarchy path as JSON (advanced, see below) |
+| device  | battery     | Number               | R      | Battery level in percent                     |
+| device  | lowBattery  | Switch               | R      | Low battery indication                       |
+| device  | signal      | Number               | R      | RF signal strength to the base station (0-3) |
+| alarm   | smoke       | Switch               | R      | Smoke alarm active                           |
+| alarm   | co          | Switch               | R      | CO alarm active                              |
+| alarm   | coPpm       | Number:Dimensionless | R      | Measured CO concentration                    |
+| alarm   | water       | Switch               | R      | Water leak alarm active                      |
+| control | mute        | Switch               | R/W    | Mute an active alarm                         |
+| sensor  | temperature | Number:Temperature   | R      | Measured temperature                         |
+| sensor  | humidity    | Number:Dimensionless | R      | Measured relative humidity                   |
+
+### Groups per Thing Type
+
+| Thing Type UID     | info | device | alarm channels     | control | sensor                |
+|--------------------|------|--------|--------------------|---------|-----------------------|
+| xsense:home        | yes  | -      | -                  | -       | -                     |
+| xsense:station     | yes  | -      | -                  | -       | -                     |
+| xsense:smoke       | yes  | yes    | smoke              | mute    | -                     |
+| xsense:co          | yes  | yes    | co, coPpm          | mute    | -                     |
+| xsense:smokeco     | yes  | yes    | smoke, co, coPpm   | mute    | -                     |
+| xsense:heat        | yes  | yes    | -                  | mute    | -                     |
+| xsense:water       | yes  | yes    | water              | mute    | -                     |
+| xsense:thermohygro | yes  | yes    | -                  | -       | temperature, humidity |
+
+### Channel Labels and Item Auto-Naming
+
+The binding sets custom channel labels of the form `<Name>: <Function>` (e.g. "Kitchen: Smoke Alarm") using the names configured in the X-Sense app.
+When linking channels via "Add Equipment to Model", openHAB therefore proposes unique item names (e.g. `Kitchen_Smoke_Alarm`) without manual editing, even when several devices provide the same channel types.
+
+### Hierarchy Path Channel
+
+Every `home`, `station` and sensor thing provides the advanced channel `info#path`.
+Its value is a JSON string describing where the thing belongs in the account hierarchy, carrying both the stable technical id and the display name of each level.
+Levels below the thing are omitted, e.g. for a sensor:
+
+```json
+{"account":"user@example.com","home":{"id":"h1a2b3","name":"My Home"},"station":{"sn":"SBS50-1234","name":"Hallway"},"device":{"sn":"DEV567","name":"Kitchen"}}
+```
+
+Usage in a JavaScript (JS Scripting) rule:
+
+```javascript
+var path = JSON.parse(items.getItem("SmokeKitchen_Path").state);
+console.log("Sensor belongs to station " + path.station.name + " in home " + path.home.name);
+```
+
+Usage in a Rules DSL rule via the JSONPATH transformation:
+
+```java
+val stationName = transform("JSONPATH", "$.station.name", SmokeKitchen_Path.state.toString)
+```
