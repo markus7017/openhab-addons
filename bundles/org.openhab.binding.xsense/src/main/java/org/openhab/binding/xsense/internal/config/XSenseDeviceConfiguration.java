@@ -10,22 +10,16 @@
  *
  * SPDX-License-Identifier: EPL-2.0
  */
-package org.openhab.binding.xsense.internal;
+package org.openhab.binding.xsense.internal.config;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 
 /**
- * The {@link XSenseConfiguration} class contains fields mapping thing configuration parameters.
+ * The {@link XSenseDeviceConfiguration} contains the configuration of a sensor thing.
  *
  * @author Markus Michels - Initial contribution
  */
 @NonNullByDefault
-public class XSenseConfiguration {
-
-    /**
-     * Sample configuration parameters. Replace with your own.
-     */
-    public String hostname = "";
-    public String password = "";
-    public int refreshInterval = 600;
+public class XSenseDeviceConfiguration {
+    public String deviceSn = "";
 }
