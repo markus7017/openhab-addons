@@ -154,7 +154,7 @@ public class XSenseManagerPage {
                 """
                         </table>
                         </main>
-                        <footer>openHAB X-Sense Binding &mdash; read-only overview with account actions. Live states follow with MQTT support. <a href="/settings/things">Open Things in Main UI</a></footer>
+                        <footer>openHAB X-Sense Binding &mdash; read-only overview with account actions. Live states follow with MQTT support. <a href="/settings/things/">Open Things in Main UI</a></footer>
                         </body>
                         </html>
                         """);

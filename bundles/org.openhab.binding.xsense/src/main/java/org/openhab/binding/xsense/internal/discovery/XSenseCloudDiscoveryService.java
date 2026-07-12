@@ -143,7 +143,7 @@ public class XSenseCloudDiscoveryService extends AbstractThingHandlerDiscoverySe
         }
 
         ThingUID homeUID = new ThingUID(THING_TYPE_HOME, accountUID, houseId);
-        String label = "X-Sense Home: " + XSenseDtoUtil.orDefault(houseName, houseId);
+        String label = "@text/discovery.home.label [ \"%s\" ]".formatted(XSenseDtoUtil.orDefault(houseName, houseId));
         thingDiscovered(DiscoveryResultBuilder.create(homeUID).withBridge(accountUID).withLabel(label)
                 .withProperties(properties).withRepresentationProperty(CONFIG_HOUSE_ID).build());
     }
@@ -176,8 +176,8 @@ public class XSenseCloudDiscoveryService extends AbstractThingHandlerDiscoverySe
         ThingUID stationUID = new ThingUID(THING_TYPE_STATION, homeUID, stationSn);
         String stationName = station.stationName;
         String modelId = XSenseDtoUtil.orDefault(category, STATION_TYPE_SBS50);
-        String label = "X-Sense " + homeName + " Base Station: " + XSenseDtoUtil.orDefault(stationName, stationSn)
-                + " (" + modelId + ")";
+        String label = "@text/discovery.station.label [ \"%s\", \"%s\", \"%s\" ]".formatted(homeName,
+                XSenseDtoUtil.orDefault(stationName, stationSn), modelId);
         thingDiscovered(DiscoveryResultBuilder.create(stationUID).withBridge(homeUID).withLabel(label)
                 .withProperties(properties).withRepresentationProperty(Thing.PROPERTY_SERIAL_NUMBER).build());
 
@@ -220,8 +220,8 @@ public class XSenseCloudDiscoveryService extends AbstractThingHandlerDiscoverySe
             }
 
             String deviceName = device.deviceName;
-            String label = "X-Sense " + homeName + ": " + XSenseDtoUtil.orDefault(deviceName, deviceSn) + " ("
-                    + deviceType + ")";
+            String label = "@text/discovery.device.label [ \"%s\", \"%s\", \"%s\" ]".formatted(homeName,
+                    XSenseDtoUtil.orDefault(deviceName, deviceSn), deviceType);
             thingDiscovered(DiscoveryResultBuilder.create(new ThingUID(thingTypeUID, stationUID, deviceSn))
                     .withBridge(stationUID).withLabel(label).withProperties(properties)
                     .withRepresentationProperty(Thing.PROPERTY_SERIAL_NUMBER).build());

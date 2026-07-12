@@ -15,6 +15,7 @@ package org.openhab.binding.xsense.internal.handler;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
@@ -34,6 +35,8 @@ import org.openhab.binding.xsense.internal.api.dto.XSenseApiDto.StationList;
 import org.openhab.binding.xsense.internal.config.XSenseAccountConfiguration;
 import org.openhab.binding.xsense.internal.config.XSenseBindingConfiguration;
 import org.openhab.binding.xsense.internal.discovery.XSenseCloudDiscoveryService;
+import org.openhab.core.i18n.LocaleProvider;
+import org.openhab.core.i18n.TranslationProvider;
 import org.openhab.core.thing.Bridge;
 import org.openhab.core.thing.ChannelUID;
 import org.openhab.core.thing.Thing;
@@ -44,6 +47,8 @@ import org.openhab.core.thing.binding.ThingHandler;
 import org.openhab.core.thing.binding.ThingHandlerService;
 import org.openhab.core.types.Command;
 import org.openhab.core.types.RefreshType;
+import org.osgi.framework.Bundle;
+import org.osgi.framework.FrameworkUtil;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -82,8 +87,11 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
     private static final long RETRY_DELAY_MAX_SEC = 900;
 
     private final Logger logger = LoggerFactory.getLogger(XSenseAccountHandler.class);
+    private final Bundle bundle = FrameworkUtil.getBundle(XSenseAccountHandler.class);
     private final XSenseApiClient apiClient;
     private final Supplier<XSenseBindingConfiguration> bindingConfig;
+    private final TranslationProvider i18nProvider;
+    private final LocaleProvider localeProvider;
 
     private volatile XSenseAccountConfiguration config = new XSenseAccountConfiguration();
     // Only accessed from the synchronized connect()/poll() methods
@@ -99,10 +107,13 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
     private volatile Inventory inventory = Inventory.EMPTY;
 
     public XSenseAccountHandler(Bridge bridge, HttpClient httpClient,
-            Supplier<XSenseBindingConfiguration> bindingConfig) {
+            Supplier<XSenseBindingConfiguration> bindingConfig, TranslationProvider i18nProvider,
+            LocaleProvider localeProvider) {
         super(bridge);
         apiClient = new XSenseApiClient(httpClient);
         this.bindingConfig = bindingConfig;
+        this.i18nProvider = i18nProvider;
+        this.localeProvider = localeProvider;
     }
 
     @Override
@@ -124,7 +135,13 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
      * identifiable in the UI without exposing the email address.
      */
     private void applyLabel() {
-        String label = "X-Sense Account (" + getAccountId() + ")";
+        String accountId = getAccountId();
+        Locale locale = localeProvider.getLocale();
+        String defaultLabel = "X-Sense Account (" + accountId + ")";
+        String label = i18nProvider.getText(bundle, "account.label", defaultLabel, locale, accountId);
+        if (label == null) {
+            label = defaultLabel;
+        }
         if (!label.equals(getThing().getLabel())) {
             updateThing(editThing().withLabel(label).build());
         }

@@ -24,6 +24,8 @@ import org.openhab.binding.xsense.internal.handler.XSenseAccountHandler;
 import org.openhab.binding.xsense.internal.handler.XSenseHomeHandler;
 import org.openhab.binding.xsense.internal.handler.XSenseSensorHandler;
 import org.openhab.binding.xsense.internal.handler.XSenseStationHandler;
+import org.openhab.core.i18n.LocaleProvider;
+import org.openhab.core.i18n.TranslationProvider;
 import org.openhab.core.io.net.http.HttpClientFactory;
 import org.openhab.core.thing.Bridge;
 import org.openhab.core.thing.Thing;
@@ -47,12 +49,18 @@ import org.osgi.service.component.annotations.Reference;
 public class XSenseHandlerFactory extends BaseThingHandlerFactory {
 
     private final HttpClient httpClient;
+    private final TranslationProvider i18nProvider;
+    private final LocaleProvider localeProvider;
     // Volatile for safe publication after @Modified callbacks
     private volatile XSenseBindingConfiguration bindingConfig = new XSenseBindingConfiguration();
 
     @Activate
-    public XSenseHandlerFactory(@Reference HttpClientFactory httpClientFactory, Map<String, Object> properties) {
+    public XSenseHandlerFactory(@Reference HttpClientFactory httpClientFactory,
+            @Reference TranslationProvider i18nProvider, @Reference LocaleProvider localeProvider,
+            Map<String, Object> properties) {
         httpClient = httpClientFactory.getCommonHttpClient();
+        this.i18nProvider = i18nProvider;
+        this.localeProvider = localeProvider;
         bindingConfig = XSenseBindingConfiguration.fromConfig(properties);
     }
 
@@ -72,7 +80,8 @@ public class XSenseHandlerFactory extends BaseThingHandlerFactory {
 
         if (THING_TYPE_ACCOUNT.equals(thingTypeUID)) {
             // Supplier so that later binding configuration changes reach existing handlers
-            return new XSenseAccountHandler((Bridge) thing, httpClient, () -> bindingConfig);
+            return new XSenseAccountHandler((Bridge) thing, httpClient, () -> bindingConfig, i18nProvider,
+                    localeProvider);
         }
         if (THING_TYPE_HOME.equals(thingTypeUID)) {
             return new XSenseHomeHandler((Bridge) thing);
