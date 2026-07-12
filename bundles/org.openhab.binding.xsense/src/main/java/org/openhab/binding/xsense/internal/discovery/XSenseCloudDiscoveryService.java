@@ -54,8 +54,7 @@ import org.slf4j.LoggerFactory;
  */
 @Component(scope = ServiceScope.PROTOTYPE, service = ThingHandlerService.class)
 @NonNullByDefault
-public class XSenseCloudDiscoveryService extends AbstractThingHandlerDiscoveryService<XSenseAccountHandler>
-        implements XSenseAccountHandler.CloudDataListener {
+public class XSenseCloudDiscoveryService extends AbstractThingHandlerDiscoveryService<XSenseAccountHandler> {
 
     private static final int SCAN_TIMEOUT_SEC = 30;
     private static final Set<ThingTypeUID> DISCOVERABLE_THING_TYPES = Set.of(THING_TYPE_HOME, THING_TYPE_STATION,
@@ -71,7 +70,12 @@ public class XSenseCloudDiscoveryService extends AbstractThingHandlerDiscoverySe
 
     @Override
     public void initialize() {
-        thingHandler.setCloudDataListener(this);
+        // Registered as a lambda (not "this") so this @Component class doesn't itself implement
+        // CloudDataListener - openHAB core's BaseThingHandlerFactory would otherwise try to
+        // register this ThingHandlerService as an OSGi service under that unrelated interface too
+        // (getAllInterfaces() walks all interfaces, not just ThingHandlerService subtypes),
+        // which fails at registration time (nested-interface canonical name mismatch).
+        thingHandler.setCloudDataListener(this::publishResults);
         super.initialize();
     }
 
@@ -85,11 +89,6 @@ public class XSenseCloudDiscoveryService extends AbstractThingHandlerDiscoverySe
     @Override
     protected void startScan() {
         thingHandler.requestRefresh();
-        publishResults();
-    }
-
-    @Override
-    public void onCloudDataChanged() {
         publishResults();
     }
 
