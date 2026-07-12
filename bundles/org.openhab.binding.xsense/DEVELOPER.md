@@ -9,7 +9,8 @@ It is guidance, not a full code reference — read the code and `README.md` for 
 Bridge xsense:account   (email, password)        — cloud session, owns the API client
  └─ Bridge xsense:home     (houseId)              — a home/house of the account
      └─ Bridge xsense:station  (stationSn)        — SBS50 base station
-         └─ Thing xsense:smoke | co | smokeco | heat | water | thermohygro  (deviceSn)
+         └─ Thing xsense:smoke | co | smokeco | heat | water | thermohygro
+                  | listener | driveway | mailbox | door | motion | strobe | keypad  (deviceSn)
 ```
 
 - `internal/api` — cloud client (`XSenseApiClient`), Cognito SRP auth (`XSenseCognitoSrp`), DTOs.
@@ -30,7 +31,8 @@ expected to reuse the same entry points rather than adding a parallel path.
 Most new models are just a mapping addition:
 
 1. Add the model code to `DEVICE_TYPE_TO_THING_TYPE` in `XSenseBindingConstants` if it fits an
-   existing thing type (smoke/co/smokeco/heat/water/thermohygro).
+   existing thing type (smoke/co/smokeco/heat/water/thermohygro or one of the security types
+   listener/driveway/mailbox/door/motion/strobe/keypad).
 1. If it needs a genuinely new thing type, add a `<thing-type>` in `thing-types.xml` (reuse the
    existing `<channel-group>` types where the channels match), a config class if it needs specific
    parameters, and register it in `XSenseHandlerFactory` and `XSenseBindingConstants`.

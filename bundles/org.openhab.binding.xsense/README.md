@@ -1,7 +1,7 @@
 # X-Sense Binding
 
 This binding integrates [X-Sense](https://www.x-sense.com) home safety devices into openHAB.
-X-Sense offers smoke detectors, carbon monoxide (CO) detectors, heat alarms, water leak sensors and thermo-hygrometers.
+X-Sense offers smoke detectors, carbon monoxide (CO) detectors, heat alarms, water leak sensors and thermo-hygrometers, plus a security line with door/window sensors, motion sensors, keypads, alarm listeners, driveway/mailbox alarms and strobe lights.
 Sensors are connected through the X-Sense SBS50 Base Station, which links the battery powered sensors via a proprietary RF protocol and connects to the network via 2.4 GHz Wi-Fi.
 
 ## Scope and Cloud Usage
@@ -19,25 +19,32 @@ Multiple accounts, multiple homes per account, multiple base stations per home a
 
 The binding configuration (Settings → Add-on Settings → X-Sense Binding) provides defaults for all accounts:
 
-| Name            | Type    | Description                                                          | Default |
-|-----------------|---------|----------------------------------------------------------------------|---------|
+| Name            | Type    | Description                                                           | Default |
+|-----------------|---------|-----------------------------------------------------------------------|---------|
 | refreshInterval | integer | Default interval in seconds for polling the device inventory (min 30) | 300     |
 
 Account things inherit this value unless they configure their own interval.
 
 ## Supported Things
 
-| Thing Type UID      | Type   | Description                                            |
-|---------------------|--------|--------------------------------------------------------|
-| xsense:account      | Bridge | Represents your X-Sense account (cloud connection)     |
-| xsense:home         | Bridge | A home (house) registered in the account               |
-| xsense:station      | Bridge | X-Sense SBS50 Base Station                             |
-| xsense:smoke        | Thing  | Smoke detector (e.g. XS01-M, XS0B-MR, XS0D-MR)         |
-| xsense:co           | Thing  | Carbon monoxide detector (e.g. XC01-M)                 |
-| xsense:smokeco      | Thing  | Combined smoke/CO detector (e.g. SC07-MR, XP0A-MR)     |
-| xsense:heat         | Thing  | Heat detector (e.g. XH02-M)                            |
-| xsense:water        | Thing  | Water leak detector (e.g. SWS51, SWS54)                |
-| xsense:thermohygro  | Thing  | Thermo-hygrometer (e.g. STH51, STH0A, STH0B)           |
+| Thing Type UID     | Type   | Description                                        |
+|--------------------|--------|----------------------------------------------------|
+| xsense:account     | Bridge | Represents your X-Sense account (cloud connection) |
+| xsense:home        | Bridge | A home (house) registered in the account           |
+| xsense:station     | Bridge | X-Sense SBS50 Base Station                         |
+| xsense:smoke       | Thing  | Smoke detector (e.g. XS01-M, XS0B-MR, XS0D-MR)     |
+| xsense:co          | Thing  | Carbon monoxide detector (e.g. XC01-M)             |
+| xsense:smokeco     | Thing  | Combined smoke/CO detector (e.g. SC07-MR, XP0A-MR) |
+| xsense:heat        | Thing  | Heat detector (e.g. XH02-M)                        |
+| xsense:water       | Thing  | Water leak detector (e.g. SWS51, SWS54)            |
+| xsense:thermohygro | Thing  | Thermo-hygrometer (e.g. STH51, STH0A, STH0B)       |
+| xsense:listener    | Thing  | Alarm listener (SAL51, SAL100)                     |
+| xsense:driveway    | Thing  | Driveway alarm (SDA51)                             |
+| xsense:mailbox     | Thing  | Mailbox alarm (SMA51, SMA11)                       |
+| xsense:door        | Thing  | Door/window sensor (SDS0A, SES01)                  |
+| xsense:motion      | Thing  | Motion sensor (SMS0A)                              |
+| xsense:strobe      | Thing  | Strobe light (SSL51)                               |
+| xsense:keypad      | Thing  | Security keypad (SKP0A)                            |
 
 ## Discovery
 
@@ -54,11 +61,11 @@ Unsupported device models are logged on debug level, please report them so suppo
 
 ### `account` Bridge Configuration
 
-| Name            | Type    | Description                                                          | Default          | Required | Advanced |
-|-----------------|---------|----------------------------------------------------------------------|------------------|----------|----------|
-| email           | text    | Email address of your X-Sense account                                | N/A              | yes      | no       |
-| password        | text    | Password of your X-Sense account                                     | N/A              | yes      | no       |
-| refreshInterval | integer | Interval in seconds for polling the device inventory (min 30)         | binding default  | no       | yes      |
+| Name            | Type    | Description                                                   | Default         | Required | Advanced |
+|-----------------|---------|---------------------------------------------------------------|-----------------|----------|----------|
+| email           | text    | Email address of your X-Sense account                         | N/A             | yes      | no       |
+| password        | text    | Password of your X-Sense account                              | N/A             | yes      | no       |
+| refreshInterval | integer | Interval in seconds for polling the device inventory (min 30) | binding default | no       | yes      |
 
 ### `home` Bridge Configuration
 
@@ -74,7 +81,7 @@ Unsupported device models are logged on debug level, please report them so suppo
 
 ### Sensor Thing Configuration
 
-All sensor things (`smoke`, `co`, `smokeco`, `heat`, `water`, `thermohygro`) share the same configuration:
+All sensor things (`smoke`, `co`, `smokeco`, `heat`, `water`, `thermohygro`, `listener`, `driveway`, `mailbox`, `door`, `motion`, `strobe`, `keypad`) share the same configuration:
 
 | Name     | Type | Description                 | Default | Required | Advanced |
 |----------|------|-----------------------------|---------|----------|----------|
@@ -91,6 +98,8 @@ Bridge xsense:account:myaccount "My X-Sense Account" [ email="user@example.com",
         Bridge station sbs50 "Hallway Base Station" [ stationSn="SBS50-1234" ] {
             Thing smoke kitchen "Kitchen Smoke Detector" [ deviceSn="DEV567" ]
             Thing thermohygro living "Living Room Sensor" [ deviceSn="DEV890" ]
+            Thing door frontdoor "Front Door Sensor" [ deviceSn="DEV123" ]
+            Thing keypad entry "Entry Keypad" [ deviceSn="DEV456" ]
         }
     }
 }
@@ -104,32 +113,49 @@ Live channel states are pushed by the X-Sense cloud and will be filled with the 
 
 ### Channel Groups
 
-| Group   | Channel     | Type                 | Access | Description                                  |
-|---------|-------------|----------------------|--------|----------------------------------------------|
-| info    | path        | String               | R      | Hierarchy path as JSON (advanced, see below) |
-| device  | battery     | Number               | R      | Battery level in percent                     |
-| device  | lowBattery  | Switch               | R      | Low battery indication                       |
-| device  | signal      | Number               | R      | RF signal strength to the base station (0-3) |
-| alarm   | smoke       | Switch               | R      | Smoke alarm active                           |
-| alarm   | co          | Switch               | R      | CO alarm active                              |
-| alarm   | coPpm       | Number:Dimensionless | R      | Measured CO concentration                    |
-| alarm   | water       | Switch               | R      | Water leak alarm active                      |
-| control | mute        | Switch               | R/W    | Mute an active alarm                         |
-| sensor  | temperature | Number:Temperature   | R      | Measured temperature                         |
-| sensor  | humidity    | Number:Dimensionless | R      | Measured relative humidity                   |
+| Group    | Channel     | Type                 | Access | Description                                  |
+|----------|-------------|----------------------|--------|----------------------------------------------|
+| info     | path        | String               | R      | Hierarchy path as JSON (advanced, see below) |
+| device   | battery     | Number               | R      | Battery level in percent                     |
+| device   | lowBattery  | Switch               | R      | Low battery indication                       |
+| device   | signal      | Number               | R      | RF signal strength to the base station (0-3) |
+| alarm    | smoke       | Switch               | R      | Smoke alarm active                           |
+| alarm    | co          | Switch               | R      | CO alarm active                              |
+| alarm    | coPpm       | Number:Dimensionless | R      | Measured CO concentration                    |
+| alarm    | water       | Switch               | R      | Water leak alarm active                      |
+| alarm    | alarm       | Switch               | R      | Alarm active (listener, driveway, mailbox)   |
+| alarm    | selfTest    | Switch               | R      | Self test in progress (advanced)             |
+| alarm    | mailNotice  | Switch               | R      | New mail detected (mailbox)                  |
+| control  | mute        | Switch               | R/W    | Mute an active alarm                         |
+| control  | light       | Switch               | R/W    | Strobe light on/off                          |
+| sensor   | temperature | Number:Temperature   | R      | Measured temperature                         |
+| sensor   | humidity    | Number:Dimensionless | R      | Measured relative humidity                   |
+| sensor   | contact     | Contact              | R      | Open/closed state (door/window sensor)       |
+| sensor   | motion      | Switch               | R      | Motion detected                              |
+| security | safeMode    | String               | R/W    | Station security mode (Disarmed, Home, Away) |
+| security | armed       | Switch               | R      | Keypad armed state                           |
 
 ### Groups per Thing Type
 
-| Thing Type UID     | info | device | alarm channels     | control | sensor                |
-|--------------------|------|--------|--------------------|---------|-----------------------|
-| xsense:home        | yes  | -      | -                  | -       | -                     |
-| xsense:station     | yes  | -      | -                  | -       | -                     |
-| xsense:smoke       | yes  | yes    | smoke              | mute    | -                     |
-| xsense:co          | yes  | yes    | co, coPpm          | mute    | -                     |
-| xsense:smokeco     | yes  | yes    | smoke, co, coPpm   | mute    | -                     |
-| xsense:heat        | yes  | yes    | -                  | mute    | -                     |
-| xsense:water       | yes  | yes    | water              | mute    | -                     |
-| xsense:thermohygro | yes  | yes    | -                  | -       | temperature, humidity |
+| Thing Type UID     | info | device | alarm channels    | control | sensor                | security |
+|--------------------|------|--------|-------------------|---------|-----------------------|----------|
+| xsense:home        | yes  | -      | -                 | -       | -                     | -        |
+| xsense:station     | yes  | -      | -                 | -       | -                     | safeMode |
+| xsense:smoke       | yes  | yes    | smoke             | mute    | -                     | -        |
+| xsense:co          | yes  | yes    | co, coPpm         | mute    | -                     | -        |
+| xsense:smokeco     | yes  | yes    | smoke, co, coPpm  | mute    | -                     | -        |
+| xsense:heat        | yes  | yes    | -                 | mute    | -                     | -        |
+| xsense:water       | yes  | yes    | water             | mute    | -                     | -        |
+| xsense:thermohygro | yes  | yes    | -                 | -       | temperature, humidity | -        |
+| xsense:listener    | yes  | yes    | alarm, selfTest   | mute    | -                     | -        |
+| xsense:driveway    | yes  | yes    | alarm             | mute    | -                     | -        |
+| xsense:mailbox     | yes  | yes    | alarm, mailNotice | mute    | -                     | -        |
+| xsense:door        | yes  | yes    | -                 | -       | contact               | -        |
+| xsense:motion      | yes  | yes    | -                 | -       | motion                | -        |
+| xsense:strobe      | yes  | -      | -                 | light   | -                     | -        |
+| xsense:keypad      | yes  | yes    | -                 | -       | -                     | armed    |
+
+The strobe light's `control#light` command channel is declared but not yet wired to the cloud; it becomes functional with the upcoming real-time (MQTT) support.
 
 ### Channel Labels and Item Auto-Naming
 
