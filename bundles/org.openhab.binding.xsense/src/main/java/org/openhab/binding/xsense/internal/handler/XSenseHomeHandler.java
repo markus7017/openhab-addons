@@ -51,6 +51,8 @@ public class XSenseHomeHandler extends BaseBridgeHandler {
 
     // Written in initialize(), read via getHouseId() from the account handler's poll thread
     private volatile XSenseHomeConfiguration config = new XSenseHomeConfiguration();
+    // Latest house data from the inventory poll, needed by station handlers for shadow commands
+    private volatile @Nullable House house;
     private final Map<String, State> channelCache = new ConcurrentHashMap<>();
     private final XSenseChannelLabeler labeler = new XSenseChannelLabeler();
 
@@ -92,6 +94,23 @@ public class XSenseHomeHandler extends BaseBridgeHandler {
     }
 
     /**
+     * Returns the house data of the last inventory poll, or null before the first poll or after
+     * the house disappeared from the account.
+     */
+    public @Nullable House getHouse() {
+        return house;
+    }
+
+    /**
+     * Returns the account handler this home belongs to, or null while the bridge is not set.
+     */
+    public @Nullable XSenseAccountHandler getAccountHandler() {
+        Bridge bridge = getBridge();
+        return bridge != null && bridge.getHandler() instanceof XSenseAccountHandler accountHandler ? accountHandler
+                : null;
+    }
+
+    /**
      * Requests an inventory refresh from the account handler.
      */
     public void requestRefresh() {
@@ -113,6 +132,7 @@ public class XSenseHomeHandler extends BaseBridgeHandler {
      * @param accountId the id of the owning account (email), used to build the path channel
      */
     public void updateFromInventory(@Nullable House house, @Nullable StationList stationList, String accountId) {
+        this.house = house;
         if (house == null) {
             updateStatus(ThingStatus.OFFLINE, ThingStatusDetail.GONE, "@text/offline.home-not-found");
             return;

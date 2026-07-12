@@ -19,6 +19,7 @@ import java.util.List;
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.Test;
 import org.openhab.binding.xsense.internal.api.dto.XSenseApiDto.ApiResponse;
+import org.openhab.binding.xsense.internal.api.dto.XSenseApiDto.AwsCredentials;
 import org.openhab.binding.xsense.internal.api.dto.XSenseApiDto.ClientInfo;
 import org.openhab.binding.xsense.internal.api.dto.XSenseApiDto.Device;
 import org.openhab.binding.xsense.internal.api.dto.XSenseApiDto.House;
@@ -123,5 +124,63 @@ public class XSenseApiDtoTest {
         StationList stationList = gson.fromJson("{}", StationList.class);
         assertNotNull(stationList);
         assertNull(stationList.stations);
+    }
+
+    @Test
+    public void parseStationWithSafeModeAndSecurityDevices() {
+        String json = """
+                {"stations":[{"stationSn":"SN123","category":"SBS50","onLine":1,"safeMode":"Home",
+                  "devices":[{"deviceSn":"DEV1","deviceType":"SDS0A"},
+                             {"deviceSn":"DEV2","deviceType":"SMS0A"},
+                             {"deviceSn":"DEV3","deviceType":"SKP0A"},
+                             {"deviceSn":"DEV4","deviceType":"SAL100"}]}]}
+                """;
+        StationList stationList = gson.fromJson(json, StationList.class);
+        assertNotNull(stationList);
+        List<Station> stations = stationList.stations;
+        assertNotNull(stations);
+        Station station = stations.get(0);
+        assertEquals("Home", station.safeMode);
+        List<Device> devices = station.devices;
+        assertNotNull(devices);
+        assertEquals(4, devices.size());
+        assertEquals("SDS0A", devices.get(0).deviceType);
+        assertEquals("SKP0A", devices.get(2).deviceType);
+    }
+
+    @Test
+    public void parseStationWithoutSafeMode() {
+        String json = """
+                {"stations":[{"stationSn":"SN123"}]}
+                """;
+        StationList stationList = gson.fromJson(json, StationList.class);
+        assertNotNull(stationList);
+        List<Station> stations = stationList.stations;
+        assertNotNull(stations);
+        assertNull(stations.get(0).safeMode);
+    }
+
+    @Test
+    public void parseAwsCredentials() {
+        String json = """
+                {"accessKeyId":"ASIAEXAMPLE","secretAccessKey":"secret/key","sessionToken":"token==",
+                 "expiration":"2026-07-12 10:15:00+00:00"}
+                """;
+        AwsCredentials credentials = gson.fromJson(json, AwsCredentials.class);
+        assertNotNull(credentials);
+        assertEquals("ASIAEXAMPLE", credentials.accessKeyId);
+        assertEquals("secret/key", credentials.secretAccessKey);
+        assertEquals("token==", credentials.sessionToken);
+        assertEquals("2026-07-12 10:15:00+00:00", credentials.expiration);
+    }
+
+    @Test
+    public void parseIncompleteAwsCredentials() {
+        AwsCredentials credentials = gson.fromJson("{\"accessKeyId\":\"ASIAEXAMPLE\"}", AwsCredentials.class);
+        assertNotNull(credentials);
+        assertEquals("ASIAEXAMPLE", credentials.accessKeyId);
+        assertNull(credentials.secretAccessKey);
+        assertNull(credentials.sessionToken);
+        assertNull(credentials.expiration);
     }
 }
