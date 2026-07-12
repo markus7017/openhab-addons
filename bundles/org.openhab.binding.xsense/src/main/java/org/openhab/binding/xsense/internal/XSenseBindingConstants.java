@@ -107,6 +107,8 @@ public class XSenseBindingConstants {
     // Channels
     public static final String CHANNEL_PATH = "info#path";
     public static final String CHANNEL_SAFE_MODE = "security#safeMode";
+    public static final String CHANNEL_MUTE = "control#mute";
+    public static final String CHANNEL_MUTE_ALL = "control#muteAll";
 
     /**
      * Returns the thing type for an X-Sense model code or null for unsupported models.

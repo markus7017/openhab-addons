@@ -128,6 +128,7 @@ Live channel states are pushed by the X-Sense cloud and will be filled with the 
 | alarm    | selfTest    | Switch               | R      | Self test in progress (advanced)             |
 | alarm    | mailNotice  | Switch               | R      | New mail detected (mailbox)                  |
 | control  | mute        | Switch               | R/W    | Mute an active alarm                         |
+| control  | muteAll     | Switch               | R/W    | Mute an active alarm on every device below this home |
 | control  | light       | Switch               | R/W    | Strobe light on/off                          |
 | sensor   | temperature | Number:Temperature   | R      | Measured temperature                         |
 | sensor   | humidity    | Number:Dimensionless | R      | Measured relative humidity                   |
@@ -140,7 +141,7 @@ Live channel states are pushed by the X-Sense cloud and will be filled with the 
 
 | Thing Type UID     | info | device | alarm channels    | control | sensor                | security |
 |--------------------|------|--------|-------------------|---------|-----------------------|----------|
-| xsense:home        | yes  | -      | -                 | -       | -                     | -        |
+| xsense:home        | yes  | -      | -                 | muteAll | -                     | -        |
 | xsense:station     | yes  | -      | -                 | -       | -                     | safeMode |
 | xsense:smoke       | yes  | yes    | smoke             | mute    | -                     | -        |
 | xsense:co          | yes  | yes    | co, coPpm         | mute    | -                     | -        |
@@ -180,6 +181,20 @@ String Station_SafeMode "Security Mode" { channel="xsense:station:myaccount:h1a2
 
 ```javascript
 items.getItem("Station_SafeMode").sendCommand("Away");
+```
+
+### Muting Alarms
+
+Every sensor thing that supports it provides the writable channel `control#mute`; sending `ON` mutes an active alarm on that device via the X-Sense cloud.
+The `home` thing additionally provides `control#muteAll`: sending `ON` cascades a mute request to every mute-capable device below that home (all stations and their sensors).
+Devices without a mute mechanism (door/window sensors, motion sensors, keypads, thermo-hygrometers) are silently skipped.
+Both channels are momentary: since there is no cloud readback state for "muted", the channel bounces back to `OFF` immediately after the command is sent rather than latching `ON`.
+As with arming/disarming, a failed request only logs a warning; the command path mirrors the X-Sense app but is still considered experimental, so please report failures.
+
+Example item:
+
+```java
+Switch Home_MuteAll "Mute All Alarms" { channel="xsense:home:myaccount:h1a2b3:control#muteAll" }
 ```
 
 ### Channel Labels and Item Auto-Naming

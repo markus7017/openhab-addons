@@ -42,6 +42,7 @@
 
 		<channel-groups>
 			<channel-group id="info" typeId="info"/>
+			<channel-group id="control" typeId="home-control"/>
 		</channel-groups>
 
 		<representation-property>houseId</representation-property>
@@ -477,6 +478,14 @@
 		</channels>
 	</channel-group-type>
 
+	<channel-group-type id="home-control">
+		<label>Control</label>
+		<description>Control functions for the whole home.</description>
+		<channels>
+			<channel id="muteAll" typeId="mute-all"/>
+		</channels>
+	</channel-group-type>
+
 	<channel-group-type id="alarm-generic">
 		<label>Alarm</label>
 		<description>Alarm status of the device.</description>
@@ -625,6 +634,16 @@
 		<item-type>Switch</item-type>
 		<label>Mute Alarm</label>
 		<description>Mutes an active alarm of the detector.</description>
+		<category>SoundVolume</category>
+		<tags>
+			<tag>Switch</tag>
+		</tags>
+	</channel-type>
+
+	<channel-type id="mute-all">
+		<item-type>Switch</item-type>
+		<label>Mute All Alarms</label>
+		<description>Mutes an active alarm on every device below this home.</description>
 		<category>SoundVolume</category>
 		<tags>
 			<tag>Switch</tag>
