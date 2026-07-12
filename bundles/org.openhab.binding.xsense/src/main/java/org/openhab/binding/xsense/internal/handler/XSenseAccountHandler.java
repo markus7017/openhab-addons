@@ -26,7 +26,6 @@ import org.eclipse.jetty.client.HttpClient;
 import org.openhab.binding.xsense.internal.XSenseBindingConstants;
 import org.openhab.binding.xsense.internal.api.XSenseApiClient;
 import org.openhab.binding.xsense.internal.api.XSenseApiException;
-import org.openhab.binding.xsense.internal.api.XSenseDtoUtil;
 import org.openhab.binding.xsense.internal.api.XSenseSafeMode;
 import org.openhab.binding.xsense.internal.api.XSenseShadowRequests;
 import org.openhab.binding.xsense.internal.api.dto.XSenseApiDto.House;
@@ -121,11 +120,11 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
     }
 
     /**
-     * Sets the thing label to "X-Sense &lt;masked email&gt;" so the account is identifiable in the
-     * UI without exposing the full email address.
+     * Sets the thing label to "X-Sense Account (&lt;account id&gt;)" so the account is
+     * identifiable in the UI without exposing the email address.
      */
     private void applyLabel() {
-        String label = "X-Sense " + XSenseDtoUtil.maskEmail(config.email);
+        String label = "X-Sense Account (" + getAccountId() + ")";
         if (!label.equals(getThing().getLabel())) {
             updateThing(editThing().withLabel(label).build());
         }

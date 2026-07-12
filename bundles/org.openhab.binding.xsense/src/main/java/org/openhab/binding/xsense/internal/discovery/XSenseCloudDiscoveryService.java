@@ -143,7 +143,7 @@ public class XSenseCloudDiscoveryService extends AbstractThingHandlerDiscoverySe
         }
 
         ThingUID homeUID = new ThingUID(THING_TYPE_HOME, accountUID, houseId);
-        String label = "X-Sense Home " + XSenseDtoUtil.orDefault(houseName, houseId);
+        String label = "X-Sense Home: " + XSenseDtoUtil.orDefault(houseName, houseId);
         thingDiscovered(DiscoveryResultBuilder.create(homeUID).withBridge(accountUID).withLabel(label)
                 .withProperties(properties).withRepresentationProperty(CONFIG_HOUSE_ID).build());
     }
@@ -171,14 +171,17 @@ public class XSenseCloudDiscoveryService extends AbstractThingHandlerDiscoverySe
         if (houseName != null) {
             properties.put(PROPERTY_HOUSE_NAME, houseName);
         }
+        String homeName = XSenseDtoUtil.orDefault(houseName, houseId);
 
         ThingUID stationUID = new ThingUID(THING_TYPE_STATION, homeUID, stationSn);
         String stationName = station.stationName;
-        String label = "X-Sense Base Station " + XSenseDtoUtil.orDefault(stationName, stationSn);
+        String modelId = XSenseDtoUtil.orDefault(category, STATION_TYPE_SBS50);
+        String label = "X-Sense " + homeName + " Base Station: " + XSenseDtoUtil.orDefault(stationName, stationSn)
+                + " (" + modelId + ")";
         thingDiscovered(DiscoveryResultBuilder.create(stationUID).withBridge(homeUID).withLabel(label)
                 .withProperties(properties).withRepresentationProperty(Thing.PROPERTY_SERIAL_NUMBER).build());
 
-        publishDevices(XSenseDtoUtil.orDefault(houseName, houseId), station, stationUID);
+        publishDevices(homeName, station, stationUID);
     }
 
     /**
