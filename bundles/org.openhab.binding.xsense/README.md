@@ -3,6 +3,7 @@
 This binding integrates [X-Sense](https://www.x-sense.com) home safety devices into openHAB.
 X-Sense offers smoke detectors, carbon monoxide (CO) detectors, heat alarms, water leak sensors and thermo-hygrometers, plus a security line with door/window sensors, motion sensors, keypads, alarm listeners, driveway/mailbox alarms and strobe lights.
 Sensors are connected through the X-Sense SBS50 Base Station, which links the battery powered sensors via a proprietary RF protocol and connects to the network via 2.4 GHz Wi-Fi.
+The base station can be armed and disarmed through the binding (see [Arming and Disarming](#arming-and-disarming)).
 
 ## Scope and Cloud Usage
 
@@ -156,6 +157,30 @@ Live channel states are pushed by the X-Sense cloud and will be filled with the 
 | xsense:keypad      | yes  | yes    | -                 | -       | -                     | armed    |
 
 The strobe light's `control#light` command channel is declared but not yet wired to the cloud; it becomes functional with the upcoming real-time (MQTT) support.
+
+### Arming and Disarming
+
+The `station` thing provides the writable channel `security#safeMode` with three modes matching the X-Sense app:
+
+| Mode     | Meaning                                                   |
+|----------|-----------------------------------------------------------|
+| Disarmed | Security sensors do not trigger the alarm                 |
+| Home     | Perimeter protection (e.g. door/window sensors) is active |
+| Away     | Full protection including motion sensors is active        |
+
+Sending one of these values (case-insensitive) to the channel arms or disarms the base station via the X-Sense cloud.
+The channel is not updated optimistically: the new mode is confirmed by the next inventory poll, which the binding triggers right after sending the command.
+If the cloud rejects the request, a warning is logged and the previous mode remains — the command path uses the same cloud interface as the X-Sense app but is still considered experimental, so please report failures.
+
+Example item and rule:
+
+```java
+String Station_SafeMode "Security Mode" { channel="xsense:station:myaccount:h1a2b3:sbs50:security#safeMode" }
+```
+
+```javascript
+items.getItem("Station_SafeMode").sendCommand("Away");
+```
 
 ### Channel Labels and Item Auto-Naming
 
