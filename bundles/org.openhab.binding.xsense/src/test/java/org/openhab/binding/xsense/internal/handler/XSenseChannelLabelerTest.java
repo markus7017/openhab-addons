@@ -72,6 +72,27 @@ public class XSenseChannelLabelerTest {
         assertNull(labeler.relabel(thingWithChannel("Smoke Alarm"), " "));
     }
 
+    @Test
+    public void channelLabelReplacesColonInName() {
+        // X-Sense device names are user-authored in the app and may contain a colon themselves
+        // (e.g. "Keller: Rauch Flur"); it is turned into " -" so the composed label has a single
+        // unambiguous separator.
+        assertEquals("Keller - Rauch Flur: Signal Strength",
+                XSenseChannelLabeler.channelLabel("Keller: Rauch Flur", "Signal Strength"));
+    }
+
+    @Test
+    public void relabelSelfHealsLabelStackedByPriorHandlerInstance() {
+        // A fresh labeler (e.g. after a handler restart) starts with an empty cache, but the
+        // thing's channel may already carry a label stacked by a previous handler instance.
+        XSenseChannelLabeler labeler = new XSenseChannelLabeler();
+        List<Channel> channels = labeler.relabel(
+                thingWithChannel("Keller: Rauch Flur: Keller: Rauch Flur: Keller: Rauch Flur: Signal Strength"),
+                "Keller: Rauch Flur");
+        assertNotNull(channels);
+        assertEquals("Keller - Rauch Flur: Signal Strength", channels.get(0).getLabel());
+    }
+
     private Thing thingWithChannel(String label) {
         Channel channel = ChannelBuilder.create(new ChannelUID(thingUID, "alarm", "smoke"), "Switch").withLabel(label)
                 .build();

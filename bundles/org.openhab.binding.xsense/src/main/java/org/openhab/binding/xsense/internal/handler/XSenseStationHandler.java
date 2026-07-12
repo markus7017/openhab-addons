@@ -89,7 +89,7 @@ public class XSenseStationHandler extends BaseBridgeHandler {
         if (CHANNEL_SAFE_MODE.equals(channelUID.getId())) {
             XSenseSafeMode mode = XSenseSafeMode.fromCommand(command.toString());
             if (mode == null) {
-                logger.warn("Station {}: unsupported safeMode command {}, use Disarmed, Home or Away", config.stationSn,
+                logger.warn("xsense-{}: unsupported safeMode command {}, use Disarmed, Home or Away", config.stationSn,
                         command);
                 return;
             }
@@ -110,7 +110,7 @@ public class XSenseStationHandler extends BaseBridgeHandler {
         XSenseAccountHandler accountHandler = homeHandler != null ? homeHandler.getAccountHandler() : null;
         House house = homeHandler != null ? homeHandler.getHouse() : null;
         if (accountHandler == null || house == null) {
-            logger.warn("Station {}: cannot set safeMode {}, account or home data not available", config.stationSn,
+            logger.warn("xsense-{}: cannot set safeMode {}, account or home data not available", config.stationSn,
                     mode.getValue());
             return;
         }
@@ -118,8 +118,7 @@ public class XSenseStationHandler extends BaseBridgeHandler {
             accountHandler.setStationSafeMode(house, config.stationSn, mode);
             requestRefresh();
         } catch (XSenseApiException e) {
-            logger.warn("Station {}: setting safeMode {} failed: {}", config.stationSn, mode.getValue(),
-                    e.getMessage());
+            logger.warn("xsense-{}: setting safeMode {} failed: {}", config.stationSn, mode.getValue(), e.getMessage());
         }
     }
 
@@ -182,7 +181,7 @@ public class XSenseStationHandler extends BaseBridgeHandler {
     private void updateSafeModeChannel(@Nullable String safeMode) {
         XSenseSafeMode mode = XSenseSafeMode.fromCloud(safeMode);
         if (mode == null && safeMode != null) {
-            logger.debug("Station {}: unknown safeMode value {}, please report it to the binding developer",
+            logger.debug("xsense-{}: unknown safeMode value {}, please report it to the binding developer",
                     config.stationSn, safeMode);
         }
         updateChannel(CHANNEL_SAFE_MODE, mode != null ? new StringType(mode.getValue()) : UnDefType.UNDEF);

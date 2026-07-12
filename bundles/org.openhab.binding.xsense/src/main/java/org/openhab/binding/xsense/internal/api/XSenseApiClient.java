@@ -428,7 +428,7 @@ public class XSenseApiClient {
         JsonObject challengeResponse = cognitoCall("RespondToAuthChallenge", challengeRequest);
 
         parseAuthenticationResult(getAsJsonObject(challengeResponse, "AuthenticationResult"));
-        logger.debug("X-Sense login successful for {}", email);
+        logger.debug("X-Sense login successful for {}", XSenseDtoUtil.maskEmail(email));
     }
 
     /**

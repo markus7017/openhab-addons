@@ -129,7 +129,8 @@ public class XSenseHomeHandler extends BaseBridgeHandler {
      *
      * @param house the house data, or null when the house is no longer part of the account
      * @param stationList the stations of the house, or null when unavailable
-     * @param accountId the id of the owning account (email), used to build the path channel
+     * @param accountId the id of the owning account (thing UID id, not the email), used to build
+     *            the path channel
      */
     public void updateFromInventory(@Nullable House house, @Nullable StationList stationList, String accountId) {
         this.house = house;

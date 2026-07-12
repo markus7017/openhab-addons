@@ -26,9 +26,11 @@ import org.eclipse.jetty.client.HttpClient;
 import org.openhab.binding.xsense.internal.XSenseBindingConstants;
 import org.openhab.binding.xsense.internal.api.XSenseApiClient;
 import org.openhab.binding.xsense.internal.api.XSenseApiException;
+import org.openhab.binding.xsense.internal.api.XSenseDtoUtil;
 import org.openhab.binding.xsense.internal.api.XSenseSafeMode;
 import org.openhab.binding.xsense.internal.api.XSenseShadowRequests;
 import org.openhab.binding.xsense.internal.api.dto.XSenseApiDto.House;
+import org.openhab.binding.xsense.internal.api.dto.XSenseApiDto.Station;
 import org.openhab.binding.xsense.internal.api.dto.XSenseApiDto.StationList;
 import org.openhab.binding.xsense.internal.config.XSenseAccountConfiguration;
 import org.openhab.binding.xsense.internal.config.XSenseBindingConfiguration;
@@ -114,7 +116,19 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
             return;
         }
         updateStatus(ThingStatus.UNKNOWN);
+        applyLabel();
         scheduler.execute(this::connect);
+    }
+
+    /**
+     * Sets the thing label to "X-Sense &lt;masked email&gt;" so the account is identifiable in the
+     * UI without exposing the full email address.
+     */
+    private void applyLabel() {
+        String label = "X-Sense " + XSenseDtoUtil.maskEmail(config.email);
+        if (!label.equals(getThing().getLabel())) {
+            updateThing(editThing().withLabel(label).build());
+        }
     }
 
     @Override
@@ -158,17 +172,39 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
     }
 
     /**
-     * Returns the id of this account used in path/unique ids (the configured email address).
+     * Returns the id of this account used in path/unique ids and log prefixes: the account thing's
+     * UID id segment (e.g. "a03c377df2"), not the email address, so neither the UI nor the log
+     * expose the full account email.
      */
     public String getAccountId() {
-        return config.email;
+        return thing.getUID().getId();
     }
 
     /**
-     * Triggers an immediate inventory refresh, e.g. on a discovery scan or child initialization.
+     * Log line prefix ("xsense-&lt;id&gt;") so all messages for one account can be grepped together,
+     * e.g. across the account, home and station handlers.
+     */
+    private String logId() {
+        return "xsense-" + getAccountId();
+    }
+
+    /**
+     * Triggers an inventory refresh in the background, e.g. on child initialization or a manual
+     * rescan request from the XSense Manager. Fire-and-forget: callers that need the refreshed
+     * inventory before continuing must use {@link #pollNow()} instead.
      */
     public void requestRefresh() {
         scheduler.execute(this::poll);
+    }
+
+    /**
+     * Runs an inventory refresh synchronously on the calling thread and returns once it completes.
+     * Used by the discovery service's manual scan, which otherwise runs {@link #requestRefresh()}
+     * asynchronously and would publish results from the stale inventory before the new poll
+     * finishes.
+     */
+    public void pollNow() {
+        poll();
     }
 
     /**
@@ -213,11 +249,14 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
         if (disposed) {
             return;
         }
+        String logId = logId();
         try {
+            logger.debug("{}: logging in", logId);
             apiClient.login(config.email, config.password);
             retryDelay = RETRY_DELAY_MIN_SEC;
             startPolling();
         } catch (XSenseApiException e) {
+            logger.debug("{}: login failed: {}", logId, e.getMessage());
             if (e.isAuthenticationFailure()) {
                 updateStatus(ThingStatus.OFFLINE, ThingStatusDetail.CONFIGURATION_ERROR,
                         "@text/offline.config-error-login [\"" + e.getMessage() + "\"]");
@@ -260,13 +299,21 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
             // Initial login still pending or session lost, connect()/reconnect handles this case
             return;
         }
+        String logId = logId();
         try {
             List<House> newHouses = apiClient.getHouses();
+            logger.debug("{}: fetched {} house(s): {}", logId, newHouses.size(),
+                    newHouses.stream().map(h -> h.houseId).toList());
             Map<String, StationList> newStations = new HashMap<>();
             for (House house : newHouses) {
                 String houseId = house.houseId;
                 if (houseId != null) {
-                    newStations.put(houseId, apiClient.getStations(houseId));
+                    StationList stationList = apiClient.getStations(houseId);
+                    List<Station> stations = stationList.stations;
+                    logger.debug("{}: house {}: fetched {} station(s): {}", logId, houseId,
+                            stations != null ? stations.size() : 0,
+                            stations != null ? stations.stream().map(s -> s.stationSn).toList() : List.of());
+                    newStations.put(houseId, stationList);
                 }
             }
             inventory = new Inventory(List.copyOf(newHouses), Map.copyOf(newStations));
@@ -278,7 +325,7 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
                 listener.onCloudDataChanged();
             }
         } catch (XSenseApiException e) {
-            logger.debug("Inventory poll failed: {}", e.getMessage());
+            logger.debug("{}: inventory poll failed: {}", logId, e.getMessage());
             if (e.isAuthenticationFailure()) {
                 stopJob(pollJob);
                 pollJob = null;

@@ -15,6 +15,7 @@ package org.openhab.binding.xsense.internal.manager;
 import java.util.List;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.openhab.binding.xsense.internal.api.XSenseDtoUtil;
 
 /**
  * The {@link XSenseManagerPage} renders the XSense Manager HTML page from a prepared row model.
@@ -25,8 +26,15 @@ import org.eclipse.jdt.annotation.NonNullByDefault;
 @NonNullByDefault
 public class XSenseManagerPage {
 
-    /** Logo is referenced by URL, the page never embeds external code. */
-    static final String LOGO_URL = "https://www.x-sense.com/favicon.ico";
+    /**
+     * Inline SVG data URI so the header icon always renders without depending on x-sense.com being
+     * reachable from the browser (the servlet page never loads any other external resource).
+     */
+    static final String LOGO_URL = "data:image/svg+xml,"
+            + "%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E"
+            + "%3Ccircle cx='12' cy='12' r='11' fill='%23e64a19'/%3E"
+            + "%3Cpath d='M12 5c-2.5 3-4 5.2-4 7.5A4 4 0 0 0 12 16.5a4 4 0 0 0 4-4C16 10.2 14.5 8 12 5z' "
+            + "fill='%23fff'/%3E%3C/svg%3E";
 
     /**
      * One row of the manager table; level controls the tree indentation (0 = account).
@@ -66,11 +74,7 @@ public class XSenseManagerPage {
      * Masks an email address for display: first character + *** + domain.
      */
     public static String maskEmail(String email) {
-        int at = email.indexOf('@');
-        if (at <= 1) {
-            return "***";
-        }
-        return email.charAt(0) + "***" + email.substring(at);
+        return XSenseDtoUtil.maskEmail(email);
     }
 
     /**
@@ -92,7 +96,7 @@ public class XSenseManagerPage {
                         <head>
                         <meta charset="utf-8">
                         <meta name="viewport" content="width=device-width, initial-scale=1">
-                        <title>XSense Manager</title>
+                        <title>X-Sense Manager</title>
                         <style>
                         body { font-family: 'Roboto', 'Helvetica Neue', Arial, sans-serif; margin: 0; background: #f5f5f5; color: #212121; }
                         header { background: #e64a19; color: #fff; padding: 12px 24px; display: flex; align-items: center; gap: 12px; }
@@ -114,10 +118,11 @@ public class XSenseManagerPage {
                         button:hover { background: #bf360c; }
                         form { display: inline; margin-right: 6px; }
                         footer { padding: 12px 24px; color: #757575; font-size: 12px; }
+                        footer a { color: #e64a19; }
                         </style>
                         </head>
                         <body>
-                        <header><img src="%LOGO%" alt="X-Sense"><h1>XSense Manager</h1></header>
+                        <header><img src="%LOGO%" alt="X-Sense"><h1>X-Sense Manager</h1></header>
                         <main>
                         <table>
                         <tr><th>Thing</th><th>Type</th><th>Status</th><th>Configuration</th><th>Unique ID</th><th>Actions</th></tr>
@@ -149,7 +154,7 @@ public class XSenseManagerPage {
                 """
                         </table>
                         </main>
-                        <footer>openHAB X-Sense Binding &mdash; read-only overview with account actions. Live states follow with MQTT support.</footer>
+                        <footer>openHAB X-Sense Binding &mdash; read-only overview with account actions. Live states follow with MQTT support. <a href="/settings/things">Open Things in Main UI</a></footer>
                         </body>
                         </html>
                         """);

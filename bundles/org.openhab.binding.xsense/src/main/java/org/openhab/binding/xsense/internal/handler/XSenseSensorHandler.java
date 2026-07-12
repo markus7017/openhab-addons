@@ -65,16 +65,26 @@ public class XSenseSensorHandler extends BaseThingHandler {
             return;
         }
         updateStatus(ThingStatus.UNKNOWN);
+        requestRefresh();
     }
 
     @Override
     public void handleCommand(ChannelUID channelUID, Command command) {
         if (command instanceof RefreshType) {
             channelCache.remove(channelUID.getId());
-            Bridge bridge = getBridge();
-            if (bridge != null && bridge.getHandler() instanceof XSenseStationHandler stationHandler) {
-                stationHandler.requestRefresh();
-            }
+            requestRefresh();
+        }
+    }
+
+    /**
+     * Requests an inventory refresh via the station handler. Called on initialization too, since
+     * otherwise a newly added sensor thing would stay UNKNOWN until the next unrelated poll cycle
+     * happens to fire.
+     */
+    private void requestRefresh() {
+        Bridge bridge = getBridge();
+        if (bridge != null && bridge.getHandler() instanceof XSenseStationHandler stationHandler) {
+            stationHandler.requestRefresh();
         }
     }
 

@@ -49,7 +49,7 @@ public class XSensePath {
     }
 
     /**
-     * Creates the root path for an account (email address).
+     * Creates the root path for an account (account thing UID id, not the email address).
      */
     public static XSensePath account(String account) {
         return new XSensePath(account, null, null, null, null, null, null);
@@ -82,7 +82,7 @@ public class XSensePath {
 
     /**
      * Returns the JSON representation for the info#path channel, e.g.
-     * {"account":"a@b.c","home":{"id":"h1","name":"Home"},"station":{"sn":"SN1","name":"Hall"},
+     * {"account":"a03c377df2","home":{"id":"h1","name":"Home"},"station":{"sn":"SN1","name":"Hall"},
      * "device":{"sn":"D1","name":"Kitchen"}}. Levels below the entity are omitted.
      */
     public String toJson() {

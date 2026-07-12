@@ -30,10 +30,8 @@ import org.openhab.binding.xsense.internal.api.dto.XSenseApiDto.Station;
 import org.openhab.binding.xsense.internal.api.dto.XSenseApiDto.StationList;
 import org.openhab.binding.xsense.internal.handler.XSenseAccountHandler;
 import org.openhab.binding.xsense.internal.handler.XSenseHomeHandler;
-import org.openhab.binding.xsense.internal.handler.XSenseStationHandler;
 import org.openhab.core.config.discovery.AbstractThingHandlerDiscoveryService;
 import org.openhab.core.config.discovery.DiscoveryResultBuilder;
-import org.openhab.core.thing.Bridge;
 import org.openhab.core.thing.Thing;
 import org.openhab.core.thing.ThingTypeUID;
 import org.openhab.core.thing.ThingUID;
@@ -46,9 +44,10 @@ import org.slf4j.LoggerFactory;
 
 /**
  * The {@link XSenseCloudDiscoveryService} discovers the full account tree from the cloud
- * inventory: homes below the account, base stations below already configured homes and sensors
- * below already configured stations. Discovery therefore progresses level by level as the user
- * approves the parent things; each poll re-publishes all levels whose parent exists.
+ * inventory: homes below the account, and stations with their sensors below an already added home.
+ * Discovery is therefore a two-step process (account &rarr; home, then home &rarr; stations +
+ * sensors together) rather than gating each level behind its own parent; each poll re-publishes
+ * every level whose home already exists.
  *
  * @author Markus Michels - Initial contribution
  */
@@ -88,19 +87,26 @@ public class XSenseCloudDiscoveryService extends AbstractThingHandlerDiscoverySe
 
     @Override
     protected void startScan() {
-        thingHandler.requestRefresh();
+        // Runs on the scan's own background thread (framework-managed, bounded by
+        // SCAN_TIMEOUT_SEC), so it is safe to block here for the cloud round-trip - unlike
+        // requestRefresh(), which is fire-and-forget and would leave publishResults() running
+        // against the stale pre-refresh inventory.
+        thingHandler.pollNow();
         publishResults();
     }
 
     /**
      * Publishes discovery results for every level whose parent thing already exists: homes are
-     * always published below the account, stations only below an already added home, sensors only
-     * below an already added station (see {@link #publishDevices}).
+     * always published below the account, stations and their sensors together below an already
+     * added home (see {@link #publishStation}).
      */
     private void publishResults() {
+        String logId = "xsense-" + thingHandler.getAccountId();
         ThingUID accountUID = thingHandler.getThing().getUID();
         Map<String, StationList> stationsByHouseId = thingHandler.getStationsByHouseId();
-        for (House house : thingHandler.getHouses()) {
+        List<House> houses = thingHandler.getHouses();
+        logger.debug("{}: publishing discovery results for {} house(s)", logId, houses.size());
+        for (House house : houses) {
             String houseId = house.houseId;
             if (houseId == null) {
                 continue;
@@ -108,15 +114,18 @@ public class XSenseCloudDiscoveryService extends AbstractThingHandlerDiscoverySe
             publishHome(accountUID, houseId, house);
             ThingUID homeUID = findChildThingUID(thingHandler.getThing().getThings(), houseId);
             if (homeUID == null) {
-                // Home thing not added yet, stations follow once the user has approved it
+                logger.debug("{}: house {}: home thing not added yet, skipping its stations", logId, houseId);
                 continue;
             }
             StationList stationList = stationsByHouseId.get(houseId);
             List<Station> stations = stationList != null ? stationList.stations : null;
-            if (stations != null) {
-                for (Station station : stations) {
-                    publishStation(homeUID, house, station);
-                }
+            if (stations == null || stations.isEmpty()) {
+                logger.debug("{}: house {}: no stations in the last inventory poll", logId, houseId);
+                continue;
+            }
+            logger.debug("{}: house {}: publishing {} station(s)", logId, houseId, stations.size());
+            for (Station station : stations) {
+                publishStation(homeUID, houseId, house, station);
             }
         }
     }
@@ -140,12 +149,15 @@ public class XSenseCloudDiscoveryService extends AbstractThingHandlerDiscoverySe
     }
 
     /**
-     * Publishes a station discovery result below the given (already existing) home thing, then
-     * attempts to publish its devices in case the station itself has already been added too.
+     * Publishes a station discovery result below the given (already existing) home thing, together
+     * with its sensor devices - both levels are published in the same step so approving a home
+     * surfaces the full station + sensor tree at once instead of a third discovery round.
      */
-    private void publishStation(ThingUID homeUID, House house, Station station) {
+    private void publishStation(ThingUID homeUID, String houseId, House house, Station station) {
         String stationSn = station.stationSn;
         if (stationSn == null) {
+            logger.debug("xsense-{}: station without a serial number in house {}, skipping",
+                    thingHandler.getAccountId(), houseId);
             return;
         }
         Map<String, Object> properties = new HashMap<>();
@@ -166,18 +178,22 @@ public class XSenseCloudDiscoveryService extends AbstractThingHandlerDiscoverySe
         thingDiscovered(DiscoveryResultBuilder.create(stationUID).withBridge(homeUID).withLabel(label)
                 .withProperties(properties).withRepresentationProperty(Thing.PROPERTY_SERIAL_NUMBER).build());
 
-        publishDevices(station, findStationThingUID(homeUID, stationSn));
+        publishDevices(XSenseDtoUtil.orDefault(houseName, houseId), station, stationUID);
     }
 
     /**
-     * Sensors are discovered below their station bridge, therefore results are only created once
-     * the matching station thing has been added.
+     * Publishes the sensor devices of a station. Published unconditionally alongside the station
+     * itself (see {@link #publishStation}) rather than gated behind the station thing being added,
+     * so approving a home surfaces its whole station + sensor tree in one discovery step.
      */
-    private void publishDevices(Station station, @Nullable ThingUID stationUID) {
+    private void publishDevices(String homeName, Station station, ThingUID stationUID) {
+        String logId = "xsense-" + station.stationSn;
         List<Device> devices = station.devices;
-        if (stationUID == null || devices == null) {
+        if (devices == null || devices.isEmpty()) {
+            logger.debug("{}: no devices in the last inventory poll", logId);
             return;
         }
+        logger.debug("{}: publishing {} device(s)", logId, devices.size());
         for (Device device : devices) {
             String deviceSn = device.deviceSn;
             String deviceType = device.deviceType;
@@ -186,8 +202,9 @@ public class XSenseCloudDiscoveryService extends AbstractThingHandlerDiscoverySe
             }
             ThingTypeUID thingTypeUID = XSenseBindingConstants.thingTypeForDeviceType(deviceType);
             if (thingTypeUID == null) {
-                logger.debug("Unsupported X-Sense device model {} (SN {}), please report it to the binding developer",
-                        deviceType, deviceSn);
+                logger.debug(
+                        "{}: unsupported X-Sense device model {} (SN {}), please report it to the binding developer",
+                        logId, deviceType, deviceSn);
                 continue;
             }
             Map<String, Object> properties = new HashMap<>();
@@ -200,7 +217,8 @@ public class XSenseCloudDiscoveryService extends AbstractThingHandlerDiscoverySe
             }
 
             String deviceName = device.deviceName;
-            String label = "X-Sense " + deviceType + " " + XSenseDtoUtil.orDefault(deviceName, deviceSn);
+            String label = "X-Sense " + homeName + ": " + XSenseDtoUtil.orDefault(deviceName, deviceSn) + " ("
+                    + deviceType + ")";
             thingDiscovered(DiscoveryResultBuilder.create(new ThingUID(thingTypeUID, stationUID, deviceSn))
                     .withBridge(stationUID).withLabel(label).withProperties(properties)
                     .withRepresentationProperty(Thing.PROPERTY_SERIAL_NUMBER).build());
@@ -215,26 +233,6 @@ public class XSenseCloudDiscoveryService extends AbstractThingHandlerDiscoverySe
             ThingHandler handler = thing.getHandler();
             if (handler instanceof XSenseHomeHandler homeHandler && houseId.equals(homeHandler.getHouseId())) {
                 return thing.getUID();
-            }
-        }
-        return null;
-    }
-
-    /**
-     * Finds the thing UID of the station thing with the given serial number among the children of
-     * the home identified by homeUID.
-     */
-    private @Nullable ThingUID findStationThingUID(ThingUID homeUID, String stationSn) {
-        for (Thing homeThing : thingHandler.getThing().getThings()) {
-            if (!homeThing.getUID().equals(homeUID) || !(homeThing instanceof Bridge bridge)) {
-                continue;
-            }
-            for (Thing thing : bridge.getThings()) {
-                ThingHandler handler = thing.getHandler();
-                if (handler instanceof XSenseStationHandler stationHandler
-                        && stationSn.equals(stationHandler.getStationSn())) {
-                    return thing.getUID();
-                }
             }
         }
         return null;

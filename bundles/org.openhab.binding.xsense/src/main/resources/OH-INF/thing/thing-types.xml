@@ -625,6 +625,7 @@
 		<item-type>Switch</item-type>
 		<label>Mute Alarm</label>
 		<description>Mutes an active alarm of the detector.</description>
+		<category>SoundVolume</category>
 		<tags>
 			<tag>Switch</tag>
 		</tags>

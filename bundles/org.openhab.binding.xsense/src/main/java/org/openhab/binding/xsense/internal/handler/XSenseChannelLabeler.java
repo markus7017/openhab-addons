@@ -37,16 +37,24 @@ import org.openhab.core.thing.binding.builder.ChannelBuilder;
 @NonNullByDefault
 public class XSenseChannelLabeler {
 
+    private static final String SEPARATOR = ": ";
+
     // Base labels from the thing type XML, cached before the first relabeling
     private final Map<ChannelUID, String> baseLabels = new ConcurrentHashMap<>();
     private volatile @Nullable String appliedName;
 
     /**
      * Builds the label for a channel: "&lt;name&gt;: &lt;baseLabel&gt;" or the base label when no
-     * name is available.
+     * name is available. Any colon within the name itself (X-Sense device names such as "Keller:
+     * Rauch Flur" are user-authored in the app and may contain one) is turned into " -" first, so
+     * the composed label has a single unambiguous separator, e.g. "Keller - Rauch Flur: Signal
+     * Strength" instead of "Keller: Rauch Flur: Signal Strength".
      */
     public static String channelLabel(@Nullable String name, String baseLabel) {
-        return name == null || name.isBlank() ? baseLabel : name + ": " + baseLabel;
+        if (name == null || name.isBlank()) {
+            return baseLabel;
+        }
+        return name.replace(":", " -") + SEPARATOR + baseLabel;
     }
 
     /**
@@ -63,9 +71,15 @@ public class XSenseChannelLabeler {
             String base = baseLabels.computeIfAbsent(channel.getUID(), uid -> {
                 String label = channel.getLabel();
                 if (label == null) {
-                    label = uid.getIdWithoutGroup();
+                    return uid.getIdWithoutGroup();
                 }
-                return label;
+                // The channel's current label may already be a previously composed "<name>:
+                // <base>" (e.g. after a handler restart, which loses this in-memory cache but not
+                // the persisted thing). The true base label never contains the separator, so
+                // taking everything after its last occurrence self-heals any already-stacked
+                // label instead of compounding it further.
+                int lastSeparator = label.lastIndexOf(SEPARATOR);
+                return lastSeparator >= 0 ? label.substring(lastSeparator + SEPARATOR.length()) : label;
             });
             // computeIfAbsent is typed @Nullable although the mapping function never returns null
             if (base == null) {

@@ -54,4 +54,15 @@ public final class XSenseDtoUtil {
     public static int orZero(@Nullable Integer value) {
         return orDefault(value, 0);
     }
+
+    /**
+     * Masks an email address for display/logging: first character + *** + domain.
+     */
+    public static String maskEmail(String email) {
+        int at = email.indexOf('@');
+        if (at <= 1) {
+            return "***";
+        }
+        return email.charAt(0) + "***" + email.substring(at);
+    }
 }
