@@ -485,6 +485,9 @@ The accumulated channels are only available for devices with more than 1 meter.
 The LED channels are available for the Plug-S with firmware 1.6x and for various other devices with firmware 1.8 or newer.
 The binding detects them automatically.
 
+Devices reporting a second power source (Gen2 `devicepower:1`, e.g. dual-battery or AC+battery-backup configurations) get two additional channels in the `battery` group: `batteryLevel2` (Number, battery level of the second source in percent) and `lowBattery2` (Switch, ON when the second source is low).
+These mirror the standard `batteryLevel`/`lowBattery` channels and only appear when the device actually reports a second power source.
+
 ## Events
 
 ### Generation 1: Action URLs vs. CoIoT
@@ -2210,6 +2213,19 @@ The `rainStatus` channel latches ON for a while after it has actually stopped ra
 |         | lastUpdate         | DateTime | yes       | Timestamp of the last update (any sensor value changed)                           |
 | device  | relayInThermostat  | Switch   | yes       | ON: The relay output is used by a thermostat/climate profile                      |
 |         | sensorInThermostat | Switch   | yes       | ON: The temperature sensor input is used by a thermostat/climate profile          |
+| media   | mediaControl       | Player   | r/w       | Control media playback (PLAY/PAUSE/NEXT/PREVIOUS)                                 |
+|         | volume             | Dimmer   | r/w       | Media player volume in percent (0-100%)                                           |
+|         | title              | String   | yes       | Title of the currently playing media                                              |
+|         | artist             | String   | yes       | Artist of the currently playing media                                             |
+|         | album              | String   | yes       | Album of the currently playing media                                              |
+|         | mediaType          | String   | yes       | Type of the currently playing media, e.g. AUDIO, RADIO                            |
+|         | playMediaId        | Number   | r/w       | Start playback of a media library item by its id                                  |
+|         | playRadioFavId     | Number   | r/w       | Start playback of a radio favorite by its id                                      |
+
+The `media` channel group is only available on devices reporting a Media RPC
+component (e.g. Wall Display when a speaker/radio is configured). Media
+library and radio favorite ids must be looked up via the Shelly app or API;
+there is no channel to browse them.
 
 ## Full Example
 
