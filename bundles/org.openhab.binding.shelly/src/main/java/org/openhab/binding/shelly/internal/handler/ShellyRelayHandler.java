@@ -40,6 +40,7 @@ import org.openhab.core.library.unit.Units;
 import org.openhab.core.thing.ChannelUID;
 import org.openhab.core.thing.Thing;
 import org.openhab.core.types.Command;
+import org.openhab.core.types.State;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -149,9 +150,20 @@ public class ShellyRelayHandler extends ShellyBaseHandler {
                 }
                 break;
             case CHANNEL_MEDIA_VOLUME:
+                Integer volume = -1;
                 if (command instanceof PercentType percentCommand) {
-                    logger.debug("{}: Set media volume to {}", thingName, command);
-                    api.mediaSetVolume(percentCommand.intValue() / 10);
+                    volume = percentCommand.intValue();
+                } else if (command instanceof OnOffType onOffCommand) {
+                    volume = onOffCommand == OnOffType.ON ? 100 : 0;
+                } else if (command instanceof IncreaseDecreaseType) {
+                    State current = getChannelValue(CHANNEL_GROUP_MEDIA, CHANNEL_MEDIA_VOLUME);
+                    int currentVolume = current instanceof PercentType currentPercent ? currentPercent.intValue() : 0;
+                    volume = command == IncreaseDecreaseType.INCREASE ? Math.min(currentVolume + DIM_STEPSIZE, 100)
+                            : Math.max(currentVolume - DIM_STEPSIZE, 0);
+                }
+                if (volume >= 0) {
+                    logger.debug("{}: Set media volume to {}", thingName, volume);
+                    api.mediaSetVolume((int) Math.round(volume / 10.0));
                 }
                 break;
             case CHANNEL_MEDIA_PLAY_MEDIA_ID:
