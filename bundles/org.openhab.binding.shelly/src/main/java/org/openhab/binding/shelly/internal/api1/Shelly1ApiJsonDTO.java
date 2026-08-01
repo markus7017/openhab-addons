@@ -18,6 +18,7 @@ import java.util.List;
 import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.shelly.internal.api1.Shelly1ApiJsonDTO.ShellyStatusSensor.ShellyMotionSettings;
 import org.openhab.binding.shelly.internal.api2.Shelly2ApiJsonDTO.Shelly2APClientList;
+import org.openhab.binding.shelly.internal.api2.ShellyMediaJsonDTO.Shelly2DeviceStatusMedia;
 import org.openhab.core.thing.CommonTriggerEvents;
 
 import com.google.gson.annotations.SerializedName;
@@ -825,6 +826,7 @@ public class Shelly1ApiJsonDTO {
         // Shelly Wall Display
         public @Nullable Boolean relayInThermostat;
         public @Nullable Boolean sensorInThermostat;
+        public @Nullable Shelly2DeviceStatusMedia media;
 
         public ShellySettingsUpdate update = new ShellySettingsUpdate();
         @SerializedName("ram_total")

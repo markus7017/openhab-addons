@@ -30,8 +30,10 @@ import org.openhab.binding.shelly.internal.provider.ShellyChannelDefinitions;
 import org.openhab.binding.shelly.internal.provider.ShellyTranslationProvider;
 import org.openhab.core.library.types.DecimalType;
 import org.openhab.core.library.types.IncreaseDecreaseType;
+import org.openhab.core.library.types.NextPreviousType;
 import org.openhab.core.library.types.OnOffType;
 import org.openhab.core.library.types.PercentType;
+import org.openhab.core.library.types.PlayPauseType;
 import org.openhab.core.library.types.StopMoveType;
 import org.openhab.core.library.types.UpDownType;
 import org.openhab.core.library.unit.Units;
@@ -134,6 +136,35 @@ public class ShellyRelayHandler extends ShellyBaseHandler {
             case CHANNEL_TIMER_AUTOOFF:
                 logger.debug("{}: Set Auto-OFF timer to {}", thingName, command);
                 api.setAutoTimer(rIndex, SHELLY_TIMER_AUTOOFF, getNumber(command).doubleValue());
+                break;
+
+            case CHANNEL_MEDIA_CONTROL:
+                logger.debug("{}: Media control command {}", thingName, command);
+                if (command == PlayPauseType.PLAY || command == PlayPauseType.PAUSE) {
+                    api.mediaPlayOrPause();
+                } else if (command == NextPreviousType.NEXT) {
+                    api.mediaNext();
+                } else if (command == NextPreviousType.PREVIOUS) {
+                    api.mediaPrevious();
+                }
+                break;
+            case CHANNEL_MEDIA_VOLUME:
+                if (command instanceof PercentType percentCommand) {
+                    logger.debug("{}: Set media volume to {}", thingName, command);
+                    api.mediaSetVolume(percentCommand.intValue() / 10);
+                }
+                break;
+            case CHANNEL_MEDIA_PLAY_MEDIA_ID:
+                if (command instanceof Number numberCommand) {
+                    logger.debug("{}: Play media id {}", thingName, command);
+                    api.mediaPlayMedia(numberCommand.intValue());
+                }
+                break;
+            case CHANNEL_MEDIA_PLAY_RADIO_FAV_ID:
+                if (command instanceof Number numberCommand) {
+                    logger.debug("{}: Play radio favorite id {}", thingName, command);
+                    api.mediaPlayRadioFavourite(numberCommand.intValue());
+                }
                 break;
 
         }
