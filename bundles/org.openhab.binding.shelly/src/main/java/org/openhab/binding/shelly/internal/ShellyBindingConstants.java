@@ -206,6 +206,17 @@ public class ShellyBindingConstants {
     public static final String CHANNEL_SENSOR_BAT_LEVEL2 = "batteryLevel2";
     public static final String CHANNEL_SENSOR_BAT_LOW2 = "lowBattery2";
 
+    // Wall Display Media Player
+    public static final String CHANNEL_GROUP_MEDIA = "media";
+    public static final String CHANNEL_MEDIA_CONTROL = "mediaControl";
+    public static final String CHANNEL_MEDIA_VOLUME = "volume";
+    public static final String CHANNEL_MEDIA_TITLE = "title";
+    public static final String CHANNEL_MEDIA_ARTIST = "artist";
+    public static final String CHANNEL_MEDIA_ALBUM = "album";
+    public static final String CHANNEL_MEDIA_TYPE = "mediaType";
+    public static final String CHANNEL_MEDIA_PLAY_MEDIA_ID = "playMediaId";
+    public static final String CHANNEL_MEDIA_PLAY_RADIO_FAV_ID = "playRadioFavId";
+
     public static final String CHANNEL_GROUP_LIGHT_CONTROL = "control";
     public static final String CHANNEL_LIGHT_COLOR_MODE = "mode";
     public static final String CHANNEL_LIGHT_POWER = "power";
