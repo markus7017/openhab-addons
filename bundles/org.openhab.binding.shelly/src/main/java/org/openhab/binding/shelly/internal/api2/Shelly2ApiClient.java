@@ -631,6 +631,7 @@ public class Shelly2ApiClient extends ShellyHttpClient implements ShellyDiscover
         status.relayInThermostat = result.relayInThermostat;
         status.sensorInThermostat = result.sensorInThermostat;
         status.media = result.media0;
+        status.thermostat = result.thermostat0;
         updateAddonStatus(status, result);
         updated |= ShellyComponents.updateSensors(getThing(), status);
         return updated;
