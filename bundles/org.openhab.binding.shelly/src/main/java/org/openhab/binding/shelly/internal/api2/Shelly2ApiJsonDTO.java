@@ -21,6 +21,7 @@ import org.openhab.binding.shelly.internal.api2.Shelly2ApiJsonDTO.Shelly2DeviceS
 import org.openhab.binding.shelly.internal.api2.Shelly2ApiJsonDTO.Shelly2RpcBaseMessage.Shelly2RpcMessageError;
 import org.openhab.binding.shelly.internal.api2.ShellyBluJsonDTO.Shelly2NotifyBluEventData;
 import org.openhab.binding.shelly.internal.api2.ShellyMediaJsonDTO.Shelly2DeviceStatusMedia;
+import org.openhab.binding.shelly.internal.api2.ShellyThermostatJsonDTO.Shelly2DeviceStatusThermostat;
 
 import com.google.gson.annotations.SerializedName;
 
@@ -96,6 +97,7 @@ public class Shelly2ApiJsonDTO {
     public static final String SHELLYRPC_METHOD_MEDIA_PLAY = "Media.MediaPlayer.Play";
     public static final String SHELLYRPC_METHOD_MEDIA_SETVOLUME = "Media.SetVolume";
     public static final String SHELLYRPC_METHOD_MEDIA_RADIO_PLAYFAVOURITE = "Media.Radio.PlayFavourite";
+    public static final String SHELLYRPC_METHOD_THERMOSTAT_SETCONFIG = "Thermostat.SetConfig";
 
     public static final String SHELLYRPC_METHOD_NOTIFYSTATUS = "NotifyStatus"; // inbound status
     public static final String SHELLYRPC_METHOD_NOTIFYFULLSTATUS = "NotifyFullStatus"; // inbound status from bat device
@@ -972,6 +974,9 @@ public class Shelly2ApiJsonDTO {
 
             @SerializedName("media:0")
             public @Nullable Shelly2DeviceStatusMedia media0;
+
+            @SerializedName("thermostat:0")
+            public @Nullable Shelly2DeviceStatusThermostat thermostat0;
         }
 
         public class Shelly2DeviceStatusSys {
@@ -1140,6 +1145,10 @@ public class Shelly2ApiJsonDTO {
         public @Nullable String alarmMode;
         @SerializedName("report_holdoff")
         public @Nullable Integer reportHoldoff;
+
+        // Thermostat.SetConfig
+        @SerializedName("target_C")
+        public @Nullable Double targetC;
     }
 
     public static class Shelly2RpcRequest {

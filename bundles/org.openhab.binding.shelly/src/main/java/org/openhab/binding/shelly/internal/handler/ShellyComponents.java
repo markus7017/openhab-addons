@@ -52,6 +52,7 @@ import org.openhab.binding.shelly.internal.api1.Shelly1ApiJsonDTO.ShellyThermnos
 import org.openhab.binding.shelly.internal.api2.ShellyMediaJsonDTO.Shelly2DeviceStatusMedia;
 import org.openhab.binding.shelly.internal.api2.ShellyMediaJsonDTO.Shelly2DeviceStatusMedia.Shelly2DeviceStatusMediaPlayback;
 import org.openhab.binding.shelly.internal.api2.ShellyMediaJsonDTO.Shelly2DeviceStatusMedia.Shelly2DeviceStatusMediaPlayback.Shelly2DeviceStatusMediaMeta;
+import org.openhab.binding.shelly.internal.api2.ShellyThermostatJsonDTO.Shelly2DeviceStatusThermostat;
 import org.openhab.binding.shelly.internal.provider.ShellyChannelDefinitions;
 import org.openhab.core.library.types.OnOffType;
 import org.openhab.core.library.types.PercentType;
@@ -88,6 +89,8 @@ public class ShellyComponents {
                     thingHandler.getProfile(), status));
             thingHandler.updateChannelDefinitions(ShellyChannelDefinitions.createMediaChannels(thingHandler.getThing(),
                     thingHandler.getProfile(), status));
+            thingHandler.updateChannelDefinitions(ShellyChannelDefinitions
+                    .createThermostatChannels(thingHandler.getThing(), thingHandler.getProfile(), status));
         }
 
         thingHandler.updateChannel(CHANNEL_GROUP_DEV_STATUS, CHANNEL_DEVST_FIRMWARE, getStringType(profile.fwVersion));
@@ -156,6 +159,19 @@ public class ShellyComponents {
                     thingHandler.updateChannel(CHANNEL_GROUP_MEDIA, CHANNEL_MEDIA_ALBUM,
                             getStringType(mediaMeta.album));
                 }
+            }
+        }
+
+        // current_C/output are already covered by sensors#temperature / relay#output
+        Shelly2DeviceStatusThermostat thermostat = status.thermostat;
+        if (thermostat != null) {
+            if (thermostat.enable != null) {
+                thingHandler.updateChannel(CHANNEL_GROUP_CONTROL, CHANNEL_THERMOSTAT_ENABLE,
+                        getOnOff(thermostat.enable));
+            }
+            if (thermostat.targetC != null) {
+                thingHandler.updateChannel(CHANNEL_GROUP_CONTROL, CHANNEL_CONTROL_SETTEMP,
+                        toQuantityType(thermostat.targetC, DIGITS_TEMP, SIUnits.CELSIUS));
             }
         }
 

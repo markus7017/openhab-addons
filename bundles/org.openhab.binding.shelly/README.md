@@ -2221,11 +2221,19 @@ The `rainStatus` channel latches ON for a while after it has actually stopped ra
 |         | mediaType          | String   | yes       | Type of the currently playing media, e.g. AUDIO, RADIO                            |
 |         | playMediaId        | Number   | r/w       | Start playback of a media library item by its id                                  |
 |         | playRadioFavId     | Number   | r/w       | Start playback of a radio favorite by its id                                      |
+| control | thermostatEnable   | Switch   | r/w       | Enable or disable the Wall Display thermostat                                     |
+|         | targetTemp         | Number   | r/w       | Thermostat target temperature in °C                                               |
 
 The `media` channel group is only available on devices reporting a Media RPC
 component (e.g. Wall Display when a speaker/radio is configured). Media
 library and radio favorite ids must be looked up via the Shelly app or API;
 there is no channel to browse them.
+
+The `control` group's `thermostatEnable`/`targetTemp` channels are only
+available on devices reporting a Thermostat RPC component (e.g. Wall Display
+when a virtual thermostat is configured in the Shelly app). The thermostat's
+current temperature and controlled output are already reflected by the
+existing `sensors#temperature` and `relay#output` channels.
 
 ## Full Example
 
