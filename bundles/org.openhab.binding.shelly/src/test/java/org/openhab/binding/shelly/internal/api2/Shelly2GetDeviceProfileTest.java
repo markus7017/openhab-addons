@@ -15,6 +15,7 @@ package org.openhab.binding.shelly.internal.api2;
 import static org.hamcrest.CoreMatchers.*;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.openhab.binding.shelly.internal.ShellyBindingConstants.CHANNEL_GROUP_METER;
 import static org.openhab.binding.shelly.internal.ShellyDevices.*;
 import static org.openhab.binding.shelly.internal.api2.Shelly2ApiJsonDTO.SHELLYRPC_METHOD_GETCONFIG;
 
@@ -555,6 +556,7 @@ public class Shelly2GetDeviceProfileTest {
         assertThat(profile.isRGBW2, is(true));
         assertThat(profile.inColor, is(true));
         assertThat(profile.numMeters, is(1));
+        assertThat(profile.getMeterGroup(0), is(CHANNEL_GROUP_METER));
     }
 
     @Test
@@ -585,6 +587,8 @@ public class Shelly2GetDeviceProfileTest {
         assertNotNull(lightsCct);
         assertThat(lightsCct.size(), is(2));
         assertThat(profile.numMeters, is(2));
+        assertThat(profile.getMeterGroup(0), is(CHANNEL_GROUP_METER + "1"));
+        assertThat(profile.getMeterGroup(1), is(CHANNEL_GROUP_METER + "2"));
     }
 
     @Test
@@ -600,5 +604,6 @@ public class Shelly2GetDeviceProfileTest {
         assertNotNull(lightsRgbx2);
         assertThat(lightsRgbx2.size(), is(1));
         assertThat(profile.numMeters, is(1));
+        assertThat(profile.getMeterGroup(0), is(CHANNEL_GROUP_METER));
     }
 }

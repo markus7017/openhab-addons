@@ -55,6 +55,7 @@
 			<channel-group id="light5" typeId="rgbwChannel">
 				<label>LED Channel 5</label>
 			</channel-group>
+			<channel-group id="meter" typeId="meter"/>
 			<channel-group id="meter1" typeId="meter"/>
 			<channel-group id="meter2" typeId="meter"/>
 			<channel-group id="device" typeId="deviceStatus"/>
