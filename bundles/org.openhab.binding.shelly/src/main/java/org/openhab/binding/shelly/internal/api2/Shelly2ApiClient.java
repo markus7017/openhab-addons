@@ -1217,13 +1217,17 @@ public class Shelly2ApiClient extends ShellyHttpClient implements ShellyDiscover
             return;
         }
 
-        record Candidate(String apiComponent, @Nullable Shelly2GetConfigLight config) {
+        record Candidate(ShellyLightApiComponent apiComponent, @Nullable Shelly2GetConfigLight config) {
         }
-        List<Candidate> candidates = List.of(new Candidate(API_COMPONENT_RGBW, dc.rgbw0),
-                new Candidate(API_COMPONENT_RGB, dc.rgb0), new Candidate(API_COMPONENT_CCT, dc.cct0),
-                new Candidate(API_COMPONENT_CCT, dc.cct1), new Candidate(API_COMPONENT_LIGHT, dc.light0),
-                new Candidate(API_COMPONENT_LIGHT, dc.light1), new Candidate(API_COMPONENT_LIGHT, dc.light2),
-                new Candidate(API_COMPONENT_LIGHT, dc.light3), new Candidate(API_COMPONENT_LIGHT, dc.light4));
+        List<Candidate> candidates = List.of(new Candidate(ShellyLightApiComponent.RGBW, dc.rgbw0),
+                new Candidate(ShellyLightApiComponent.RGB, dc.rgb0),
+                new Candidate(ShellyLightApiComponent.CCT, dc.cct0),
+                new Candidate(ShellyLightApiComponent.CCT, dc.cct1),
+                new Candidate(ShellyLightApiComponent.LIGHT, dc.light0),
+                new Candidate(ShellyLightApiComponent.LIGHT, dc.light1),
+                new Candidate(ShellyLightApiComponent.LIGHT, dc.light2),
+                new Candidate(ShellyLightApiComponent.LIGHT, dc.light3),
+                new Candidate(ShellyLightApiComponent.LIGHT, dc.light4));
 
         ArrayList<ShellySettingsRgbwLight> lights = new ArrayList<>();
         for (Candidate c : candidates) {
@@ -1239,7 +1243,8 @@ public class Shelly2ApiClient extends ShellyHttpClient implements ShellyDiscover
         profile.settings.lights = lights;
     }
 
-    private ShellySettingsRgbwLight createRgbwLightSetting(Shelly2GetConfigLight src, String apiComponent) {
+    private ShellySettingsRgbwLight createRgbwLightSetting(Shelly2GetConfigLight src,
+            ShellyLightApiComponent apiComponent) {
         ShellySettingsRgbwLight ls = new ShellySettingsRgbwLight();
         ls.autoOn = src.autoOnDelay;
         ls.autoOff = src.autoOffDelay;

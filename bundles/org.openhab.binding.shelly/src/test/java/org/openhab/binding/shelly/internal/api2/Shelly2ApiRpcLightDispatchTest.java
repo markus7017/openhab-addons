@@ -139,7 +139,7 @@ public class Shelly2ApiRpcLightDispatchTest {
         };
     }
 
-    private static ShellySettingsRgbwLight taggedLight(String apiComponent) {
+    private static ShellySettingsRgbwLight taggedLight(ShellyLightApiComponent apiComponent) {
         ShellySettingsRgbwLight light = new ShellySettingsRgbwLight();
         light.apiComponent = apiComponent;
         return light;
@@ -150,7 +150,8 @@ public class Shelly2ApiRpcLightDispatchTest {
         profile.isRGBW2 = true;
         profile.inColor = true;
         profile.device.profile = rawProfile;
-        String tag = SHELLY2_PROFILE_RGB.equals(rawProfile) ? API_COMPONENT_RGB : API_COMPONENT_RGBW;
+        ShellyLightApiComponent tag = SHELLY2_PROFILE_RGB.equals(rawProfile) ? ShellyLightApiComponent.RGB
+                : ShellyLightApiComponent.RGBW;
         ArrayList<ShellySettingsRgbwLight> lights = new ArrayList<>();
         lights.add(taggedLight(tag));
         profile.settings.lights = lights;
@@ -164,7 +165,7 @@ public class Shelly2ApiRpcLightDispatchTest {
         profile.device.profile = SHELLY2_PROFILE_LIGHT;
         ArrayList<ShellySettingsRgbwLight> lights = new ArrayList<>();
         for (int i = 0; i < numChannels; i++) {
-            lights.add(taggedLight(API_COMPONENT_LIGHT));
+            lights.add(taggedLight(ShellyLightApiComponent.LIGHT));
         }
         profile.settings.lights = lights;
         return profile;
@@ -177,7 +178,7 @@ public class Shelly2ApiRpcLightDispatchTest {
         profile.device.profile = SHELLY2_PROFILE_CCTX2;
         ArrayList<ShellySettingsRgbwLight> lights = new ArrayList<>();
         for (int i = 0; i < numChannels; i++) {
-            lights.add(taggedLight(API_COMPONENT_CCT));
+            lights.add(taggedLight(ShellyLightApiComponent.CCT));
         }
         profile.settings.lights = lights;
         return profile;

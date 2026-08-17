@@ -370,9 +370,9 @@ public class ShellyDeviceProfile {
      * because a hybrid profile's (rgbcct, rgbx2light) secondary component(s) are not color even though the
      * whole-profile inColor flag is true. Untagged (Gen1 RGBW2) entries fall back to that whole-profile flag.
      */
-    public boolean isColorComponent(int idx) {
-        String tag = tagAt(settings.lights, idx);
-        return tag.isEmpty() ? inColor : ShellyApiLightUtil.isColorComponent(tag);
+    public boolean hasColorTag(int idx) {
+        ShellyLightApiComponent tag = tagAt(settings.lights, idx);
+        return tag == ShellyLightApiComponent.NONE ? inColor : ShellyApiLightUtil.isColorComponent(tag);
     }
 
     /**

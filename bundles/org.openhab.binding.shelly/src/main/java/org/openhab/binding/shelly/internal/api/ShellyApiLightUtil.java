@@ -34,40 +34,53 @@ public class ShellyApiLightUtil {
     private ShellyApiLightUtil() {
     }
 
-    public static final String API_COMPONENT_RGB = "rgb";
-    public static final String API_COMPONENT_RGBW = "rgbw";
-    public static final String API_COMPONENT_CCT = "cct";
-    public static final String API_COMPONENT_LIGHT = "light";
+    /**
+     * The light API component family a {@code settings.lights[i]} entry belongs to. {@code NONE} marks an
+     * untagged entry (a Gen1 RGBW2/Bulb entry never sets apiComponent) or an out-of-range index.
+     * <p>
+     * Each index is an independently switchable/dimmable/metered physical component - not a sub-channel of one
+     * combined light. A hybrid Pro RGBWW PM profile (e.g. {@code rgbcct}, {@code rgbx2light}) reports its color
+     * component (RGB/RGBW) and its secondary CCT/Light component(s) as separate {@code settings.lights} indices,
+     * each with its own RPC methods and meter - never merged into a single multi-channel model.
+     */
+    public enum ShellyLightApiComponent {
+        RGB,
+        RGBW,
+        CCT,
+        LIGHT,
+        NONE
+    }
 
     /**
      * True when tag identifies an RGB/RGBW color component, as opposed to a CCT/Light one.
      */
-    public static boolean isColorComponent(String apiComponent) {
-        return API_COMPONENT_RGB.equals(apiComponent) || API_COMPONENT_RGBW.equals(apiComponent);
+    public static boolean isColorComponent(ShellyLightApiComponent apiComponent) {
+        return apiComponent == ShellyLightApiComponent.RGB || apiComponent == ShellyLightApiComponent.RGBW;
     }
 
-    public static boolean isRgbComponent(String apiComponent) {
-        return API_COMPONENT_RGB.equals(apiComponent);
+    public static boolean isRgbComponent(ShellyLightApiComponent apiComponent) {
+        return apiComponent == ShellyLightApiComponent.RGB;
     }
 
-    public static boolean isRgbwComponent(String apiComponent) {
-        return API_COMPONENT_RGBW.equals(apiComponent);
+    public static boolean isRgbwComponent(ShellyLightApiComponent apiComponent) {
+        return apiComponent == ShellyLightApiComponent.RGBW;
     }
 
-    public static boolean isCctComponent(String apiComponent) {
-        return API_COMPONENT_CCT.equals(apiComponent);
+    public static boolean isCctComponent(ShellyLightApiComponent apiComponent) {
+        return apiComponent == ShellyLightApiComponent.CCT;
     }
 
-    public static boolean isLightComponent(String apiComponent) {
-        return API_COMPONENT_LIGHT.equals(apiComponent);
+    public static boolean isLightComponent(ShellyLightApiComponent apiComponent) {
+        return apiComponent == ShellyLightApiComponent.LIGHT;
     }
 
     /**
-     * The apiComponent tag of {@code lights.get(idx)}, or "" when lights is null, idx is out of range, or the
-     * entry is untagged (a Gen1 RGBW2/Bulb entry never sets apiComponent).
+     * The apiComponent tag of {@code lights.get(idx)}, or {@code NONE} when lights is null, idx is out of range,
+     * or the entry is untagged (a Gen1 RGBW2/Bulb entry never sets apiComponent).
      */
-    public static String tagAt(@Nullable List<ShellySettingsRgbwLight> lights, int idx) {
-        return lights != null && idx >= 0 && idx < lights.size() ? lights.get(idx).apiComponent : "";
+    public static ShellyLightApiComponent tagAt(@Nullable List<ShellySettingsRgbwLight> lights, int idx) {
+        return lights != null && idx >= 0 && idx < lights.size() ? lights.get(idx).apiComponent
+                : ShellyLightApiComponent.NONE;
     }
 
     /**

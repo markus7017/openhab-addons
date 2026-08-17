@@ -42,8 +42,8 @@ import org.openhab.binding.shelly.internal.api1.Shelly1ApiJsonDTO.ShellySettings
 public class ShellyApiLightUtilTest {
     @ParameterizedTest
     @MethodSource("provideTestCasesForIsComponentPredicates")
-    void isComponentPredicatesMatchOnlyTheirOwnTag(String tag, boolean isColor, boolean isRgb, boolean isRgbw,
-            boolean isCct, boolean isLight) {
+    void isComponentPredicatesMatchOnlyTheirOwnTag(ShellyLightApiComponent tag, boolean isColor, boolean isRgb,
+            boolean isRgbw, boolean isCct, boolean isLight) {
         assertEquals(isColor, isColorComponent(tag), "isColorComponent(" + tag + ")");
         assertEquals(isRgb, isRgbComponent(tag), "isRgbComponent(" + tag + ")");
         assertEquals(isRgbw, isRgbwComponent(tag), "isRgbwComponent(" + tag + ")");
@@ -53,48 +53,49 @@ public class ShellyApiLightUtilTest {
 
     private static Stream<Arguments> provideTestCasesForIsComponentPredicates() {
         return Stream.of( //
-                Arguments.of(API_COMPONENT_RGB, true, true, false, false, false), //
-                Arguments.of(API_COMPONENT_RGBW, true, false, true, false, false), //
-                Arguments.of(API_COMPONENT_CCT, false, false, false, true, false), //
-                Arguments.of(API_COMPONENT_LIGHT, false, false, false, false, true), //
-                Arguments.of("", false, false, false, false, false), //
-                Arguments.of("unknown", false, false, false, false, false));
+                Arguments.of(ShellyLightApiComponent.RGB, true, true, false, false, false), //
+                Arguments.of(ShellyLightApiComponent.RGBW, true, false, true, false, false), //
+                Arguments.of(ShellyLightApiComponent.CCT, false, false, false, true, false), //
+                Arguments.of(ShellyLightApiComponent.LIGHT, false, false, false, false, true), //
+                Arguments.of(ShellyLightApiComponent.NONE, false, false, false, false, false));
     }
 
     @Test
-    void tagAtReturnsEmptyForNullList() {
-        assertEquals("", tagAt(null, 0));
+    void tagAtReturnsNoneForNullList() {
+        assertEquals(ShellyLightApiComponent.NONE, tagAt(null, 0));
     }
 
     @Test
-    void tagAtReturnsEmptyForOutOfRangeIndex() {
-        List<ShellySettingsRgbwLight> lights = List.of(taggedLight(API_COMPONENT_RGB));
-        assertEquals("", tagAt(lights, 1));
-        assertEquals("", tagAt(lights, -1));
+    void tagAtReturnsNoneForOutOfRangeIndex() {
+        List<ShellySettingsRgbwLight> lights = List.of(taggedLight(ShellyLightApiComponent.RGB));
+        assertEquals(ShellyLightApiComponent.NONE, tagAt(lights, 1));
+        assertEquals(ShellyLightApiComponent.NONE, tagAt(lights, -1));
     }
 
     @Test
-    void tagAtReturnsEmptyForUntaggedEntry() {
+    void tagAtReturnsNoneForUntaggedEntry() {
         List<ShellySettingsRgbwLight> lights = List.of(new ShellySettingsRgbwLight());
-        assertEquals("", tagAt(lights, 0));
+        assertEquals(ShellyLightApiComponent.NONE, tagAt(lights, 0));
     }
 
     @Test
     void tagAtReturnsTaggedEntry() {
-        List<ShellySettingsRgbwLight> lights = List.of(taggedLight(API_COMPONENT_RGB), taggedLight(API_COMPONENT_CCT));
-        assertEquals(API_COMPONENT_CCT, tagAt(lights, 1));
+        List<ShellySettingsRgbwLight> lights = List.of(taggedLight(ShellyLightApiComponent.RGB),
+                taggedLight(ShellyLightApiComponent.CCT));
+        assertEquals(ShellyLightApiComponent.CCT, tagAt(lights, 1));
     }
 
     @Test
     void hasColorComponentFalseWhenNoEntryIsColor() {
-        List<ShellySettingsRgbwLight> lights = List.of(taggedLight(API_COMPONENT_CCT),
-                taggedLight(API_COMPONENT_LIGHT));
+        List<ShellySettingsRgbwLight> lights = List.of(taggedLight(ShellyLightApiComponent.CCT),
+                taggedLight(ShellyLightApiComponent.LIGHT));
         assertFalse(hasColorComponent(lights));
     }
 
     @Test
     void hasColorComponentTrueWhenAnyEntryIsColor() {
-        List<ShellySettingsRgbwLight> lights = List.of(taggedLight(API_COMPONENT_CCT), taggedLight(API_COMPONENT_RGBW));
+        List<ShellySettingsRgbwLight> lights = List.of(taggedLight(ShellyLightApiComponent.CCT),
+                taggedLight(ShellyLightApiComponent.RGBW));
         assertTrue(hasColorComponent(lights));
     }
 
@@ -169,7 +170,7 @@ public class ShellyApiLightUtilTest {
         assertThat(buildWhiteGroupName(profile, 2), is(equalTo(CHANNEL_GROUP_LIGHT_INDEX + "3")));
     }
 
-    private static ShellySettingsRgbwLight taggedLight(String apiComponent) {
+    private static ShellySettingsRgbwLight taggedLight(ShellyLightApiComponent apiComponent) {
         ShellySettingsRgbwLight light = new ShellySettingsRgbwLight();
         light.apiComponent = apiComponent;
         return light;

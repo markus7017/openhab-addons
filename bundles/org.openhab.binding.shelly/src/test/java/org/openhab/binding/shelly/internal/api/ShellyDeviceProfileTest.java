@@ -234,7 +234,7 @@ public class ShellyDeviceProfileTest {
                 Arguments.of(2, 1, CHANNEL_GROUP_DIMMER_CONTROL + "2"));
     }
 
-    private static ArrayList<ShellySettingsRgbwLight> taggedLights(List<String> apiComponents) {
+    private static ArrayList<ShellySettingsRgbwLight> taggedLights(List<ShellyLightApiComponent> apiComponents) {
         return apiComponents.stream().map(c -> {
             ShellySettingsRgbwLight light = new ShellySettingsRgbwLight();
             light.apiComponent = c;
@@ -267,7 +267,8 @@ public class ShellyDeviceProfileTest {
 
     @ParameterizedTest
     @MethodSource("provideTestCasesForHybridControlGroup")
-    void getControlGroupForHybridProRgbwwPmProfile(List<String> apiComponents, int index, String expectedControlGroup) {
+    void getControlGroupForHybridProRgbwwPmProfile(List<ShellyLightApiComponent> apiComponents, int index,
+            String expectedControlGroup) {
         ShellyDeviceProfile deviceProfile = new ShellyDeviceProfile(THING_TYPE_SHELLYPRORGBWWPM);
         deviceProfile.isRGBW2 = true;
         deviceProfile.inColor = apiComponents.stream().anyMatch(ShellyApiLightUtil::isColorComponent);
@@ -280,48 +281,54 @@ public class ShellyDeviceProfileTest {
     private static Stream<Arguments> provideTestCasesForHybridControlGroup() {
         return Stream.of( //
                 // rgbcct: index 0 (rgb, color) -> control; index 1 (cct, secondary) -> light1
-                Arguments.of(List.of(API_COMPONENT_RGB, API_COMPONENT_CCT), 0, CHANNEL_GROUP_LIGHT_CONTROL), //
-                Arguments.of(List.of(API_COMPONENT_RGB, API_COMPONENT_CCT), 1, CHANNEL_GROUP_LIGHT_INDEX + "1"), //
-                // rgbx2light: index 0 (rgb) -> control; indexes 1/2 (light) -> light1/light2
-                Arguments.of(List.of(API_COMPONENT_RGB, API_COMPONENT_LIGHT, API_COMPONENT_LIGHT), 0,
+                Arguments.of(List.of(ShellyLightApiComponent.RGB, ShellyLightApiComponent.CCT), 0,
                         CHANNEL_GROUP_LIGHT_CONTROL), //
-                Arguments.of(List.of(API_COMPONENT_RGB, API_COMPONENT_LIGHT, API_COMPONENT_LIGHT), 1,
+                Arguments.of(List.of(ShellyLightApiComponent.RGB, ShellyLightApiComponent.CCT), 1,
                         CHANNEL_GROUP_LIGHT_INDEX + "1"), //
-                Arguments.of(List.of(API_COMPONENT_RGB, API_COMPONENT_LIGHT, API_COMPONENT_LIGHT), 2,
-                        CHANNEL_GROUP_LIGHT_INDEX + "2"), //
+                // rgbx2light: index 0 (rgb) -> control; indexes 1/2 (light) -> light1/light2
+                Arguments.of(List.of(ShellyLightApiComponent.RGB, ShellyLightApiComponent.LIGHT,
+                        ShellyLightApiComponent.LIGHT), 0, CHANNEL_GROUP_LIGHT_CONTROL), //
+                Arguments.of(List.of(ShellyLightApiComponent.RGB, ShellyLightApiComponent.LIGHT,
+                        ShellyLightApiComponent.LIGHT), 1, CHANNEL_GROUP_LIGHT_INDEX + "1"), //
+                Arguments.of(List.of(ShellyLightApiComponent.RGB, ShellyLightApiComponent.LIGHT,
+                        ShellyLightApiComponent.LIGHT), 2, CHANNEL_GROUP_LIGHT_INDEX + "2"), //
                 // cctx2: no color component at all -> both indexes numbered from 1
-                Arguments.of(List.of(API_COMPONENT_CCT, API_COMPONENT_CCT), 0, CHANNEL_GROUP_LIGHT_INDEX + "1"), //
-                Arguments.of(List.of(API_COMPONENT_CCT, API_COMPONENT_CCT), 1, CHANNEL_GROUP_LIGHT_INDEX + "2"));
+                Arguments.of(List.of(ShellyLightApiComponent.CCT, ShellyLightApiComponent.CCT), 0,
+                        CHANNEL_GROUP_LIGHT_INDEX + "1"), //
+                Arguments.of(List.of(ShellyLightApiComponent.CCT, ShellyLightApiComponent.CCT), 1,
+                        CHANNEL_GROUP_LIGHT_INDEX + "2"));
     }
 
     @ParameterizedTest
-    @MethodSource("provideTestCasesForIsColorComponent")
-    void isColorComponent(List<String> apiComponents, boolean profileInColor, int idx, boolean expected) {
+    @MethodSource("provideTestCasesForHasColorTag")
+    void hasColorTag(List<ShellyLightApiComponent> apiComponents, boolean profileInColor, int idx, boolean expected) {
         ShellyDeviceProfile deviceProfile = new ShellyDeviceProfile(THING_TYPE_SHELLYPRORGBWWPM);
         deviceProfile.inColor = profileInColor;
         deviceProfile.settings.lights = taggedLights(apiComponents);
 
-        assertThat("apiComponents: " + apiComponents + ", idx: " + idx, deviceProfile.isColorComponent(idx),
+        assertThat("apiComponents: " + apiComponents + ", idx: " + idx, deviceProfile.hasColorTag(idx),
                 is(equalTo(expected)));
     }
 
-    private static Stream<Arguments> provideTestCasesForIsColorComponent() {
+    private static Stream<Arguments> provideTestCasesForHasColorTag() {
         return Stream.of( //
-                Arguments.of(List.of(API_COMPONENT_RGB, API_COMPONENT_CCT), true, 0, true), //
-                Arguments.of(List.of(API_COMPONENT_RGB, API_COMPONENT_CCT), true, 1, false), //
-                Arguments.of(List.of(API_COMPONENT_RGB, API_COMPONENT_LIGHT, API_COMPONENT_LIGHT), true, 0, true), //
-                Arguments.of(List.of(API_COMPONENT_RGB, API_COMPONENT_LIGHT, API_COMPONENT_LIGHT), true, 2, false), //
-                Arguments.of(List.of(API_COMPONENT_CCT, API_COMPONENT_CCT), false, 0, false), //
+                Arguments.of(List.of(ShellyLightApiComponent.RGB, ShellyLightApiComponent.CCT), true, 0, true), //
+                Arguments.of(List.of(ShellyLightApiComponent.RGB, ShellyLightApiComponent.CCT), true, 1, false), //
+                Arguments.of(List.of(ShellyLightApiComponent.RGB, ShellyLightApiComponent.LIGHT,
+                        ShellyLightApiComponent.LIGHT), true, 0, true), //
+                Arguments.of(List.of(ShellyLightApiComponent.RGB, ShellyLightApiComponent.LIGHT,
+                        ShellyLightApiComponent.LIGHT), true, 2, false), //
+                Arguments.of(List.of(ShellyLightApiComponent.CCT, ShellyLightApiComponent.CCT), false, 0, false), //
                 // untagged Gen1 RGBW2 entry falls back to the whole-profile inColor flag
-                Arguments.of(List.of(""), true, 0, true), //
-                Arguments.of(List.of(""), false, 0, false), //
+                Arguments.of(List.of(ShellyLightApiComponent.NONE), true, 0, true), //
+                Arguments.of(List.of(ShellyLightApiComponent.NONE), false, 0, false), //
                 // out-of-range index also falls back to the whole-profile inColor flag
-                Arguments.of(List.of(API_COMPONENT_RGB), true, 5, true));
+                Arguments.of(List.of(ShellyLightApiComponent.RGB), true, 5, true));
     }
 
     @ParameterizedTest
     @MethodSource("provideTestCasesForIsCctComponent")
-    void isCctComponent(List<String> apiComponents, int idx, boolean expected) {
+    void isCctComponent(List<ShellyLightApiComponent> apiComponents, int idx, boolean expected) {
         ShellyDeviceProfile deviceProfile = new ShellyDeviceProfile(THING_TYPE_SHELLYPRORGBWWPM);
         deviceProfile.settings.lights = taggedLights(apiComponents);
 
@@ -331,13 +338,14 @@ public class ShellyDeviceProfileTest {
 
     private static Stream<Arguments> provideTestCasesForIsCctComponent() {
         return Stream.of( //
-                Arguments.of(List.of(API_COMPONENT_RGB, API_COMPONENT_CCT), 1, true), //
-                Arguments.of(List.of(API_COMPONENT_RGB, API_COMPONENT_CCT), 0, false), //
-                Arguments.of(List.of(API_COMPONENT_RGB, API_COMPONENT_LIGHT, API_COMPONENT_LIGHT), 1, false), //
+                Arguments.of(List.of(ShellyLightApiComponent.RGB, ShellyLightApiComponent.CCT), 1, true), //
+                Arguments.of(List.of(ShellyLightApiComponent.RGB, ShellyLightApiComponent.CCT), 0, false), //
+                Arguments.of(List.of(ShellyLightApiComponent.RGB, ShellyLightApiComponent.LIGHT,
+                        ShellyLightApiComponent.LIGHT), 1, false), //
                 // untagged Gen1 RGBW2 entry is never CCT
-                Arguments.of(List.of(""), 0, false), //
+                Arguments.of(List.of(ShellyLightApiComponent.NONE), 0, false), //
                 // out-of-range index is never CCT
-                Arguments.of(List.of(API_COMPONENT_CCT), 5, false));
+                Arguments.of(List.of(ShellyLightApiComponent.CCT), 5, false));
     }
 
     @ParameterizedTest
