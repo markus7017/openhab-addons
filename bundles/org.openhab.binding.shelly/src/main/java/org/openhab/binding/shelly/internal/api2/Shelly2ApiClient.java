@@ -14,7 +14,7 @@ package org.openhab.binding.shelly.internal.api2;
 
 import static org.openhab.binding.shelly.internal.ShellyBindingConstants.CHANNEL_INPUT;
 import static org.openhab.binding.shelly.internal.ShellyDevices.THING_TYPE_SHELLYPRORGBWWPM;
-import static org.openhab.binding.shelly.internal.api.ShellyLightApiComponentDTO.*;
+import static org.openhab.binding.shelly.internal.api.ShellyApiLightUtil.*;
 import static org.openhab.binding.shelly.internal.api1.Shelly1ApiJsonDTO.*;
 import static org.openhab.binding.shelly.internal.api2.Shelly2ApiJsonDTO.*;
 import static org.openhab.binding.shelly.internal.util.ShellyUtils.*;
@@ -33,7 +33,6 @@ import org.openhab.binding.shelly.internal.api.ShellyApiResult;
 import org.openhab.binding.shelly.internal.api.ShellyDeviceProfile;
 import org.openhab.binding.shelly.internal.api.ShellyDiscoveryInterface;
 import org.openhab.binding.shelly.internal.api.ShellyHttpClient;
-import org.openhab.binding.shelly.internal.api.ShellyLightApiComponentDTO;
 import org.openhab.binding.shelly.internal.api1.Shelly1ApiJsonDTO.ShellyEMNCurrentStatus;
 import org.openhab.binding.shelly.internal.api1.Shelly1ApiJsonDTO.ShellyFavPos;
 import org.openhab.binding.shelly.internal.api1.Shelly1ApiJsonDTO.ShellyInputState;
@@ -1236,8 +1235,7 @@ public class Shelly2ApiClient extends ShellyHttpClient implements ShellyDiscover
         if (lights.isEmpty()) {
             lights.add(new ShellySettingsRgbwLight());
         }
-        profile.inColor = lights.stream().map(l -> l.apiComponent)
-                .anyMatch(ShellyLightApiComponentDTO::isColorComponent);
+        profile.inColor = hasColorComponent(lights);
         profile.settings.lights = lights;
     }
 

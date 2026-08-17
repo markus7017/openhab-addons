@@ -522,7 +522,7 @@ public class Shelly1ApiJsonDTO {
         @SerializedName("out_off_url")
         public String outOffUrl; // output is deactivated
 
-        // Gen2 (Pro RGBWW PM) only: which RPC component this entry maps to, see ShellyLightApiComponentDTO
+        // Gen2 (Pro RGBWW PM) only: which RPC component this entry maps to, see ShellyApiLightUtil
         public transient String apiComponent = "";
     }
 

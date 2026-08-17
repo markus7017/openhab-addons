@@ -13,7 +13,7 @@
 package org.openhab.binding.shelly.internal.api2;
 
 import static org.openhab.binding.shelly.internal.ShellyBindingConstants.*;
-import static org.openhab.binding.shelly.internal.api.ShellyLightApiComponentDTO.*;
+import static org.openhab.binding.shelly.internal.api.ShellyApiLightUtil.*;
 import static org.openhab.binding.shelly.internal.api1.Shelly1ApiJsonDTO.*;
 import static org.openhab.binding.shelly.internal.api2.Shelly2ApiJsonDTO.*;
 import static org.openhab.binding.shelly.internal.api2.ShellyBluJsonDTO.SHELLY2_BLU_GWSCRIPT;
@@ -132,8 +132,7 @@ public class Shelly2ApiRpc extends Shelly2ApiClient implements ShellyApiInterfac
             API_COMPONENT_LIGHT, LIGHT_RPC_METHODS_LIGHT);
 
     private String lightApiComponentTag(ShellyDeviceProfile profile, int index) {
-        List<@Nullable ShellySettingsRgbwLight> lights = profile.settings.lights;
-        return lights != null && index >= 0 && index < lights.size() ? lights.get(index).apiComponent : "";
+        return tagAt(profile.settings.lights, index);
     }
 
     private LightRpcMethods lightRpcMethods(ShellyDeviceProfile profile, int index) {

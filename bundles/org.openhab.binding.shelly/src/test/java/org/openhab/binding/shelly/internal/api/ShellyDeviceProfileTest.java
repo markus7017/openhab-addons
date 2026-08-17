@@ -16,7 +16,7 @@ import static org.hamcrest.CoreMatchers.*;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.openhab.binding.shelly.internal.ShellyBindingConstants.*;
 import static org.openhab.binding.shelly.internal.ShellyDevices.*;
-import static org.openhab.binding.shelly.internal.api.ShellyLightApiComponentDTO.*;
+import static org.openhab.binding.shelly.internal.api.ShellyApiLightUtil.*;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -270,7 +270,7 @@ public class ShellyDeviceProfileTest {
     void getControlGroupForHybridProRgbwwPmProfile(List<String> apiComponents, int index, String expectedControlGroup) {
         ShellyDeviceProfile deviceProfile = new ShellyDeviceProfile(THING_TYPE_SHELLYPRORGBWWPM);
         deviceProfile.isRGBW2 = true;
-        deviceProfile.inColor = apiComponents.stream().anyMatch(ShellyLightApiComponentDTO::isColorComponent);
+        deviceProfile.inColor = apiComponents.stream().anyMatch(ShellyApiLightUtil::isColorComponent);
         deviceProfile.settings.lights = taggedLights(apiComponents);
 
         assertThat("apiComponents: " + apiComponents + ", index: " + index, deviceProfile.getControlGroup(index),

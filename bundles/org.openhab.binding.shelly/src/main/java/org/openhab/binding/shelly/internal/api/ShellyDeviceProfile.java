@@ -14,6 +14,7 @@ package org.openhab.binding.shelly.internal.api;
 
 import static org.openhab.binding.shelly.internal.ShellyBindingConstants.*;
 import static org.openhab.binding.shelly.internal.ShellyDevices.*;
+import static org.openhab.binding.shelly.internal.api.ShellyApiLightUtil.*;
 import static org.openhab.binding.shelly.internal.api1.Shelly1ApiJsonDTO.*;
 import static org.openhab.binding.shelly.internal.util.ShellyUtils.*;
 
@@ -370,12 +371,8 @@ public class ShellyDeviceProfile {
      * whole-profile inColor flag is true. Untagged (Gen1 RGBW2) entries fall back to that whole-profile flag.
      */
     public boolean isColorComponent(int idx) {
-        List<ShellySettingsRgbwLight> lights = settings.lights;
-        if (lights == null || idx < 0 || idx >= lights.size()) {
-            return inColor;
-        }
-        String tag = lights.get(idx).apiComponent;
-        return tag.isEmpty() ? inColor : ShellyLightApiComponentDTO.isColorComponent(tag);
+        String tag = tagAt(settings.lights, idx);
+        return tag.isEmpty() ? inColor : ShellyApiLightUtil.isColorComponent(tag);
     }
 
     /**
@@ -383,11 +380,7 @@ public class ShellyDeviceProfile {
      * never CCT.
      */
     public boolean isCctComponent(int idx) {
-        List<ShellySettingsRgbwLight> lights = settings.lights;
-        if (lights == null || idx < 0 || idx >= lights.size()) {
-            return false;
-        }
-        return ShellyLightApiComponentDTO.isCctComponent(lights.get(idx).apiComponent);
+        return ShellyApiLightUtil.isCctComponent(tagAt(settings.lights, idx));
     }
 
     public String getInputGroup(int i) {
