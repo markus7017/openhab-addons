@@ -427,11 +427,11 @@ public class ShellyChannelDefinitions {
         }
         addChannel(thing, add, profile.settings.sleepTime != null, CHGR_SENSOR, CHANNEL_SENSOR_SLEEPTIME);
 
-        // Any multi-meter device (relay, pure meter like ProEM50, or a Gen2 RGBW2 light profile with
+        // Any multi-meter device (relay, pure meter like ProEM50, or the Pro RGBWW PM light profile with
         // more than one independently metered component) gets device-level accumulated channels.
-        // Gen1 RGBW2 is excluded: its aggregation already lands in the single "meter" group via
-        // updateAggregatedMeter(), so a separate device-level total would be redundant.
-        boolean accuChannel = profile.numMeters > 1 && !profile.isRoller && (!profile.isRGBW2 || profile.isGen2);
+        // Other RGBW2 devices are excluded: their aggregation already lands in the single "meter" group
+        // via updateAggregatedMeter(), so a separate device-level total would be redundant.
+        boolean accuChannel = profile.numMeters > 1 && !profile.isRoller && (!profile.isRGBW2 || profile.isProRgbwwPm);
         addChannel(thing, add, accuChannel, CHGR_DEVST, CHANNEL_DEVST_ACCUWATTS);
         addChannel(thing, add, accuChannel, CHGR_DEVST, CHANNEL_DEVST_ACCUTOTAL);
         // Gate returned/apparent totals on the device actually being a dedicated EMeter (3EM or EM50).
