@@ -358,18 +358,14 @@ public class ShellyUtils {
                 : CHANNEL_GROUP_LIGHT_CHANNEL;
     }
 
-    public static String buildControlGroupName(ShellyDeviceProfile profile, Integer channelId) {
-        if (!profile.isRGBW2 || profile.inColor) {
-            return CHANNEL_GROUP_LIGHT_CONTROL;
-        }
-        return lightChannelGroupPrefix(profile) + channelId.toString();
-    }
-
-    public static String buildWhiteGroupName(ShellyDeviceProfile profile, Integer channelId) {
+    // Bulb/Duo report white/temp under a dedicated group, distinct from their color group; everything else
+    // (including a hybrid Pro RGBWW PM profile's secondary CCT/Light component) shares the same per-component
+    // group resolution as the color channels, so this just delegates to getControlGroup().
+    public static String buildWhiteGroupName(ShellyDeviceProfile profile, int lightId) {
         if (profile.isBulb || profile.isDuo) {
             return CHANNEL_GROUP_WHITE_CONTROL;
         }
-        return lightChannelGroupPrefix(profile) + channelId.toString();
+        return profile.getControlGroup(lightId);
     }
 
     public static DecimalType mapSignalStrength(int dbm) {

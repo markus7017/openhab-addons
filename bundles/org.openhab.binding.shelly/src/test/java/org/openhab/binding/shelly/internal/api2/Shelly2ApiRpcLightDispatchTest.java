@@ -15,6 +15,7 @@ package org.openhab.binding.shelly.internal.api2;
 import static org.hamcrest.CoreMatchers.*;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.mockito.Mockito.when;
+import static org.openhab.binding.shelly.internal.api.ShellyLightApiComponentDTO.*;
 import static org.openhab.binding.shelly.internal.api1.Shelly1ApiJsonDTO.*;
 import static org.openhab.binding.shelly.internal.api2.Shelly2ApiJsonDTO.*;
 
@@ -149,7 +150,7 @@ public class Shelly2ApiRpcLightDispatchTest {
         profile.isRGBW2 = true;
         profile.inColor = true;
         profile.device.profile = rawProfile;
-        String tag = SHELLY2_PROFILE_RGB.equals(rawProfile) ? "rgb" : "rgbw";
+        String tag = SHELLY2_PROFILE_RGB.equals(rawProfile) ? API_COMPONENT_RGB : API_COMPONENT_RGBW;
         ArrayList<ShellySettingsRgbwLight> lights = new ArrayList<>();
         lights.add(taggedLight(tag));
         profile.settings.lights = lights;
@@ -163,7 +164,7 @@ public class Shelly2ApiRpcLightDispatchTest {
         profile.device.profile = SHELLY2_PROFILE_LIGHT;
         ArrayList<ShellySettingsRgbwLight> lights = new ArrayList<>();
         for (int i = 0; i < numChannels; i++) {
-            lights.add(taggedLight("light"));
+            lights.add(taggedLight(API_COMPONENT_LIGHT));
         }
         profile.settings.lights = lights;
         return profile;
@@ -176,7 +177,7 @@ public class Shelly2ApiRpcLightDispatchTest {
         profile.device.profile = SHELLY2_PROFILE_CCTX2;
         ArrayList<ShellySettingsRgbwLight> lights = new ArrayList<>();
         for (int i = 0; i < numChannels; i++) {
-            lights.add(taggedLight("cct"));
+            lights.add(taggedLight(API_COMPONENT_CCT));
         }
         profile.settings.lights = lights;
         return profile;

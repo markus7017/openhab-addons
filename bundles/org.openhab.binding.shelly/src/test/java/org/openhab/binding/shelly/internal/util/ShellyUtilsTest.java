@@ -24,6 +24,8 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.stream.Stream;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
@@ -32,6 +34,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.openhab.binding.shelly.internal.api.ShellyDeviceProfile;
+import org.openhab.binding.shelly.internal.api1.Shelly1ApiJsonDTO.ShellySettingsRgbwLight;
 import org.openhab.core.library.types.DateTimeType;
 
 /**
@@ -70,79 +73,35 @@ public class ShellyUtilsTest {
     }
 
     @Test
-    void buildControlGroupNameUsesDeprecatedChannelPrefixForGen1Rgbw2() {
-        ShellyDeviceProfile profile = new ShellyDeviceProfile(THING_TYPE_SHELLYRGBW2_WHITE);
-        profile.inColor = false;
-        profile.hasLegacyLightChannels = true;
-
-        assertEquals(CHANNEL_GROUP_LIGHT_CHANNEL + "2", ShellyUtils.buildControlGroupName(profile, 2));
-    }
-
-    @Test
-    void buildControlGroupNameUsesLightPrefixForNewGen1Rgbw2() {
-        ShellyDeviceProfile profile = new ShellyDeviceProfile(THING_TYPE_SHELLYRGBW2_WHITE);
-        profile.inColor = false;
-
-        assertEquals(CHANNEL_GROUP_LIGHT_INDEX + "2", ShellyUtils.buildControlGroupName(profile, 2));
-    }
-
-    @Test
-    void buildControlGroupNameUsesLightPrefixForGen2RgbwPm() {
-        ShellyDeviceProfile profile = new ShellyDeviceProfile(THING_TYPE_SHELLYPLUSRGBWPM);
-        profile.inColor = false;
-
-        assertEquals(CHANNEL_GROUP_LIGHT_INDEX + "2", ShellyUtils.buildControlGroupName(profile, 2));
-    }
-
-    @Test
-    void buildControlGroupNameFallsBackToControlWhenInColorMode() {
-        ShellyDeviceProfile profile = new ShellyDeviceProfile(THING_TYPE_SHELLYRGBW2_WHITE);
-        profile.inColor = true;
-
-        assertEquals(CHANNEL_GROUP_LIGHT_CONTROL, ShellyUtils.buildControlGroupName(profile, 1));
-    }
-
-    @Test
-    void buildControlGroupNameFallsBackToControlForNonRgbw2Devices() {
-        ShellyDeviceProfile profile = new ShellyDeviceProfile(THING_TYPE_SHELLYBULB);
-
-        assertEquals(CHANNEL_GROUP_LIGHT_CONTROL, ShellyUtils.buildControlGroupName(profile, 1));
-    }
-
-    @Test
     void buildWhiteGroupNameUsesWhiteControlForBulb() {
         ShellyDeviceProfile profile = new ShellyDeviceProfile(THING_TYPE_SHELLYBULB);
 
-        assertEquals(CHANNEL_GROUP_WHITE_CONTROL, ShellyUtils.buildWhiteGroupName(profile, 1));
+        assertEquals(CHANNEL_GROUP_WHITE_CONTROL, ShellyUtils.buildWhiteGroupName(profile, 0));
     }
 
     @Test
     void buildWhiteGroupNameUsesWhiteControlForDuo() {
         ShellyDeviceProfile profile = new ShellyDeviceProfile(THING_TYPE_SHELLYDUO);
 
-        assertEquals(CHANNEL_GROUP_WHITE_CONTROL, ShellyUtils.buildWhiteGroupName(profile, 1));
+        assertEquals(CHANNEL_GROUP_WHITE_CONTROL, ShellyUtils.buildWhiteGroupName(profile, 0));
     }
 
     @Test
-    void buildWhiteGroupNameUsesDeprecatedChannelPrefixForGen1Rgbw2() {
+    void buildWhiteGroupNameDelegatesToControlGroupForGen1Rgbw2() {
         ShellyDeviceProfile profile = new ShellyDeviceProfile(THING_TYPE_SHELLYRGBW2_WHITE);
-        profile.hasLegacyLightChannels = true;
+        profile.settings.lights = new ArrayList<>(
+                List.of(new ShellySettingsRgbwLight(), new ShellySettingsRgbwLight(), new ShellySettingsRgbwLight()));
 
-        assertEquals(CHANNEL_GROUP_LIGHT_CHANNEL + "3", ShellyUtils.buildWhiteGroupName(profile, 3));
+        assertEquals(CHANNEL_GROUP_LIGHT_INDEX + "3", ShellyUtils.buildWhiteGroupName(profile, 2));
     }
 
     @Test
-    void buildWhiteGroupNameUsesLightPrefixForNewGen1Rgbw2() {
-        ShellyDeviceProfile profile = new ShellyDeviceProfile(THING_TYPE_SHELLYRGBW2_WHITE);
-
-        assertEquals(CHANNEL_GROUP_LIGHT_INDEX + "3", ShellyUtils.buildWhiteGroupName(profile, 3));
-    }
-
-    @Test
-    void buildWhiteGroupNameUsesLightPrefixForGen2RgbwPm() {
+    void buildWhiteGroupNameDelegatesToControlGroupForGen2RgbwPm() {
         ShellyDeviceProfile profile = new ShellyDeviceProfile(THING_TYPE_SHELLYPLUSRGBWPM);
+        profile.settings.lights = new ArrayList<>(
+                List.of(new ShellySettingsRgbwLight(), new ShellySettingsRgbwLight(), new ShellySettingsRgbwLight()));
 
-        assertEquals(CHANNEL_GROUP_LIGHT_INDEX + "3", ShellyUtils.buildWhiteGroupName(profile, 3));
+        assertEquals(CHANNEL_GROUP_LIGHT_INDEX + "3", ShellyUtils.buildWhiteGroupName(profile, 2));
     }
 
     @Test

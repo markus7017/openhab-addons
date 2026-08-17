@@ -13,6 +13,7 @@
 package org.openhab.binding.shelly.internal.api2;
 
 import static org.openhab.binding.shelly.internal.ShellyBindingConstants.*;
+import static org.openhab.binding.shelly.internal.api.ShellyLightApiComponentDTO.*;
 import static org.openhab.binding.shelly.internal.api1.Shelly1ApiJsonDTO.*;
 import static org.openhab.binding.shelly.internal.api2.Shelly2ApiJsonDTO.*;
 import static org.openhab.binding.shelly.internal.api2.ShellyBluJsonDTO.SHELLY2_BLU_GWSCRIPT;
@@ -130,10 +131,13 @@ public class Shelly2ApiRpc extends Shelly2ApiClient implements ShellyApiInterfac
             new LightRpcMethods(SHELLYRPC_METHOD_CCT_STATUS, SHELLYRPC_METHOD_CCT_SET, SHELLYRPC_METHOD_CCT_SETCONFIG),
             API_COMPONENT_LIGHT, LIGHT_RPC_METHODS_LIGHT);
 
-    private LightRpcMethods lightRpcMethods(ShellyDeviceProfile profile, int index) {
+    private String lightApiComponentTag(ShellyDeviceProfile profile, int index) {
         List<@Nullable ShellySettingsRgbwLight> lights = profile.settings.lights;
-        String tag = lights != null && index >= 0 && index < lights.size() ? lights.get(index).apiComponent : null;
-        LightRpcMethods methods = tag != null ? LIGHT_RPC_METHODS.get(tag) : null;
+        return lights != null && index >= 0 && index < lights.size() ? lights.get(index).apiComponent : "";
+    }
+
+    private LightRpcMethods lightRpcMethods(ShellyDeviceProfile profile, int index) {
+        LightRpcMethods methods = LIGHT_RPC_METHODS.get(lightApiComponentTag(profile, index));
         return methods != null ? methods : LIGHT_RPC_METHODS_LIGHT;
     }
 
@@ -845,8 +849,7 @@ public class Shelly2ApiRpc extends Shelly2ApiClient implements ShellyApiInterfac
         for (int i = 0; i < numLights; i++) {
             LightRpcMethods methods = lightRpcMethods(profile, i);
             ShellyStatusLightChannel lightChannel;
-            if (methods.getStatus().equals(SHELLYRPC_METHOD_RGB_STATUS)
-                    || methods.getStatus().equals(SHELLYRPC_METHOD_RGBW_STATUS)) {
+            if (profile.isColorComponent(i)) {
                 Shelly2RGBWStatus ls = apiRequest(new Shelly2RpcRequest().withMethod(methods.getStatus()).withId(i),
                         Shelly2RGBWStatus.class);
                 lightChannel = new ShellyStatusLightChannel();
@@ -1125,8 +1128,8 @@ public class Shelly2ApiRpc extends Shelly2ApiClient implements ShellyApiInterfac
             params.on = b > 0;
         }
 
-        String rawProfile = getString(profile.device.profile);
-        if (SHELLY2_PROFILE_RGBW.equals(rawProfile)) {
+        String tag = lightApiComponentTag(profile, lightIndex);
+        if (isRgbwComponent(tag)) {
             String red = parameters.get(SHELLY_COLOR_RED);
             String green = parameters.get(SHELLY_COLOR_GREEN);
             String blue = parameters.get(SHELLY_COLOR_BLUE);
@@ -1138,7 +1141,7 @@ public class Shelly2ApiRpc extends Shelly2ApiClient implements ShellyApiInterfac
                 params.white = Integer.parseInt(white);
             }
             apiRequest(SHELLYRPC_METHOD_RGBW_SET, params, String.class);
-        } else if (profile.inColor) {
+        } else if (isRgbComponent(tag)) {
             String red = parameters.get(SHELLY_COLOR_RED);
             String green = parameters.get(SHELLY_COLOR_GREEN);
             String blue = parameters.get(SHELLY_COLOR_BLUE);
@@ -1146,7 +1149,7 @@ public class Shelly2ApiRpc extends Shelly2ApiClient implements ShellyApiInterfac
                 params.rgb = new Integer[] { Integer.parseInt(red), Integer.parseInt(green), Integer.parseInt(blue) };
             }
             apiRequest(SHELLYRPC_METHOD_RGB_SET, params, String.class);
-        } else if (SHELLY2_PROFILE_CCTX2.equals(rawProfile)) {
+        } else if (isCctComponent(tag)) {
             String ct = parameters.get(SHELLY_COLOR_TEMP);
             if (ct != null) {
                 params.ct = Integer.parseInt(ct);

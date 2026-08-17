@@ -14,6 +14,7 @@ package org.openhab.binding.shelly.internal.api2;
 
 import static org.openhab.binding.shelly.internal.ShellyBindingConstants.CHANNEL_INPUT;
 import static org.openhab.binding.shelly.internal.ShellyDevices.THING_TYPE_SHELLYPRORGBWWPM;
+import static org.openhab.binding.shelly.internal.api.ShellyLightApiComponentDTO.*;
 import static org.openhab.binding.shelly.internal.api1.Shelly1ApiJsonDTO.*;
 import static org.openhab.binding.shelly.internal.api2.Shelly2ApiJsonDTO.*;
 import static org.openhab.binding.shelly.internal.util.ShellyUtils.*;
@@ -32,6 +33,7 @@ import org.openhab.binding.shelly.internal.api.ShellyApiResult;
 import org.openhab.binding.shelly.internal.api.ShellyDeviceProfile;
 import org.openhab.binding.shelly.internal.api.ShellyDiscoveryInterface;
 import org.openhab.binding.shelly.internal.api.ShellyHttpClient;
+import org.openhab.binding.shelly.internal.api.ShellyLightApiComponentDTO;
 import org.openhab.binding.shelly.internal.api1.Shelly1ApiJsonDTO.ShellyEMNCurrentStatus;
 import org.openhab.binding.shelly.internal.api1.Shelly1ApiJsonDTO.ShellyFavPos;
 import org.openhab.binding.shelly.internal.api1.Shelly1ApiJsonDTO.ShellyInputState;
@@ -854,12 +856,6 @@ public class Shelly2ApiClient extends ShellyHttpClient implements ShellyDiscover
         updateMeter(status, meterIdx, emeter, channelUpdate);
     }
 
-    private boolean isProRgbwwPmProfile(ShellyDeviceProfile profile) {
-        String p = profile.device.profile;
-        return SHELLY2_PROFILE_RGBCCT.equals(p) || SHELLY2_PROFILE_CCTX2.equals(p)
-                || SHELLY2_PROFILE_RGBX2LIGHT.equals(p);
-    }
-
     /**
      * Convert aenergy.by_minute (mWh per complete minute, up to 3 slots) to Wh.
      * Returns null when the device did not report a usable slot 0 (e.g. clock not synced).
@@ -1240,8 +1236,8 @@ public class Shelly2ApiClient extends ShellyHttpClient implements ShellyDiscover
         if (lights.isEmpty()) {
             lights.add(new ShellySettingsRgbwLight());
         }
-        profile.inColor = lights.stream()
-                .anyMatch(l -> API_COMPONENT_RGB.equals(l.apiComponent) || API_COMPONENT_RGBW.equals(l.apiComponent));
+        profile.inColor = lights.stream().map(l -> l.apiComponent)
+                .anyMatch(ShellyLightApiComponentDTO::isColorComponent);
         profile.settings.lights = lights;
     }
 
@@ -1304,7 +1300,7 @@ public class Shelly2ApiClient extends ShellyHttpClient implements ShellyDiscover
         ds.ison = value.output;
 
         status.lights.set(rgbwId, ds);
-        if (isProRgbwwPmProfile(profile)) {
+        if (profile.isProRgbwwPm) {
             // the color component always sits at settings.lights[0]
             updateComponentMeter(status, 0, value.apower, value.aenergy, value.voltage, value.current, channelUpdate);
         }
@@ -1344,7 +1340,7 @@ public class Shelly2ApiClient extends ShellyHttpClient implements ShellyDiscover
             ds.temp = ct;
         }
         lights.set(lightId, ds);
-        if (isProRgbwwPmProfile(profile)) {
+        if (profile.isProRgbwwPm) {
             // Plus RGBW PM's white-mode light0..3 channels also reach this point but must not be metered here
             updateComponentMeter(status, lightId, value.apower, value.aenergy, value.voltage, value.current,
                     channelUpdate);
