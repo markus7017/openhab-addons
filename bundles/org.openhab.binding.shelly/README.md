@@ -491,8 +491,9 @@ The accumulated channels are only available for devices with more than 1 meter.
 The LED channels are available for the Plug-S with firmware 1.6x and for various other devices with firmware 1.8 or newer.
 The binding detects them automatically.
 
-Devices reporting a second power source (Gen2 `devicepower:1`, e.g. dual-battery or AC+battery-backup configurations) get two additional channels in the `battery` group: `batteryLevel2` (Number, battery level of the second source in percent) and `lowBattery2` (Switch, ON when the second source is low).
-These mirror the standard `batteryLevel`/`lowBattery` channels and only appear when the device actually reports a second power source.
+Mains-powered devices with an attached battery-operated sensor (e.g. the Wall Display with an external H&T sensor) report that sensor's battery as Gen2 `devicepower:1`.
+In this case the binding adds the channels `batteryLevel` (Number, battery level in percent) and `lowBattery` (Switch, ON when the battery is low) to the `sensors` group.
+Those channels only appear when the device actually reports a battery for the attached sensor.
 
 ## Events
 
@@ -2327,6 +2328,8 @@ The `rainStatus` channel latches ON for a while after it has actually stopped ra
 |         | humidity           | Number   | yes       | Relative Humidity in percent reported by the integrated sensor                    |
 |         | lux                | Number   | yes       | Brightness in Lux reported by the integrated sensor                               |
 |         | lastUpdate         | DateTime | yes       | Timestamp of the last update (any sensor value changed)                           |
+|         | batteryLevel       | Number   | yes       | Battery level of an attached battery-operated sensor in percent                   |
+|         | lowBattery         | Switch   | yes       | ON: Battery of the attached sensor is low                                         |
 | device  | relayInThermostat  | Switch   | yes       | ON: The relay output is used by a thermostat/climate profile                      |
 |         | sensorInThermostat | Switch   | yes       | ON: The temperature sensor input is used by a thermostat/climate profile          |
 | media   | mediaControl       | Player   | r/w       | Control media playback (PLAY/PAUSE/NEXT/PREVIOUS)                                 |
@@ -2350,6 +2353,9 @@ available on devices reporting a Thermostat RPC component (e.g. Wall Display
 when a virtual thermostat is configured in the Shelly app). The thermostat's
 current temperature and controlled output are already reflected by the
 existing `sensors#temperature` and `relay#output` channels.
+
+The `sensors` group's `batteryLevel`/`lowBattery` channels are only available
+when a battery-operated sensor is attached to the Wall Display.
 
 ## Full Example
 

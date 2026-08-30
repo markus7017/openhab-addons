@@ -845,7 +845,7 @@ public class ShellyComponents {
             }
             if (sdata.bat1 != null) {
                 if (sdata.bat1.value != null) {
-                    updated |= thingHandler.updateChannel(CHANNEL_GROUP_BATTERY, CHANNEL_SENSOR_BAT_LEVEL2,
+                    updated |= thingHandler.updateChannel(CHANNEL_GROUP_SENSOR, CHANNEL_SENSOR_BAT_LEVEL,
                             toQuantityType(getDouble(sdata.bat1.value), 0, Units.PERCENT));
                 }
 
@@ -853,7 +853,7 @@ public class ShellyComponents {
                 Boolean batteryLowFlag = sdata.bat1.batteryLow;
                 boolean isLow = batteryLowFlag != null ? batteryLowFlag.booleanValue()
                         : (sdata.bat1.value != null && getDouble(sdata.bat1.value) < lowBattery);
-                boolean changed = thingHandler.updateChannel(CHANNEL_GROUP_BATTERY, CHANNEL_SENSOR_BAT_LOW2,
+                boolean changed = thingHandler.updateChannel(CHANNEL_GROUP_SENSOR, CHANNEL_SENSOR_BAT_LOW,
                         getOnOff(isLow));
                 updated |= changed;
                 if (changed && isLow) {

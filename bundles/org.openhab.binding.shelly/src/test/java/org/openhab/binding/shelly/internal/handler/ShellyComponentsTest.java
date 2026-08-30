@@ -490,9 +490,9 @@ public class ShellyComponentsTest {
 
         ShellyComponents.updateSensors(handler, new ShellySettingsStatus());
 
-        verify(handler).updateChannel(eq(CHANNEL_GROUP_BATTERY), eq(CHANNEL_SENSOR_BAT_LEVEL2),
+        verify(handler).updateChannel(eq(CHANNEL_GROUP_SENSOR), eq(CHANNEL_SENSOR_BAT_LEVEL),
                 argThat(s -> s instanceof QuantityType<?> && ((QuantityType<?>) s).doubleValue() == 10.0));
-        verify(handler).updateChannel(CHANNEL_GROUP_BATTERY, CHANNEL_SENSOR_BAT_LOW2, OnOffType.ON);
+        verify(handler).updateChannel(CHANNEL_GROUP_SENSOR, CHANNEL_SENSOR_BAT_LOW, OnOffType.ON);
     }
 
     @Test
@@ -507,7 +507,7 @@ public class ShellyComponentsTest {
 
         ShellyComponents.updateSensors(handler, new ShellySettingsStatus());
 
-        verify(handler).updateChannel(CHANNEL_GROUP_BATTERY, CHANNEL_SENSOR_BAT_LOW2, OnOffType.ON);
+        verify(handler).updateChannel(CHANNEL_GROUP_SENSOR, CHANNEL_SENSOR_BAT_LOW, OnOffType.ON);
     }
 
     @Test
@@ -518,8 +518,8 @@ public class ShellyComponentsTest {
 
         ShellyComponents.updateSensors(handler, new ShellySettingsStatus());
 
-        verify(handler, never()).updateChannel(eq(CHANNEL_GROUP_BATTERY), eq(CHANNEL_SENSOR_BAT_LEVEL2), any());
-        verify(handler, never()).updateChannel(eq(CHANNEL_GROUP_BATTERY), eq(CHANNEL_SENSOR_BAT_LOW2), any());
+        verify(handler, never()).updateChannel(eq(CHANNEL_GROUP_SENSOR), eq(CHANNEL_SENSOR_BAT_LEVEL), any());
+        verify(handler, never()).updateChannel(eq(CHANNEL_GROUP_SENSOR), eq(CHANNEL_SENSOR_BAT_LOW), any());
     }
 
     @Test

@@ -360,8 +360,10 @@ public class ShellyChannelDefinitions {
                 // Battery
                 .add(new ShellyChannel(m, CHGR_BAT, CHANNEL_SENSOR_BAT_LEVEL, "system:battery-level", ITEMT_PERCENT))
                 .add(new ShellyChannel(m, CHGR_BAT, CHANNEL_SENSOR_BAT_LOW, "system:low-battery", ITEMT_SWITCH))
-                .add(new ShellyChannel(m, CHGR_BAT, CHANNEL_SENSOR_BAT_LEVEL2, "batteryLevel2", ITEMT_PERCENT))
-                .add(new ShellyChannel(m, CHGR_BAT, CHANNEL_SENSOR_BAT_LOW2, "lowBattery2", ITEMT_SWITCH))
+
+                // Battery of an external sensor attached to the device (Gen2 devicepower:1)
+                .add(new ShellyChannel(m, CHGR_SENSOR, CHANNEL_SENSOR_BAT_LEVEL, "system:battery-level", ITEMT_PERCENT))
+                .add(new ShellyChannel(m, CHGR_SENSOR, CHANNEL_SENSOR_BAT_LOW, "system:low-battery", ITEMT_SWITCH))
 
                 // Wall Display Media Player
                 .add(new ShellyChannel(m, CHGR_MEDIA, CHANNEL_MEDIA_CONTROL, "mediaControl", ITEMT_PLAYER))
@@ -854,9 +856,9 @@ public class ShellyChannelDefinitions {
         boolean hasBatteryValue = sdata.bat != null && sdata.bat.value != null;
         addChannel(thing, newChannels, ws90 || hasBatteryValue, CHANNEL_GROUP_BATTERY, CHANNEL_SENSOR_BAT_LEVEL);
         addChannel(thing, newChannels, ws90 || hasBatteryValue, CHANNEL_GROUP_BATTERY, CHANNEL_SENSOR_BAT_LOW);
-        boolean hasBatteryValue2 = sdata.bat1 != null && sdata.bat1.value != null;
-        addChannel(thing, newChannels, hasBatteryValue2, CHANNEL_GROUP_BATTERY, CHANNEL_SENSOR_BAT_LEVEL2);
-        addChannel(thing, newChannels, hasBatteryValue2, CHANNEL_GROUP_BATTERY, CHANNEL_SENSOR_BAT_LOW2);
+        boolean hasExtBatteryValue = sdata.bat1 != null && sdata.bat1.value != null;
+        addChannel(thing, newChannels, hasExtBatteryValue, CHANNEL_GROUP_SENSOR, CHANNEL_SENSOR_BAT_LEVEL);
+        addChannel(thing, newChannels, hasExtBatteryValue, CHANNEL_GROUP_SENSOR, CHANNEL_SENSOR_BAT_LOW);
 
         addChannel(thing, newChannels, sdata.sensorError != null || (profile.isFlood && profile.isGen2),
                 CHANNEL_GROUP_SENSOR, CHANNEL_SENSOR_ERROR);

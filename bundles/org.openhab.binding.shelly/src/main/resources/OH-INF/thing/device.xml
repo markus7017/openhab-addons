@@ -98,22 +98,6 @@
 		<state readOnly="true">
 		</state>
 	</channel-type>
-	<channel-type id="batteryLevel2" advanced="true">
-		<item-type>Number:Dimensionless</item-type>
-		<label>Battery Level 2</label>
-		<description>Battery level of the second power source in percent</description>
-		<category>BatteryLevel</category>
-		<state readOnly="true" pattern="%.0f %%">
-		</state>
-	</channel-type>
-	<channel-type id="lowBattery2" advanced="true">
-		<item-type>Switch</item-type>
-		<label>Low Battery 2</label>
-		<description>ON: Battery level of the second power source is low</description>
-		<category>Battery</category>
-		<state readOnly="true">
-		</state>
-	</channel-type>
 	<channel-type id="externalPower" advanced="true">
 		<item-type>Switch</item-type>
 		<label>External Power</label>
