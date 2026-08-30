@@ -2354,6 +2354,11 @@ when a virtual thermostat is configured in the Shelly app). The thermostat's
 current temperature and controlled output are already reflected by the
 existing `sensors#temperature` and `relay#output` channels.
 
+The `media` and `control` channels are added as soon as the corresponding
+component shows up in the device status, so enabling the media player or the
+thermostat in the Shelly app makes the channels appear on the next status
+update - the Thing does not need to be deleted and re-discovered.
+
 The `sensors` group's `batteryLevel`/`lowBattery` channels are only available
 when a battery-operated sensor is attached to the Wall Display.
 

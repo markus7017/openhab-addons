@@ -18,6 +18,7 @@ import static org.openhab.binding.shelly.internal.util.ShellyUtils.*;
 
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 import javax.measure.MetricPrefix;
 import javax.measure.Unit;
@@ -61,6 +62,7 @@ import org.openhab.core.library.types.StringType;
 import org.openhab.core.library.unit.ImperialUnits;
 import org.openhab.core.library.unit.SIUnits;
 import org.openhab.core.library.unit.Units;
+import org.openhab.core.thing.Channel;
 import org.openhab.core.types.State;
 import org.openhab.core.types.UnDefType;
 
@@ -87,10 +89,15 @@ public class ShellyComponents {
         if (!thingHandler.areChannelsCreated()) {
             thingHandler.updateChannelDefinitions(ShellyChannelDefinitions.createDeviceChannels(thingHandler.getThing(),
                     thingHandler.getProfile(), status));
-            thingHandler.updateChannelDefinitions(ShellyChannelDefinitions.createMediaChannels(thingHandler.getThing(),
-                    thingHandler.getProfile(), status));
-            thingHandler.updateChannelDefinitions(ShellyChannelDefinitions
-                    .createThermostatChannels(thingHandler.getThing(), thingHandler.getProfile(), status));
+        }
+
+        // Media and Thermostat can be enabled/disabled on the device at any time, so those channels are
+        // created as soon as the component shows up in the status, not only on the first update cycle
+        Map<String, Channel> dynChannels = ShellyChannelDefinitions.createMediaChannels(thingHandler.getThing(),
+                profile, status);
+        dynChannels.putAll(ShellyChannelDefinitions.createThermostatChannels(thingHandler.getThing(), profile, status));
+        if (!dynChannels.isEmpty()) {
+            thingHandler.updateThingChannels(Map.of(), dynChannels);
         }
 
         thingHandler.updateChannel(CHANNEL_GROUP_DEV_STATUS, CHANNEL_DEVST_FIRMWARE, getStringType(profile.fwVersion));
@@ -140,7 +147,9 @@ public class ShellyComponents {
                     getBool(playback.enable) ? PlayPauseType.PLAY : PlayPauseType.PAUSE);
             Integer volume = playback.volume;
             if (volume != null) {
-                thingHandler.updateChannel(CHANNEL_GROUP_MEDIA, CHANNEL_MEDIA_VOLUME, new PercentType(volume * 10));
+                // the device reports the volume as 0..10
+                int percent = Math.min(Math.max(volume * 10, 0), 100);
+                thingHandler.updateChannel(CHANNEL_GROUP_MEDIA, CHANNEL_MEDIA_VOLUME, new PercentType(percent));
             }
             if (playback.mediaType != null) {
                 thingHandler.updateChannel(CHANNEL_GROUP_MEDIA, CHANNEL_MEDIA_TYPE, getStringType(playback.mediaType));

@@ -407,6 +407,50 @@ public class ShellyComponentsTest {
     }
 
     @Test
+    void updateDeviceStatusMediaAppearingAfterChannelsCreatedAddsMediaChannels() throws Exception {
+        Shelly2DeviceStatusMedia media = new Shelly2DeviceStatusMedia();
+        media.playback = new Shelly2DeviceStatusMediaPlayback();
+
+        ShellySettingsStatus status = new ShellySettingsStatus();
+        status.media = media;
+
+        ShellyDeviceProfile profile = new ShellyDeviceProfile(THING_TYPE_SHELLYPLUSWALLDISPLAY);
+        ShellyThingInterface handler = mockHandler(profile);
+
+        ShellyComponents.updateDeviceStatus(handler, status);
+
+        verify(handler).updateThingChannels(any(), argThat(channels -> channels.keySet().stream()
+                .anyMatch(id -> id.startsWith(CHANNEL_GROUP_MEDIA + ChannelUID.CHANNEL_GROUP_SEPARATOR))));
+    }
+
+    @Test
+    void updateDeviceStatusThermostatAppearingAfterChannelsCreatedAddsControlChannels() throws Exception {
+        Shelly2DeviceStatusThermostat thermostat = new Shelly2DeviceStatusThermostat();
+        thermostat.enable = true;
+
+        ShellySettingsStatus status = new ShellySettingsStatus();
+        status.thermostat = thermostat;
+
+        ShellyDeviceProfile profile = new ShellyDeviceProfile(THING_TYPE_SHELLYPLUSWALLDISPLAY);
+        ShellyThingInterface handler = mockHandler(profile);
+
+        ShellyComponents.updateDeviceStatus(handler, status);
+
+        verify(handler).updateThingChannels(any(), argThat(channels -> channels
+                .containsKey(CHANNEL_GROUP_CONTROL + ChannelUID.CHANNEL_GROUP_SEPARATOR + CHANNEL_THERMOSTAT_ENABLE)));
+    }
+
+    @Test
+    void updateDeviceStatusWithoutMediaOrThermostatAddsNoChannels() throws Exception {
+        ShellyDeviceProfile profile = new ShellyDeviceProfile(THING_TYPE_SHELLYPLUSWALLDISPLAY);
+        ShellyThingInterface handler = mockHandler(profile);
+
+        ShellyComponents.updateDeviceStatus(handler, new ShellySettingsStatus());
+
+        verify(handler, never()).updateThingChannels(any(), any());
+    }
+
+    @Test
     void updateDeviceStatusThermostatPublishesControlChannels() throws Exception {
         Shelly2DeviceStatusThermostat thermostat = new Shelly2DeviceStatusThermostat();
         thermostat.enable = true;
@@ -1165,8 +1209,12 @@ public class ShellyComponentsTest {
     }
 
     private static ShellyThingInterface mockHandler(ShellyDeviceProfile profile) {
+        Thing thing = mock(Thing.class);
+        when(thing.getUID()).thenReturn(new ThingUID(THING_TYPE_SHELLYPLUSWALLDISPLAY, "test"));
+
         ShellyThingInterface handler = mock(ShellyThingInterface.class);
         when(handler.getProfile()).thenReturn(profile);
+        when(handler.getThing()).thenReturn(thing);
         when(handler.areChannelsCreated()).thenReturn(true);
         when(handler.updateChannel(anyString(), anyString(), any(State.class))).thenReturn(true);
         return handler;

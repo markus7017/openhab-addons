@@ -155,7 +155,7 @@ public class ShellyRelayHandler extends ShellyBaseHandler {
                 }
                 break;
             case CHANNEL_MEDIA_VOLUME:
-                Integer volume = -1;
+                int volume = -1;
                 if (command instanceof PercentType percentCommand) {
                     volume = percentCommand.intValue();
                 } else if (command instanceof OnOffType onOffCommand) {

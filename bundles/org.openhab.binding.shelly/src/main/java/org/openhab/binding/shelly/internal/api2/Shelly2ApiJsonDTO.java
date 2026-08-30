@@ -978,8 +978,10 @@ public class Shelly2ApiJsonDTO {
             @SerializedName("sensor_in_thermostat")
             public @Nullable Boolean sensorInThermostat;
 
-            @SerializedName("media:0")
-            public @Nullable Shelly2DeviceStatusMedia media0;
+            // the Media component is a singleton on the Wall Display (Media.GetStatus takes no id), but
+            // some firmware builds report it with the usual component index - accept both spellings
+            @SerializedName(value = "media", alternate = { "media:0" })
+            public @Nullable Shelly2DeviceStatusMedia media;
 
             @SerializedName("thermostat:0")
             public @Nullable Shelly2DeviceStatusThermostat thermostat0;

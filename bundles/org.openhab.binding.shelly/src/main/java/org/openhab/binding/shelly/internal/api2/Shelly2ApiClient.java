@@ -628,10 +628,20 @@ public class Shelly2ApiClient extends ShellyHttpClient implements ShellyDiscover
         }
         updateBatteryStatus(0, sensorData, result.devicepower0);
         updateBatteryStatus(1, sensorData, result.devicepower1);
-        status.relayInThermostat = result.relayInThermostat;
-        status.sensorInThermostat = result.sensorInThermostat;
-        status.media = result.media0;
-        status.thermostat = result.thermostat0;
+        // a NotifyStatus event only carries the components it actually reports, so keep the last
+        // known value rather than resetting it to null on every partial update
+        if (result.relayInThermostat != null) {
+            status.relayInThermostat = result.relayInThermostat;
+        }
+        if (result.sensorInThermostat != null) {
+            status.sensorInThermostat = result.sensorInThermostat;
+        }
+        if (result.media != null) {
+            status.media = result.media;
+        }
+        if (result.thermostat0 != null) {
+            status.thermostat = result.thermostat0;
+        }
         updateAddonStatus(status, result);
         updated |= ShellyComponents.updateSensors(getThing(), status);
         return updated;
