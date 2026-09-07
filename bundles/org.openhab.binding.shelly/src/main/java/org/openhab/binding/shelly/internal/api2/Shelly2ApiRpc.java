@@ -33,6 +33,7 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.stream.Collectors;
 
@@ -111,7 +112,11 @@ public class Shelly2ApiRpc extends Shelly2ApiClient implements ShellyApiInterfac
     protected volatile boolean initialized;
     protected final boolean alwaysOn;
     private @Nullable Shelly2RpcSocket rpcSocket;
-    private @Nullable Shelly2AuthChallenge authInfo;
+    private volatile @Nullable Shelly2AuthChallenge authInfo;
+    // Guards the read-challenge/refresh-on-401 section of apiRequest() so concurrent calls (e.g. several
+    // init-time requests racing on the same instance) collapse onto a single refreshed nonce instead of each
+    // independently requesting - and being issued - their own new one.
+    private final Object authLock = new Object();
     private @Nullable String pendingAsyncMethod;
     private final WebSocketClient client;
     private final ScheduledExecutorService scheduler;
@@ -1367,6 +1372,7 @@ public class Shelly2ApiRpc extends Shelly2ApiClient implements ShellyApiInterfac
     public <T> T apiRequest(String method, @Nullable Object params, Class<T> classOfT) throws ShellyApiException {
         String json = "";
         Shelly2RpcBaseMessage req = buildRequest(method, params);
+        Shelly2AuthChallenge sentAuth = authInfo; // snapshot of the nonce this request is about to use, if any
         try {
             // only always-on devices have an RPC WebSocket; battery devices use HTTP RPC only
             if (alwaysOn) {
@@ -1378,30 +1384,44 @@ public class Shelly2ApiRpc extends Shelly2ApiClient implements ShellyApiInterfac
             ShellyApiResult res = e.getApiResult();
             String auth = getString(res.authChallenge);
             if (res.isHttpAccessUnauthorized() && !auth.isEmpty()) {
-                String[] options = auth.split(",");
-                Shelly2AuthChallenge authInfo = this.authInfo = new Shelly2AuthChallenge();
-                for (String o : options) {
-                    String key = substringBefore(o, "=").stripLeading().trim();
-                    String value = substringAfter(o, "=").replace("\"", "").trim();
-                    switch (key) {
-                        case "Digest qop":
-                            authInfo.authType = SHELLY2_AUTHTTYPE_DIGEST;
-                            break;
-                        case "realm":
-                            authInfo.realm = value;
-                            break;
-                        case "nonce":
-                            // authInfo.nonce = Long.parseLong(value, 16);
-                            authInfo.nonce = value;
-                            break;
-                        case "algorithm":
-                            authInfo.algorithm = value;
-                            break;
+                synchronized (authLock) {
+                    // A concurrent call on this instance may already have refreshed the nonce while this one
+                    // was in flight or waiting for the lock - reuse it instead of parsing and requesting yet
+                    // another new one for what is really the same 401 storm. Left unguarded, several
+                    // init-time requests racing on a stale/absent nonce each get their own fresh challenge,
+                    // which is what exhausts the device's nonce cache and drives it into 429 throttling (see
+                    // #21179).
+                    if (Objects.equals(authInfo, sentAuth)) {
+                        Shelly2AuthChallenge newAuth = new Shelly2AuthChallenge();
+                        String[] options = auth.split(",");
+                        for (String o : options) {
+                            String key = substringBefore(o, "=").stripLeading().trim();
+                            String value = substringAfter(o, "=").replace("\"", "").trim();
+                            switch (key) {
+                                case "Digest qop":
+                                    newAuth.authType = SHELLY2_AUTHTTYPE_DIGEST;
+                                    break;
+                                case "realm":
+                                    newAuth.realm = value;
+                                    break;
+                                case "nonce":
+                                    newAuth.nonce = value;
+                                    break;
+                                case "algorithm":
+                                    newAuth.algorithm = value;
+                                    break;
+                            }
+                        }
+                        authInfo = newAuth;
                     }
                 }
                 req = buildRequest(method, params); // update RPC message id
                 json = rpcPost(gson.toJson(req));
             } else {
+                // Includes HTTP 429: the device throttles briefly once its nonce cache is exhausted. Left to
+                // propagate as-is rather than retried inline here - handleApiException() in ShellyBaseHandler
+                // classifies it as transient so the existing poll cadence retries a few seconds later instead
+                // of forcing the thing offline (see #21179).
                 throw e;
             }
         }

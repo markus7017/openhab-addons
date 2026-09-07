@@ -1331,6 +1331,9 @@ public class Shelly2ApiJsonDTO {
         @SerializedName("auth_type")
         public String authType;
         public String nonce;
+        // Not sent by the device (its WWW-Authenticate header carries no nc) - reused here to track how many
+        // times this instance's nonce has already been answered, so a cached challenge can be resent with a
+        // properly incrementing nc instead of always claiming to be its first use.
         public String nc;
         public String realm;
         public String algorithm;

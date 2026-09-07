@@ -252,6 +252,9 @@ public abstract class ShellyBaseHandler extends BaseThingHandler
             retry = false;
         } else if (isWatchdogExpired()) {
             status = profile.isBlu ? "offline.status-error-blu-timeout" : "offline.status-error-watchdog";
+        } else if (res.isHttpTooManyRequests()) {
+            // Device throttles briefly (~2s) once its nonce cache is exhausted; treat as transient so the
+            // existing poll cadence retries a few seconds later instead of taking the thing offline (#21179).
         } else if (res.httpCode >= 400) {
             logger.debug("{}: Unexpected API result: {}/{}", thingName, res.httpCode, res.httpReason, e);
             status = "offline.status-error-unexpected-api-result";
