@@ -255,6 +255,7 @@ public abstract class ShellyBaseHandler extends BaseThingHandler
         } else if (res.isHttpTooManyRequests()) {
             // Device throttles briefly (~2s) once its nonce cache is exhausted; treat as transient so the
             // existing poll cadence retries a few seconds later instead of taking the thing offline (#21179).
+            logger.debug("{}: Device is throttling requests (429), retrying on next poll", thingName);
         } else if (res.httpCode >= 400) {
             logger.debug("{}: Unexpected API result: {}/{}", thingName, res.httpCode, res.httpReason, e);
             status = "offline.status-error-unexpected-api-result";

@@ -33,7 +33,6 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.stream.Collectors;
 
@@ -545,7 +544,9 @@ public class Shelly2ApiRpc extends Shelly2ApiClient implements ShellyApiInterfac
                 if (auth != null) {
                     logger.debug("{}: Authentication requested on WebSocket channel: {}", thingName,
                             message.error.message);
-                    authInfo = auth;
+                    synchronized (authLock) {
+                        authInfo = auth;
+                    }
                     retryPendingAsyncRequest(auth);
                 }
             } else {
@@ -1390,8 +1391,11 @@ public class Shelly2ApiRpc extends Shelly2ApiClient implements ShellyApiInterfac
                     // another new one for what is really the same 401 storm. Left unguarded, several
                     // init-time requests racing on a stale/absent nonce each get their own fresh challenge,
                     // which is what exhausts the device's nonce cache and drives it into 429 throttling (see
-                    // #21179).
-                    if (Objects.equals(authInfo, sentAuth)) {
+                    // #21179). Deliberate identity check, not equals(): sentAuth is a snapshot reference, and
+                    // Shelly2AuthChallenge has no equals() of its own, so this asks "is it still the same
+                    // challenge instance" rather than "an equal one" - which is what determines whether the
+                    // nonce was already refreshed by someone else.
+                    if (authInfo == sentAuth) { // NOPMD CompareObjectsWithEquals
                         Shelly2AuthChallenge newAuth = new Shelly2AuthChallenge();
                         String[] options = auth.split(",");
                         for (String o : options) {
