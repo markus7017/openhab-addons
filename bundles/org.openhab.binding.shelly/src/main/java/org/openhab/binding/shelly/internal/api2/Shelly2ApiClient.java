@@ -691,12 +691,15 @@ public class Shelly2ApiClient extends ShellyHttpClient implements ShellyDiscover
                     status.tmp = new ShellySensorTmp();
                 }
                 status.tmp.isValid = true;
-                status.tmp.tC = tC;
-                status.tmp.tF = temperature.tF;
-                status.tmp.units = "C";
                 sr.temperature = tC;
+                // Devices with multiple switch/PM components report one temperature per component; status.tmp
+                // mirrors status.temperature (the hottest component seen so far this cycle) instead of being
+                // overwritten unconditionally by whatever component happens to be processed last.
                 if (status.temperature == null || tC > status.temperature) {
                     status.temperature = sr.temperature;
+                    status.tmp.tC = tC;
+                    status.tmp.tF = temperature.tF;
+                    status.tmp.units = "C";
                 }
             }
         }
