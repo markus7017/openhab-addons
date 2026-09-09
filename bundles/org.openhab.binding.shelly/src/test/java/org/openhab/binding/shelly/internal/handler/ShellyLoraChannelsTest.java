@@ -25,6 +25,7 @@ import java.util.Set;
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.openhab.binding.shelly.internal.api.ShellyApiException;
 import org.openhab.binding.shelly.internal.api.ShellyApiInterface;
 import org.openhab.binding.shelly.internal.api.ShellyDeviceProfile;
@@ -292,7 +293,13 @@ public class ShellyLoraChannelsTest {
 
         ShellyComponents.updateDeviceStatus(handler, new ShellySettingsStatus());
 
-        verify(handler).updateThingChannels(eq(Map.of()), argThat(Map::isEmpty));
+        // Gen2 profiles also go through the (unrelated) diagnostics channel reconciliation, so
+        // updateThingChannels(Map.of(), ...) is invoked once per feature; none of those calls may add a
+        // LoRa channel here since the add-on isn't detected.
+        ArgumentCaptor<Map<String, Channel>> captor = ArgumentCaptor.forClass(Map.class);
+        verify(handler, atLeastOnce()).updateThingChannels(eq(Map.of()), captor.capture());
+        assertThat(captor.getAllValues().stream().flatMap(channels -> channels.keySet().stream())
+                .anyMatch(id -> id.startsWith(CHANNEL_GROUP_LORA + "#")), is(false));
     }
 
     @Test
