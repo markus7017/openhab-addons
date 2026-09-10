@@ -130,7 +130,9 @@ public class Shelly2ApiRpc extends Shelly2ApiClient
     // init-time requests racing on the same instance) collapse onto a single refreshed nonce instead of each
     // independently requesting - and being issued - their own new one.
     private final Object authLock = new Object();
-    private @Nullable String pendingAsyncMethod;
+    // Written by the caller thread in asyncApiRequest(), read/cleared on the WebSocket thread in
+    // retryPendingAsyncRequest() when the device answers with a 401 challenge.
+    private volatile @Nullable String pendingAsyncMethod;
     private final WebSocketClient client;
     private final ScheduledExecutorService scheduler;
 
