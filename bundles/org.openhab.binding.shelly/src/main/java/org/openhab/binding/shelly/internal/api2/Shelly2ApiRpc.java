@@ -1331,9 +1331,16 @@ public class Shelly2ApiRpc extends Shelly2ApiClient
 
     @Override
     public void onDebugLogClosed() {
-        logger.debug("{}: Debug Log WebSocket closed", thingName);
+        logger.debug("{}: Debug Log WebSocket closed by the device", thingName);
         synchronized (this) {
             debugLogSocket = null;
+        }
+        cancelDebugLogAutoOff();
+        try {
+            updateChannel(CHANNEL_GROUP_DIAG, CHANNEL_DIAG_DEVDEBUG, OnOffType.OFF);
+        } catch (ShellyApiException e) {
+            logger.debug("{}: Unable to reset Debug Log channel after the device closed the stream: {}", thingName,
+                    e.getMessage());
         }
     }
 
@@ -1638,6 +1645,17 @@ public class Shelly2ApiRpc extends Shelly2ApiClient
 
     @Override
     public void close() {
+        ShellyThingInterface thing = this.thing;
+        if (debugLogSocket != null && thing != null && thing.isStopping()) {
+            // Thing is being disabled/removed - tell the device to stop streaming instead of leaving
+            // debug.websocket.enable armed with nothing listening until it reboots.
+            try {
+                setDebugLogEnabled(false);
+            } catch (ShellyApiException e) {
+                logger.debug("{}: Unable to disable Debug Log on the device during shutdown: {}", thingName,
+                        e.getMessage());
+            }
+        }
         cancelDebugLogAutoOff();
         closeDebugLogSocket();
 
