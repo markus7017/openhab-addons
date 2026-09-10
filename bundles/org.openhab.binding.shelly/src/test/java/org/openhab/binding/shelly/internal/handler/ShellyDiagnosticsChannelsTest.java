@@ -86,8 +86,8 @@ public class ShellyDiagnosticsChannelsTest {
 
         Map<String, Channel> channels = ShellyChannelDefinitions.createDiagnosticsChannels(thing(), profile, status);
 
-        // 2 reported utilization fields + 6 always-on binding-computed health stat channels
-        assertThat(channels.size(), is(8));
+        // 2 reported utilization fields + 6 always-on binding-computed health stat channels + deviceDebug (alwaysOn)
+        assertThat(channels.size(), is(9));
         assertThat(channels.containsKey(CHANNEL_GROUP_DIAG + "#" + CHANNEL_DIAG_TOTALMEM), is(true));
         assertThat(channels.containsKey(CHANNEL_GROUP_DIAG + "#" + CHANNEL_DIAG_FREEFS), is(true));
         assertThat(channels.containsKey(CHANNEL_GROUP_DIAG + "#" + CHANNEL_DIAG_FREEMEM), is(false));
@@ -99,6 +99,7 @@ public class ShellyDiagnosticsChannelsTest {
         assertThat(channels.containsKey(CHANNEL_GROUP_DIAG + "#" + CHANNEL_DIAG_LASTALARM), is(true));
         assertThat(channels.containsKey(CHANNEL_GROUP_DIAG + "#" + CHANNEL_DIAG_PROTOCOLERRORS), is(true));
         assertThat(channels.containsKey(CHANNEL_GROUP_DIAG + "#" + CHANNEL_DIAG_MAXITEMP), is(true));
+        assertThat(channels.containsKey(CHANNEL_GROUP_DIAG + "#" + CHANNEL_DIAG_DEVDEBUG), is(true));
     }
 
     @Test
@@ -113,8 +114,8 @@ public class ShellyDiagnosticsChannelsTest {
 
         Map<String, Channel> channels = ShellyChannelDefinitions.createDiagnosticsChannels(thing(), profile, status);
 
-        // 5 reported utilization fields + 6 always-on binding-computed health stat channels
-        assertThat(channels.size(), is(11));
+        // 5 reported utilization fields + 6 always-on binding-computed health stat channels + deviceDebug (alwaysOn)
+        assertThat(channels.size(), is(12));
     }
 
     @Test
@@ -125,6 +126,18 @@ public class ShellyDiagnosticsChannelsTest {
         Map<String, Channel> channels = ShellyChannelDefinitions.createDiagnosticsChannels(thing(), profile, status);
 
         assertThat(channels.isEmpty(), is(true));
+    }
+
+    @Test
+    void createDiagnosticsChannelsSkipsDeviceDebugWhenNotAlwaysOn() {
+        ShellyDeviceProfile profile = new ShellyDeviceProfile(THING_TYPE_SHELLYPLUS1);
+        profile.alwaysOn = false;
+        ShellySettingsStatus status = new ShellySettingsStatus();
+
+        Map<String, Channel> channels = ShellyChannelDefinitions.createDiagnosticsChannels(thing(), profile, status);
+
+        assertThat(channels.containsKey(CHANNEL_GROUP_DIAG + "#" + CHANNEL_DIAG_DEVDEBUG), is(false));
+        assertThat(channels.containsKey(CHANNEL_GROUP_DIAG + "#" + CHANNEL_DIAG_RESTARTS), is(true));
     }
 
     @Test
