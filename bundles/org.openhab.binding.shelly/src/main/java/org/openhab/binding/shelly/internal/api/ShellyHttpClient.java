@@ -73,6 +73,11 @@ public class ShellyHttpClient {
     protected AtomicInteger timeoutsRecovered = new AtomicInteger(0);
     protected volatile boolean basicAuth = false;
 
+    // Rolling digest nc counter, kept per server nonce (the device never sends one of its own)
+    private final Object ncLock = new Object();
+    private @Nullable String ncNonce;
+    private long ncCounter;
+
     protected final ShellyApiConfiguration config;
 
     protected final ShellyDeviceProfile profile;
@@ -268,16 +273,16 @@ public class ShellyHttpClient {
         response.realm = challenge.realm;
         response.nonce = challenge.nonce;
         response.cnonce = Long.toHexString((long) Math.floor(Math.random() * 10e8));
-        synchronized (challenge) {
-            // RFC 2617 requires nc to increase by one on every request that reuses the same server nonce.
-            // The challenge is cached and resent as-is across subsequent requests (see Shelly2ApiRpc#authInfo)
-            // until it is rejected, so nc has to be tracked here rather than hardcoded - a device that checks
-            // for nc reuse otherwise sees every request as a replay and keeps issuing fresh challenges, which
-            // is what eventually exhausts its nonce cache and triggers 429 throttling. challenge.nc doubles as
-            // that counter; the device never sends one of its own to populate it.
-            int nextUse = challenge.nc == null ? 1 : Integer.parseInt(challenge.nc, 16) + 1;
-            response.nc = String.format(Locale.ROOT, "%08x", nextUse);
-            challenge.nc = response.nc;
+        synchronized (ncLock) {
+            // RFC 2617 requires nc to increase by one on every request that reuses the same server nonce. The
+            // challenge is cached and resent until rejected (see Shelly2ApiRpc#authInfo), so the count is kept
+            // here per nonce - a device that checks for nc reuse otherwise sees every request as a replay,
+            // keeps issuing fresh challenges and eventually exhausts its nonce cache into 429 throttling.
+            if (!getString(challenge.nonce).equals(ncNonce)) {
+                ncNonce = challenge.nonce;
+                ncCounter = 0;
+            }
+            response.nc = String.format(Locale.ROOT, "%08x", ++ncCounter);
         }
         response.authType = challenge.authType;
         response.algorithm = challenge.algorithm;
