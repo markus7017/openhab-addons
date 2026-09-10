@@ -723,11 +723,9 @@ public abstract class ShellyBaseHandler extends BaseThingHandler
         if (now() - lastHealthLogTs >= HEALTH_LOG_INTERVAL_SEC) {
             lastHealthLogTs = now();
             logger.debug(
-                    "{}: HEALTH: status={}, uptime={}s, restarts={}, signal={}dBm, maxIntTemp={}°C, protMessages={}, protErrors={}, timeoutErrors={}, timeoutsRecovered={}, alarms={}",
+                    "{}: HEALTH: status={}, uptime={}s, restarts={}, signal={}dBm, protErrors={}, timeoutErrors={}, alarms={}",
                     thingName, getThing().getStatus(), stats.lastUptime.get(), stats.restarts.get(),
-                    stats.wifiRssi.get(), stats.maxInternalTemp.get(), stats.protocolMessages.get(),
-                    stats.protocolErrors.get(), stats.timeoutErrors.get(), stats.timeoutsRecovered.get(),
-                    stats.alarms.get());
+                    stats.wifiRssi.get(), stats.protocolErrors.get(), stats.timeoutErrors.get(), stats.alarms.get());
         }
     }
 
