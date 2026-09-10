@@ -139,6 +139,7 @@ public abstract class ShellyBaseHandler extends BaseThingHandler
     private boolean refreshSettings;
     private @Nullable ScheduledFuture<?> statusJob;
     private @Nullable ScheduledFuture<?> initJob;
+    private double lastHealthLogTs = 0;
 
     /**
      * Constructor
@@ -678,6 +679,8 @@ public abstract class ShellyBaseHandler extends BaseThingHandler
                 // map status to channels
                 updateAllChannels(status);
                 ShellyChannelMigration.migrateChannels(this);
+
+                captureHealthData();
             }
         } catch (ShellyApiException e) {
             // http call failed: go offline except for battery devices, which might be in
@@ -692,6 +695,22 @@ public abstract class ShellyBaseHandler extends BaseThingHandler
                         cacheCount * UPDATE_STATUS_INTERVAL_SECONDS);
                 cache.enable();
             }
+        }
+    }
+
+    /**
+     * Log a periodic HEALTH line at DEBUG level summarizing the device's diagnostic counters, rate-limited to at
+     * most once every {@link ShellyBindingConstants#HEALTH_LOG_INTERVAL_SEC}.
+     */
+    private void captureHealthData() {
+        if (now() - lastHealthLogTs >= HEALTH_LOG_INTERVAL_SEC) {
+            lastHealthLogTs = now();
+            logger.debug(
+                    "{}: HEALTH: status={}, uptime={}s, restarts={}, signal={}dBm, maxIntTemp={}°C, protMessages={}, protErrors={}, timeoutErrors={}, timeoutsRecovered={}, alarms={}",
+                    thingName, getThing().getStatus(), stats.lastUptime.get(), stats.restarts.get(),
+                    stats.wifiRssi.get(), stats.maxInternalTemp.get(), stats.protocolMessages.get(),
+                    stats.protocolErrors.get(), stats.timeoutErrors.get(), stats.timeoutsRecovered.get(),
+                    stats.alarms.get());
         }
     }
 
