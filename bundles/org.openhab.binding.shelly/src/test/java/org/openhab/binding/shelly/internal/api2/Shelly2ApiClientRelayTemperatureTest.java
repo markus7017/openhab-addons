@@ -38,11 +38,6 @@ import org.openhab.core.net.NetworkAddressService;
 import org.openhab.core.thing.ThingTypeUID;
 
 /**
- * Covers {@link Shelly2ApiClient#fillDeviceStatus} device-level temperature aggregation for multi-switch
- * devices (Pro 3, Pro 4PM, ...), where every {@code switch:N}/{@code pm1:N} component reports its own
- * temperature. {@code status.temperature}/{@code status.tmp} must reflect the hottest component seen in
- * the cycle regardless of processing order, not just whichever component was processed last.
- *
  * @author Markus Michels - Initial contribution
  */
 @NonNullByDefault
@@ -138,5 +133,21 @@ public class Shelly2ApiClientRelayTemperatureTest {
 
         assertThat(profile.status.temperature, is(47.0));
         assertThat(profile.status.tmp.tC, is(47.0));
+    }
+
+    @Test
+    void deviceTempSurvivesNotifyStatusInvalidTempSeeding() throws ShellyApiException {
+        ShellyDeviceProfile profile = new ShellyDeviceProfile(new ThingTypeUID("shelly", "shellypro4pm"));
+        Shelly2ApiClient client = newClient(profile);
+
+        Shelly2DeviceStatusResult result = new Shelly2DeviceStatusResult();
+        result.switch0 = relayWithTemp(0, 35.0);
+        result.switch1 = relayWithTemp(1, 52.0);
+
+        profile.status.temperature = 999.0; // SHELLY_API_INVTEMP, as onNotifyStatus() seeds it
+        client.fillDeviceStatus(profile.status, result, true);
+
+        assertThat(profile.status.temperature, is(52.0));
+        assertThat(profile.status.tmp.tC, is(52.0));
     }
 }
