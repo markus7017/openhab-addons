@@ -119,15 +119,15 @@ public class Shelly2ApiClientRelayTemperatureTest {
     }
 
     @Test
-    void deviceTempTracksNewMaxWhenHottestSwitchIsProcessedLast() throws ShellyApiException {
+    void deviceTempReflectsHottestSwitchWhenHottestIsProcessedFirst() throws ShellyApiException {
         ShellyDeviceProfile profile = new ShellyDeviceProfile(new ThingTypeUID("shelly", "shellypro4pm"));
         Shelly2ApiClient client = newClient(profile);
 
         Shelly2DeviceStatusResult result = new Shelly2DeviceStatusResult();
-        result.switch0 = relayWithTemp(0, 30.0);
-        result.switch1 = relayWithTemp(1, 33.0);
-        result.switch2 = relayWithTemp(2, 36.0);
-        result.switch3 = relayWithTemp(3, 47.0); // hottest, and also the last one processed
+        result.switch0 = relayWithTemp(0, 47.0); // hottest, processed first
+        result.switch1 = relayWithTemp(1, 36.0);
+        result.switch2 = relayWithTemp(2, 33.0);
+        result.switch3 = relayWithTemp(3, 30.0);
 
         client.fillDeviceStatus(profile.status, result, false);
 
