@@ -74,7 +74,7 @@ public class Shelly2DebugLogSocket {
         this.listener = listener;
     }
 
-    public void connect() throws ShellyApiException {
+    public void connect(@Nullable String authHeader) throws ShellyApiException {
         InetAddress inetAddr = deviceSocketAddr.getAddress();
         if (inetAddr == null) {
             throw new ShellyApiException(thingName + ": Device IP not set");
@@ -91,6 +91,11 @@ public class Shelly2DebugLogSocket {
         ClientUpgradeRequest request = new ClientUpgradeRequest();
         request.setHeader(HttpHeaders.HOST, hostHeader);
         request.setHeader("Origin", "http://" + hostHeader);
+        if (authHeader != null && !authHeader.isEmpty()) {
+            // Password-protected devices reject the /debug/log upgrade with 401; the endpoint uses the same
+            // HTTP digest as /rpc, so a precomputed Authorization header on the upgrade request unblocks it
+            request.setHeader(HttpHeaders.AUTHORIZATION, authHeader);
+        }
 
         if (logger.isDebugEnabled()) {
             logger.debug("{}: Connect Debug Log WebSocket, URI={}", thingName, uri);

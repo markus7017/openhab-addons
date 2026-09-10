@@ -41,6 +41,7 @@ import java.util.stream.Collectors;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
+import org.eclipse.jetty.http.HttpMethod;
 import org.eclipse.jetty.http.HttpStatus;
 import org.eclipse.jetty.io.EofException;
 import org.eclipse.jetty.websocket.api.StatusCode;
@@ -1259,8 +1260,19 @@ public class Shelly2ApiRpc extends Shelly2ApiClient
         }
         if (!socket.isConnected()) {
             logger.debug("{}: Connect Debug Log Socket", thingName);
-            socket.connect();
+            socket.connect(buildDebugLogAuthHeader());
         }
+    }
+
+    private @Nullable String buildDebugLogAuthHeader() throws ShellyApiException {
+        Shelly2AuthChallenge challenge = authInfo;
+        if (challenge == null || config.getPassword().isBlank()) {
+            return null;
+        }
+        // The preceding Sys.SetConfig call over /rpc has just refreshed this nonce, so reuse it for the
+        // /debug/log upgrade GET instead of forcing the device to issue another challenge.
+        return formatAuthResponse(SHELLY2_DEBUGLOG_ENDPOINT, buildAuthResponse(HttpMethod.GET,
+                SHELLY2_DEBUGLOG_ENDPOINT, challenge, SHELLY2_AUTHDEF_USER, config.getPassword()));
     }
 
     private void closeDebugLogSocket() {
