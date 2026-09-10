@@ -738,7 +738,7 @@ public abstract class ShellyBaseHandler extends BaseThingHandler
         if (e.isTimeout() && lastClose > 0) {
             double closedAgo = now() - lastClose;
             if (closedAgo >= 0 && closedAgo <= WS_CLOSE_CORRELATION_SEC) {
-                return String.format(" (WebSocket closed %.1fs earlier)", closedAgo);
+                return String.format(Locale.ROOT, " (WebSocket closed %.1fs earlier)", closedAgo);
             }
         }
         return "";
