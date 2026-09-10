@@ -147,22 +147,35 @@ public class Shelly2DebugLogSocket {
     }
 
     @OnWebSocketClose
-    public void onClose(int statusCode, String reason) {
+    public void onClose(Session closingSession, int statusCode, String reason) {
         if (logger.isTraceEnabled()) {
             logger.trace("{}: Debug Log WebSocket closed: {} - {}", thingName, statusCode, reason);
         }
-        synchronized (this) {
-            session = null;
+        if (clearSessionIfCurrent(closingSession)) {
+            listener.onDebugLogClosed();
         }
-        listener.onDebugLogClosed();
     }
 
     @OnWebSocketError
-    public void onError(Throwable cause) {
+    public void onError(Session closingSession, Throwable cause) {
         logger.debug("{}: Debug Log WebSocket error: {}", thingName, cause.getMessage());
-        synchronized (this) {
-            session = null;
+        if (clearSessionIfCurrent(closingSession)) {
+            listener.onDebugLogClosed();
         }
-        listener.onDebugLogClosed();
+    }
+
+    /**
+     * Clears the active session only if the closing/erroring session is still the current one. A stale session
+     * closing after {@link #connect()} already established a newer one must not wipe it or notify the listener.
+     *
+     * @return {@code true} if this was the active session (listener should be notified), {@code false} otherwise
+     */
+    private synchronized boolean clearSessionIfCurrent(@Nullable Session closingSession) {
+        if (closingSession != null && !closingSession.equals(session)) {
+            logger.debug("{}: Ignoring close/error from a stale Debug Log WebSocket session", thingName);
+            return false;
+        }
+        session = null;
+        return true;
     }
 }
