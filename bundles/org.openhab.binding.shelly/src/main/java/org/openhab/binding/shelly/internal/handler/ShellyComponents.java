@@ -179,10 +179,11 @@ public class ShellyComponents {
         thingHandler.updateChannel(CHANNEL_GROUP_DIAG, CHANNEL_DIAG_LASTALARM, getStringType(
                 lastAlarm != null ? lastAlarm.message() + " (" + convertTimestamp(lastAlarm.timeStamp()) + ")" : ""));
 
-        int maxTemp = stats.maxInternalTemp.get();
-        if (maxTemp != 0) {
+        @Nullable
+        Double maxTemp = stats.maxInternalTemp.get();
+        if (maxTemp != null) {
             thingHandler.updateChannel(CHANNEL_GROUP_DIAG, CHANNEL_DIAG_MAXITEMP,
-                    toQuantityType((double) maxTemp, DIGITS_TEMP, SIUnits.CELSIUS));
+                    toQuantityType(maxTemp, DIGITS_TEMP, SIUnits.CELSIUS));
         }
     }
 

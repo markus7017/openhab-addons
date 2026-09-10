@@ -218,7 +218,7 @@ public class ShellyDiagnosticsChannelsTest {
         stats.timeoutErrors.set(3);
         stats.alarms.set(1);
         stats.protocolErrors.set(4);
-        stats.maxInternalTemp.set(55);
+        stats.maxInternalTemp.set(55.4);
         stats.lastAlarm.set(new ShellyDeviceStats.ShellyDeviceAlarm("OVERTEMP", 0));
 
         ShellyComponents.updateDiagnosticsStats(handler, stats);
@@ -232,7 +232,7 @@ public class ShellyDiagnosticsChannelsTest {
         verify(handler).updateChannel(eq(CHANNEL_GROUP_DIAG), eq(CHANNEL_DIAG_PROTOCOLERRORS),
                 argThat(s -> s instanceof DecimalType d && d.intValue() == 4));
         verify(handler).updateChannel(eq(CHANNEL_GROUP_DIAG), eq(CHANNEL_DIAG_MAXITEMP),
-                argThat(s -> s instanceof QuantityType<?> q && q.intValue() == 55));
+                argThat(s -> s instanceof QuantityType<?> q && Math.abs(q.doubleValue() - 55.4) < 0.01));
         verify(handler).updateChannel(eq(CHANNEL_GROUP_DIAG), eq(CHANNEL_DIAG_LASTALARM),
                 argThat(s -> s instanceof StringType && s.toString().startsWith("OVERTEMP")));
     }
