@@ -1521,8 +1521,8 @@ public class Shelly2ApiRpc extends Shelly2ApiClient
                     // was in flight or waiting for the lock - reuse it instead of parsing and requesting yet
                     // another new one for what is really the same 401 storm. Left unguarded, several
                     // init-time requests racing on a stale/absent nonce each get their own fresh challenge,
-                    // which is what exhausts the device's nonce cache and drives it into 429 throttling (see
-                    // #21179). Deliberate identity check, not equals(): sentAuth is a snapshot reference, and
+                    // which is what exhausts the device's nonce cache and drives it into 429 throttling.
+                    // Deliberate identity check, not equals(): sentAuth is a snapshot reference, and
                     // Shelly2AuthChallenge has no equals() of its own, so this asks "is it still the same
                     // challenge instance" rather than "an equal one" - which is what determines whether the
                     // nonce was already refreshed by someone else.
@@ -1556,7 +1556,7 @@ public class Shelly2ApiRpc extends Shelly2ApiClient
                 // Includes HTTP 429: the device throttles briefly once its nonce cache is exhausted. Left to
                 // propagate as-is rather than retried inline here - handleApiException() in ShellyBaseHandler
                 // classifies it as transient so the existing poll cadence retries a few seconds later instead
-                // of forcing the thing offline (see #21179).
+                // of forcing the thing offline.
                 throw e;
             }
         }

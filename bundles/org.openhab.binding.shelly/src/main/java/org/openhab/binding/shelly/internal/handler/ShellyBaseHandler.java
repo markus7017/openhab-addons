@@ -261,7 +261,7 @@ public abstract class ShellyBaseHandler extends BaseThingHandler
             status = profile.isBlu ? "offline.status-error-blu-timeout" : "offline.status-error-watchdog";
         } else if (res.isHttpTooManyRequests()) {
             // Device throttles briefly (~2s) once its nonce cache is exhausted; treat as transient so the
-            // existing poll cadence retries a few seconds later instead of taking the thing offline (#21179).
+            // existing poll cadence retries a few seconds later instead of taking the thing offline.
             logger.debug("{}: Device is throttling requests (429), retrying on next poll", thingName);
         } else if (res.httpCode >= 400) {
             logger.debug("{}: Unexpected API result: {}/{}", thingName, res.httpCode, res.httpReason, e);
@@ -903,7 +903,7 @@ public abstract class ShellyBaseHandler extends BaseThingHandler
             // Force full re-init (incl. asyncApiRequest re-arm) on next reconnect. Battery/sleeping devices have
             // no persistent connection to reconnect, so resetting this here only made initializeThing() treat
             // every watchdog-expiry as an uninitialized thing and flip it to CONFIGURATION_PENDING until the
-            // device's next scheduled wakeup cleared it again (#21289).
+            // device's next scheduled wakeup cleared it again.
             profile.initialized = false;
         }
         channelsCreated = false; // check for new channels after devices gets re-initialized (e.g. new
