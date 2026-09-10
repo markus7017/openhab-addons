@@ -39,9 +39,6 @@ import org.openhab.core.thing.Thing;
 import org.openhab.core.thing.ThingUID;
 
 /**
- * Tests for the Gen2+ diagnostics channels (device utilization/health) in {@link ShellyChannelDefinitions} and
- * {@link ShellyComponents}.
- *
  * @author Markus Michels - Initial contribution
  */
 @NonNullByDefault
@@ -86,8 +83,7 @@ public class ShellyDiagnosticsChannelsTest {
 
         Map<String, Channel> channels = ShellyChannelDefinitions.createDiagnosticsChannels(thing(), profile, status);
 
-        // 2 reported utilization fields + 6 always-on binding-computed health stat channels + deviceDebug (alwaysOn)
-        assertThat(channels.size(), is(9));
+        assertThat(channels.size(), is(8));
         assertThat(channels.containsKey(CHANNEL_GROUP_DIAG + "#" + CHANNEL_DIAG_TOTALMEM), is(true));
         assertThat(channels.containsKey(CHANNEL_GROUP_DIAG + "#" + CHANNEL_DIAG_FREEFS), is(true));
         assertThat(channels.containsKey(CHANNEL_GROUP_DIAG + "#" + CHANNEL_DIAG_FREEMEM), is(false));
@@ -98,8 +94,19 @@ public class ShellyDiagnosticsChannelsTest {
         assertThat(channels.containsKey(CHANNEL_GROUP_DIAG + "#" + CHANNEL_DIAG_ALARMS), is(true));
         assertThat(channels.containsKey(CHANNEL_GROUP_DIAG + "#" + CHANNEL_DIAG_LASTALARM), is(true));
         assertThat(channels.containsKey(CHANNEL_GROUP_DIAG + "#" + CHANNEL_DIAG_PROTOCOLERRORS), is(true));
-        assertThat(channels.containsKey(CHANNEL_GROUP_DIAG + "#" + CHANNEL_DIAG_MAXITEMP), is(true));
+        assertThat(channels.containsKey(CHANNEL_GROUP_DIAG + "#" + CHANNEL_DIAG_MAXITEMP), is(false));
         assertThat(channels.containsKey(CHANNEL_GROUP_DIAG + "#" + CHANNEL_DIAG_DEVDEBUG), is(true));
+    }
+
+    @Test
+    void createDiagnosticsChannelsAddsMaxTempOnlyWhenDeviceReportsInternalTemp() {
+        ShellyDeviceProfile profile = new ShellyDeviceProfile(THING_TYPE_SHELLYPLUS1);
+        ShellySettingsStatus status = new ShellySettingsStatus();
+        status.temperature = 42.5;
+
+        Map<String, Channel> channels = ShellyChannelDefinitions.createDiagnosticsChannels(thing(), profile, status);
+
+        assertThat(channels.containsKey(CHANNEL_GROUP_DIAG + "#" + CHANNEL_DIAG_MAXITEMP), is(true));
     }
 
     @Test
@@ -114,8 +121,7 @@ public class ShellyDiagnosticsChannelsTest {
 
         Map<String, Channel> channels = ShellyChannelDefinitions.createDiagnosticsChannels(thing(), profile, status);
 
-        // 5 reported utilization fields + 6 always-on binding-computed health stat channels + deviceDebug (alwaysOn)
-        assertThat(channels.size(), is(12));
+        assertThat(channels.size(), is(11));
     }
 
     @Test

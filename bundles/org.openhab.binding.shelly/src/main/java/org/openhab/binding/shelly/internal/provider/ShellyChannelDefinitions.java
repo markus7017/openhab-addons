@@ -448,18 +448,7 @@ public class ShellyChannelDefinitions {
         addChannel(thing, add, profile.settings.name != null, CHGR_DEVST, CHANNEL_DEVST_NAME);
         addChannel(thing, add, !profile.gateway.isEmpty() || profile.isBlu, CHGR_DEVST, CHANNEL_DEVST_GATEWAY);
 
-        if (!profile.isSensor && !profile.isIX
-                && ((status.temperature != null && getDouble(status.temperature) != SHELLY_API_INVTEMP)
-                        || (status.tmp != null && getDouble(status.tmp.tC) != SHELLY_API_INVTEMP))) {
-            // Only some devices report the internal device temp
-            boolean hasTemp = !profile.isLight
-                    && (status.temperature != null || (status.tmp != null && !profile.isSensor));
-            if (hasTemp && profile.isGen2 && (profile.numMeters > 0 && !profile.hasRelays)) // Shely Plus PM Mini
-            {
-                hasTemp = false;
-            }
-            addChannel(thing, add, hasTemp, CHGR_DEVST, CHANNEL_DEVST_ITEMP);
-        }
+        addChannel(thing, add, reportsInternalTemp(profile, status), CHGR_DEVST, CHANNEL_DEVST_ITEMP);
         addChannel(thing, add, profile.settings.sleepTime != null, CHGR_SENSOR, CHANNEL_SENSOR_SLEEPTIME);
 
         // Any multi-meter device (relay, pure meter like ProEM50, or the Pro RGBWW PM light profile with
@@ -494,6 +483,23 @@ public class ShellyChannelDefinitions {
     }
 
     /**
+     * @return true if the device reports its own internal (device) temperature - only some mains-powered relay/meter
+     *         devices do, and the value must be a real reading rather than the SHELLY_API_INVTEMP sentinel
+     */
+    private static boolean reportsInternalTemp(final ShellyDeviceProfile profile, final ShellySettingsStatus status) {
+        if (profile.isSensor || profile.isIX || profile.isLight) {
+            return false;
+        }
+        boolean valid = (status.temperature != null && getDouble(status.temperature) != SHELLY_API_INVTEMP)
+                || (status.tmp != null && getDouble(status.tmp.tC) != SHELLY_API_INVTEMP);
+        boolean hasTemp = status.temperature != null || status.tmp != null;
+        if (profile.isGen2 && profile.numMeters > 0 && !profile.hasRelays) { // Shelly Plus PM Mini
+            return false;
+        }
+        return valid && hasTemp;
+    }
+
+    /**
      * Auto-create device utilization/diagnostics channels (Gen2+ only): device-reported utilization fields plus the
      * binding-computed health stats.
      *
@@ -518,7 +524,8 @@ public class ShellyChannelDefinitions {
         addChannel(thing, add, true, CHGR_DIAG, CHANNEL_DIAG_ALARMS);
         addChannel(thing, add, true, CHGR_DIAG, CHANNEL_DIAG_LASTALARM);
         addChannel(thing, add, true, CHGR_DIAG, CHANNEL_DIAG_PROTOCOLERRORS);
-        addChannel(thing, add, true, CHGR_DIAG, CHANNEL_DIAG_MAXITEMP);
+        // Only devices that report their own internal temperature can ever feed the max-temp stat
+        addChannel(thing, add, reportsInternalTemp(profile, status), CHGR_DIAG, CHANNEL_DIAG_MAXITEMP);
 
         // Live debug log streaming only makes sense for continuously-reachable (mains-powered) devices
         addChannel(thing, add, profile.alwaysOn, CHGR_DIAG, CHANNEL_DIAG_DEVDEBUG);
