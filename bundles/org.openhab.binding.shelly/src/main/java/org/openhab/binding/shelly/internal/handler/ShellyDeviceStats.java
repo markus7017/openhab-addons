@@ -44,6 +44,7 @@ public class ShellyDeviceStats {
     public final AtomicInteger protocolErrors = new AtomicInteger(0);
     public final AtomicInteger wifiRssi = new AtomicInteger(0);
     public final AtomicInteger maxInternalTemp = new AtomicInteger(0);
+    public final AtomicLong lastWsCloseTs = new AtomicLong(0);
 
     public Map<String, String> asProperties() {
         Map<String, String> prop = new HashMap<>();
