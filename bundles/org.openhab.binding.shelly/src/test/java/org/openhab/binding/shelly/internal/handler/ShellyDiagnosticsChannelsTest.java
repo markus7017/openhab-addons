@@ -18,6 +18,7 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 import static org.openhab.binding.shelly.internal.ShellyBindingConstants.*;
 import static org.openhab.binding.shelly.internal.ShellyDevices.THING_TYPE_SHELLY1;
+import static org.openhab.binding.shelly.internal.ShellyDevices.THING_TYPE_SHELLYBLUBUTTON1;
 import static org.openhab.binding.shelly.internal.ShellyDevices.THING_TYPE_SHELLYPLUS1;
 
 import java.util.Map;
@@ -29,8 +30,10 @@ import org.openhab.binding.shelly.internal.api.ShellyDeviceProfile;
 import org.openhab.binding.shelly.internal.api1.Shelly1ApiJsonDTO.ShellySettingsStatus;
 import org.openhab.binding.shelly.internal.provider.ShellyChannelDefinitions;
 import org.openhab.binding.shelly.internal.provider.ShellyTranslationProvider;
+import org.openhab.core.library.types.DecimalType;
 import org.openhab.core.library.types.OnOffType;
 import org.openhab.core.library.types.QuantityType;
+import org.openhab.core.library.types.StringType;
 import org.openhab.core.thing.Channel;
 import org.openhab.core.thing.Thing;
 import org.openhab.core.thing.ThingUID;
@@ -83,12 +86,19 @@ public class ShellyDiagnosticsChannelsTest {
 
         Map<String, Channel> channels = ShellyChannelDefinitions.createDiagnosticsChannels(thing(), profile, status);
 
-        assertThat(channels.size(), is(2));
+        // 2 reported utilization fields + 6 always-on binding-computed health stat channels
+        assertThat(channels.size(), is(8));
         assertThat(channels.containsKey(CHANNEL_GROUP_DIAG + "#" + CHANNEL_DIAG_TOTALMEM), is(true));
         assertThat(channels.containsKey(CHANNEL_GROUP_DIAG + "#" + CHANNEL_DIAG_FREEFS), is(true));
         assertThat(channels.containsKey(CHANNEL_GROUP_DIAG + "#" + CHANNEL_DIAG_FREEMEM), is(false));
         assertThat(channels.containsKey(CHANNEL_GROUP_DIAG + "#" + CHANNEL_DIAG_TOTALFS), is(false));
         assertThat(channels.containsKey(CHANNEL_GROUP_DIAG + "#" + CHANNEL_DIAG_RESTARTREQ), is(false));
+        assertThat(channels.containsKey(CHANNEL_GROUP_DIAG + "#" + CHANNEL_DIAG_RESTARTS), is(true));
+        assertThat(channels.containsKey(CHANNEL_GROUP_DIAG + "#" + CHANNEL_DIAG_TIMEOUTERRORS), is(true));
+        assertThat(channels.containsKey(CHANNEL_GROUP_DIAG + "#" + CHANNEL_DIAG_ALARMS), is(true));
+        assertThat(channels.containsKey(CHANNEL_GROUP_DIAG + "#" + CHANNEL_DIAG_LASTALARM), is(true));
+        assertThat(channels.containsKey(CHANNEL_GROUP_DIAG + "#" + CHANNEL_DIAG_PROTOCOLERRORS), is(true));
+        assertThat(channels.containsKey(CHANNEL_GROUP_DIAG + "#" + CHANNEL_DIAG_MAXITEMP), is(true));
     }
 
     @Test
@@ -103,7 +113,18 @@ public class ShellyDiagnosticsChannelsTest {
 
         Map<String, Channel> channels = ShellyChannelDefinitions.createDiagnosticsChannels(thing(), profile, status);
 
-        assertThat(channels.size(), is(5));
+        // 5 reported utilization fields + 6 always-on binding-computed health stat channels
+        assertThat(channels.size(), is(11));
+    }
+
+    @Test
+    void createDiagnosticsChannelsSkipsBlu() {
+        ShellyDeviceProfile profile = new ShellyDeviceProfile(THING_TYPE_SHELLYBLUBUTTON1);
+        ShellySettingsStatus status = new ShellySettingsStatus();
+
+        Map<String, Channel> channels = ShellyChannelDefinitions.createDiagnosticsChannels(thing(), profile, status);
+
+        assertThat(channels.isEmpty(), is(true));
     }
 
     @Test
@@ -163,6 +184,70 @@ public class ShellyDiagnosticsChannelsTest {
         status.ramFree = 20000L;
 
         ShellyComponents.updateDeviceStatus(handler, status);
+
+        verify(handler, never()).updateChannel(eq(CHANNEL_GROUP_DIAG), anyString(), any());
+    }
+
+    @Test
+    void updateDiagnosticsStatsPublishesCountersAndLastAlarm() {
+        ShellyThingInterface handler = mock(ShellyThingInterface.class);
+        ShellyDeviceProfile profile = new ShellyDeviceProfile(THING_TYPE_SHELLYPLUS1);
+        when(handler.getProfile()).thenReturn(profile);
+
+        ShellyDeviceStats stats = new ShellyDeviceStats();
+        stats.restarts.set(2);
+        stats.timeoutErrors.set(3);
+        stats.alarms.set(1);
+        stats.protocolErrors.set(4);
+        stats.maxInternalTemp.set(55);
+        stats.lastAlarm.set(new ShellyDeviceStats.ShellyDeviceAlarm("OVERTEMP", 0));
+
+        ShellyComponents.updateDiagnosticsStats(handler, stats);
+
+        verify(handler).updateChannel(eq(CHANNEL_GROUP_DIAG), eq(CHANNEL_DIAG_RESTARTS),
+                argThat(s -> s instanceof DecimalType d && d.intValue() == 2));
+        verify(handler).updateChannel(eq(CHANNEL_GROUP_DIAG), eq(CHANNEL_DIAG_TIMEOUTERRORS),
+                argThat(s -> s instanceof DecimalType d && d.intValue() == 3));
+        verify(handler).updateChannel(eq(CHANNEL_GROUP_DIAG), eq(CHANNEL_DIAG_ALARMS),
+                argThat(s -> s instanceof DecimalType d && d.intValue() == 1));
+        verify(handler).updateChannel(eq(CHANNEL_GROUP_DIAG), eq(CHANNEL_DIAG_PROTOCOLERRORS),
+                argThat(s -> s instanceof DecimalType d && d.intValue() == 4));
+        verify(handler).updateChannel(eq(CHANNEL_GROUP_DIAG), eq(CHANNEL_DIAG_MAXITEMP),
+                argThat(s -> s instanceof QuantityType<?> q && q.intValue() == 55));
+        verify(handler).updateChannel(eq(CHANNEL_GROUP_DIAG), eq(CHANNEL_DIAG_LASTALARM),
+                argThat(s -> s instanceof StringType && s.toString().startsWith("OVERTEMP")));
+    }
+
+    @Test
+    void updateDiagnosticsStatsSkipsMaxTempWhenNeverMeasured() {
+        ShellyThingInterface handler = mock(ShellyThingInterface.class);
+        ShellyDeviceProfile profile = new ShellyDeviceProfile(THING_TYPE_SHELLYPLUS1);
+        when(handler.getProfile()).thenReturn(profile);
+
+        ShellyComponents.updateDiagnosticsStats(handler, new ShellyDeviceStats());
+
+        verify(handler, never()).updateChannel(eq(CHANNEL_GROUP_DIAG), eq(CHANNEL_DIAG_MAXITEMP), any());
+        verify(handler).updateChannel(eq(CHANNEL_GROUP_DIAG), eq(CHANNEL_DIAG_LASTALARM), eq(new StringType("")));
+    }
+
+    @Test
+    void updateDiagnosticsStatsSkipsForGen1() {
+        ShellyThingInterface handler = mock(ShellyThingInterface.class);
+        ShellyDeviceProfile profile = new ShellyDeviceProfile(THING_TYPE_SHELLY1);
+        when(handler.getProfile()).thenReturn(profile);
+
+        ShellyComponents.updateDiagnosticsStats(handler, new ShellyDeviceStats());
+
+        verify(handler, never()).updateChannel(eq(CHANNEL_GROUP_DIAG), anyString(), any());
+    }
+
+    @Test
+    void updateDiagnosticsStatsSkipsForBlu() {
+        ShellyThingInterface handler = mock(ShellyThingInterface.class);
+        ShellyDeviceProfile profile = new ShellyDeviceProfile(THING_TYPE_SHELLYBLUBUTTON1);
+        when(handler.getProfile()).thenReturn(profile);
+
+        ShellyComponents.updateDiagnosticsStats(handler, new ShellyDeviceStats());
 
         verify(handler, never()).updateChannel(eq(CHANNEL_GROUP_DIAG), anyString(), any());
     }

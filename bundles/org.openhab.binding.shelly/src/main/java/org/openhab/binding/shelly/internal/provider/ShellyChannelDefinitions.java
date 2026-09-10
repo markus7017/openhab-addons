@@ -209,6 +209,12 @@ public class ShellyChannelDefinitions {
                 .add(new ShellyChannel(m, CHGR_DIAG, CHANNEL_DIAG_TOTALFS, "totalFS", ITEMT_DATA))
                 .add(new ShellyChannel(m, CHGR_DIAG, CHANNEL_DIAG_FREEFS, "freeFS", ITEMT_DATA))
                 .add(new ShellyChannel(m, CHGR_DIAG, CHANNEL_DIAG_RESTARTREQ, "restartReq", ITEMT_SWITCH))
+                .add(new ShellyChannel(m, CHGR_DIAG, CHANNEL_DIAG_RESTARTS, "restarts", ITEMT_NUMBER))
+                .add(new ShellyChannel(m, CHGR_DIAG, CHANNEL_DIAG_TIMEOUTERRORS, "timeoutErrors", ITEMT_NUMBER))
+                .add(new ShellyChannel(m, CHGR_DIAG, CHANNEL_DIAG_ALARMS, "alarms", ITEMT_NUMBER))
+                .add(new ShellyChannel(m, CHGR_DIAG, CHANNEL_DIAG_LASTALARM, "lastAlarm", ITEMT_STRING))
+                .add(new ShellyChannel(m, CHGR_DIAG, CHANNEL_DIAG_PROTOCOLERRORS, "protocolErrors", ITEMT_NUMBER))
+                .add(new ShellyChannel(m, CHGR_DIAG, CHANNEL_DIAG_MAXITEMP, "maxInternalTemp", ITEMT_TEMP))
 
                 // Relay
                 .add(new ShellyChannel(m, CHGR_RELAY, CHANNEL_OUTPUT_NAME, "outputName", ITEMT_STRING))
@@ -487,14 +493,15 @@ public class ShellyChannelDefinitions {
     }
 
     /**
-     * Auto-create device utilization/diagnostics channels (Gen2+ only)
+     * Auto-create device utilization/diagnostics channels (Gen2+ only): device-reported utilization fields plus the
+     * binding-computed health stats.
      *
      * @return {@code ArrayList<Channel>} of channels to be added to the thing
      */
     public static Map<String, Channel> createDiagnosticsChannels(final Thing thing, final ShellyDeviceProfile profile,
             final ShellySettingsStatus status) {
         Map<String, Channel> add = new LinkedHashMap<>();
-        if (!profile.isGen2) {
+        if (!profile.isGen2 || profile.isBlu) { // BLU devices are proxied, not polled: no meaningful stats
             return add;
         }
 
@@ -503,6 +510,14 @@ public class ShellyChannelDefinitions {
         addChannel(thing, add, status.fsSize != null, CHGR_DIAG, CHANNEL_DIAG_TOTALFS);
         addChannel(thing, add, status.fsFree != null, CHGR_DIAG, CHANNEL_DIAG_FREEFS);
         addChannel(thing, add, status.restartRequired != null, CHGR_DIAG, CHANNEL_DIAG_RESTARTREQ);
+
+        // Binding-computed health stats, always tracked once a Gen2+ Thing is initialized
+        addChannel(thing, add, true, CHGR_DIAG, CHANNEL_DIAG_RESTARTS);
+        addChannel(thing, add, true, CHGR_DIAG, CHANNEL_DIAG_TIMEOUTERRORS);
+        addChannel(thing, add, true, CHGR_DIAG, CHANNEL_DIAG_ALARMS);
+        addChannel(thing, add, true, CHGR_DIAG, CHANNEL_DIAG_LASTALARM);
+        addChannel(thing, add, true, CHGR_DIAG, CHANNEL_DIAG_PROTOCOLERRORS);
+        addChannel(thing, add, true, CHGR_DIAG, CHANNEL_DIAG_MAXITEMP);
         return add;
     }
 
