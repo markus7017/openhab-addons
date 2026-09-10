@@ -1238,8 +1238,10 @@ public class Shelly2ApiRpc extends Shelly2ApiClient
 
         cancelDebugLogAutoOff();
         if (enable) {
-            openDebugLogSocket();
+            // Arm the safety timer before connecting, so a failing openDebugLogSocket() still gets the device
+            // disabled again instead of leaving it streaming with no auto-off
             scheduleDebugLogAutoOff();
+            openDebugLogSocket();
         } else {
             closeDebugLogSocket();
         }
