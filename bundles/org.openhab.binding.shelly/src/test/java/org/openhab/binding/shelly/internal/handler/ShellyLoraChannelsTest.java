@@ -41,9 +41,6 @@ import org.openhab.core.thing.Thing;
 import org.openhab.core.thing.ThingUID;
 
 /**
- * Tests for the LoRa Add-On channel lifecycle in {@link ShellyChannelDefinitions} and {@link ShellyComponents}:
- * channel creation and reconciliation, status counter updates and TX command handling.
- *
  * @author Markus Michels - Initial contribution
  */
 @NonNullByDefault
@@ -241,8 +238,6 @@ public class ShellyLoraChannelsTest {
     void updateDeviceStatusRemovesFirmwarePropertyOnRecreatedProfileEvenWithEmptyAddOnFw() {
         ShellyThingInterface handler = mock(ShellyThingInterface.class);
         ShellyDeviceProfile profile = new ShellyDeviceProfile(THING_TYPE_SHELLYPLUS1);
-        // simulates getProfile(true): a fresh profile starts with addOnFw empty even though
-        // the Thing still carries the property from before the reload
         when(handler.getProfile()).thenReturn(profile);
         Thing thing = thing();
         when(handler.getThing()).thenReturn(thing);
@@ -293,10 +288,7 @@ public class ShellyLoraChannelsTest {
 
         ShellyComponents.updateDeviceStatus(handler, new ShellySettingsStatus());
 
-        // Gen2 profiles also go through the (unrelated) diagnostics channel reconciliation, so
-        // updateThingChannels(Map.of(), ...) is invoked once per feature; none of those calls may add a
-        // LoRa channel here since the add-on isn't detected.
-        ArgumentCaptor<Map<String, Channel>> captor = ArgumentCaptor.forClass(Map.class);
+        ArgumentCaptor<Map<String, Channel>> captor = ArgumentCaptor.captor();
         verify(handler, atLeastOnce()).updateThingChannels(eq(Map.of()), captor.capture());
         assertThat(captor.getAllValues().stream().flatMap(channels -> channels.keySet().stream())
                 .anyMatch(id -> id.startsWith(CHANNEL_GROUP_LORA + "#")), is(false));
