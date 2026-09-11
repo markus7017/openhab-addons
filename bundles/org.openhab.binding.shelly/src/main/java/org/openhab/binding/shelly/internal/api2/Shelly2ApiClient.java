@@ -1634,7 +1634,8 @@ public class Shelly2ApiClient extends ShellyHttpClient implements ShellyDiscover
         profile.reportHoldoff = reportHoldoff;
     }
 
-    protected void updateBatteryStatus(int index, ShellyStatusSensor sdata, @Nullable Shelly2DeviceStatusPower value) {
+    protected static void updateBatteryStatus(int index, ShellyStatusSensor sdata,
+            @Nullable Shelly2DeviceStatusPower value) {
         if (value == null) {
             return;
         }
@@ -1645,6 +1646,11 @@ public class Shelly2ApiClient extends ShellyHttpClient implements ShellyDiscover
             }
             bat = sdata.bat;
         } else {
+            if (value.battery == null) {
+                // bat1 drives the channel creation for the attached sensor, so don't create it for a
+                // devicepower:1 that reports something other than a battery
+                return;
+            }
             if (sdata.bat1 == null) {
                 sdata.bat1 = new ShellySensorBat();
             }
