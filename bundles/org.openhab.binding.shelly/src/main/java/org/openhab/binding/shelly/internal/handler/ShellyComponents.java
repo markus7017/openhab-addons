@@ -161,9 +161,8 @@ public class ShellyComponents {
                     getBool(playback.enable) ? PlayPauseType.PLAY : PlayPauseType.PAUSE);
             Integer volume = playback.volume;
             if (volume != null) {
-                // device reports the volume as 0..10
-                int percent = Math.min(Math.max(volume * 10, 0), 100);
-                thingHandler.updateChannel(CHANNEL_GROUP_MEDIA, CHANNEL_MEDIA_VOLUME, new PercentType(percent));
+                thingHandler.updateChannel(CHANNEL_GROUP_MEDIA, CHANNEL_MEDIA_VOLUME,
+                        new PercentType(mediaVolumeToPercent(volume)));
             }
             if (playback.mediaType != null) {
                 thingHandler.updateChannel(CHANNEL_GROUP_MEDIA, CHANNEL_MEDIA_TYPE, getStringType(playback.mediaType));

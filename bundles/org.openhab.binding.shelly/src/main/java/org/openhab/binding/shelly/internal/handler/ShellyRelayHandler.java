@@ -166,12 +166,13 @@ public class ShellyRelayHandler extends ShellyBaseHandler {
                 } else if (command instanceof IncreaseDecreaseType) {
                     State current = getChannelValue(CHANNEL_GROUP_MEDIA, CHANNEL_MEDIA_VOLUME);
                     int currentVolume = current instanceof PercentType currentPercent ? currentPercent.intValue() : 0;
-                    volume = command == IncreaseDecreaseType.INCREASE ? Math.min(currentVolume + DIM_STEPSIZE, 100)
-                            : Math.max(currentVolume - DIM_STEPSIZE, 0);
+                    volume = command == IncreaseDecreaseType.INCREASE
+                            ? Math.min(currentVolume + MEDIA_VOLUME_STEPSIZE, 100)
+                            : Math.max(currentVolume - MEDIA_VOLUME_STEPSIZE, 0);
                 }
                 if (volume >= 0) {
                     logger.debug("{}: Set media volume to {}", thingName, volume);
-                    api.mediaSetVolume((int) Math.round(volume / 10.0));
+                    api.mediaSetVolume(percentToMediaVolume(volume));
                 }
                 break;
             case CHANNEL_MEDIA_PLAY_MEDIA_ID:
