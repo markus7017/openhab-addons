@@ -33,6 +33,7 @@ public class ShellyVirtualComponentsJsonDTO {
     public static final String SHELLY2_VCOMP_VALUE = "value";
     public static final String SHELLY2_VCOMP_INCLUDE_STATUS = "status";
     public static final String SHELLY2_VCOMP_INCLUDE_CONFIG = "config";
+    public static final String SHELLY2_VCOMP_SET_SUFFIX = ".Set"; // <Type>.Set
 
     public static class ShellyVCGetComponentsParams {
         @SerializedName("dynamic_only")
@@ -50,6 +51,11 @@ public class ShellyVirtualComponentsJsonDTO {
         public @Nullable String key; // e.g. "boolean:200"
         public @Nullable JsonObject status;
         public @Nullable JsonObject config;
+    }
+
+    public static class ShellyVCSetParams {
+        public Integer id;
+        public @Nullable Object value;
     }
 
     /**
