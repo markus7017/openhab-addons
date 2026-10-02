@@ -385,6 +385,9 @@ public class Shelly2ApiJsonDTO {
         public @Nullable Shelly2NotifyStatus params;
         public @Nullable Shelly2NotifyStatus result;
         public @Nullable Shelly2RpcMessageError error;
+
+        // filled by the socket, Virtual Components have dynamic keys like "boolean:200"
+        public transient String json = "";
     }
 
     public static final String SHELLY2_AUTHDEF_USER = "admin";
