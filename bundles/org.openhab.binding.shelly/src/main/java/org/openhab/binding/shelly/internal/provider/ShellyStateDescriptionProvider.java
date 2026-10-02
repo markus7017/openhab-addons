@@ -25,6 +25,7 @@ import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.shelly.internal.handler.ShellyLightHandler;
 import org.openhab.binding.shelly.internal.handler.ShellyLightModel;
 import org.openhab.binding.shelly.internal.handler.ShellyThingInterface;
+import org.openhab.binding.shelly.internal.handler.ShellyVirtualComponents;
 import org.openhab.core.events.EventPublisher;
 import org.openhab.core.thing.Channel;
 import org.openhab.core.thing.ChannelUID;
@@ -96,6 +97,12 @@ public class ShellyStateDescriptionProvider extends BaseDynamicStateDescriptionP
         ShellyThingInterface handler = (ShellyThingInterface) thing.getHandler();
         if (handler == null) {
             return null;
+        }
+
+        if (CHANNEL_GROUP_VCOMPONENTS.equals(channelUID.getGroupId())) {
+            StateDescription vcomp = ShellyVirtualComponents.getStateDescription(handler.getProfile(),
+                    channelUID.getIdWithoutGroup());
+            return vcomp != null ? StateDescriptionFragmentBuilder.create(vcomp).build() : null;
         }
 
         StateDescriptionFragmentBuilder builder = originalStateDescription != null
