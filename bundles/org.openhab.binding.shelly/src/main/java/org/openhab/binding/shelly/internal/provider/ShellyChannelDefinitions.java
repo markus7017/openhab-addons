@@ -126,6 +126,7 @@ public class ShellyChannelDefinitions {
     private static final String SHELLY_CHDEF_TYPE_VCOMP_NUMBER = "vcompNumber";
     private static final String SHELLY_CHDEF_TYPE_VCOMP_TEXT = "vcompText";
     private static final String SHELLY_CHDEF_TYPE_VCOMP_ENUM = "vcompEnum";
+    private static final String SHELLY_CHDEF_TYPE_VCOMP_BUTTON = "vcompButton";
     private static final Pattern SHELLY_CHDEF_VCOMP_ID_SUFFIX = Pattern.compile("\\d+$");
     private static final String SHELLY_CHDEF_VCOMP_LABEL_SEPARATOR = " ";
     private static final String SHELLY_CHDEF_VCOMP_GROUP_DELIMITER = ", ";
@@ -491,6 +492,8 @@ public class ShellyChannelDefinitions {
                 .add(new ShellyChannel(m, CHGR_VCOMPONENTS, CHANNEL_VCOMP_TEXT, SHELLY_CHDEF_TYPE_VCOMP_TEXT,
                         ITEMT_STRING))
                 .add(new ShellyChannel(m, CHGR_VCOMPONENTS, CHANNEL_VCOMP_ENUM, SHELLY_CHDEF_TYPE_VCOMP_ENUM,
+                        ITEMT_STRING))
+                .add(new ShellyChannel(m, CHGR_VCOMPONENTS, CHANNEL_VCOMP_BUTTON, SHELLY_CHDEF_TYPE_VCOMP_BUTTON,
                         ITEMT_STRING));
     }
 
@@ -1272,7 +1275,8 @@ public class ShellyChannelDefinitions {
         ChannelTypeUID channelTypeUID = typeId.contains("system:") ? new ChannelTypeUID(typeId)
                 : new ChannelTypeUID(BINDING_ID, typeId);
         ChannelBuilder builder;
-        if ("system:button".equalsIgnoreCase(channelDef.typeId)) {
+        if ("system:button".equalsIgnoreCase(channelDef.typeId)
+                || SHELLY_CHDEF_TYPE_VCOMP_BUTTON.equals(channelDef.typeId)) {
             builder = ChannelBuilder.create(channelUID, null).withKind(ChannelKind.TRIGGER);
         } else {
             builder = ChannelBuilder.create(channelUID, channelDef.itemType);
