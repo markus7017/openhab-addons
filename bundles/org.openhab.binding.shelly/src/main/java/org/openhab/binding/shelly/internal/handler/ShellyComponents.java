@@ -108,6 +108,9 @@ public class ShellyComponents {
 
             updateDeviceUtilization(thingHandler, status);
             updateRestartRequired(thingHandler, status);
+            if (profile.vComponentsProbed) {
+                ShellyVirtualComponents.updateVirtualComponents(thingHandler, profile);
+            }
         }
 
         thingHandler.updateChannel(CHANNEL_GROUP_DEV_STATUS, CHANNEL_DEVST_FIRMWARE, getStringType(profile.fwVersion));

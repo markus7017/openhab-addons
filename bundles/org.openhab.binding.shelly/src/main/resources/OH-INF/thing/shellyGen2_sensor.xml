@@ -13,6 +13,7 @@
 			<channel-group id="sensors" typeId="sensorData"/>
 			<channel-group id="control" typeId="control"/>
 			<channel-group id="battery" typeId="batteryStatus"/>
+			<channel-group id="vcomponents" typeId="vcomponents"/>
 			<channel-group id="device" typeId="deviceStatus"/>
 			<channel-group id="diagnostics" typeId="diagnostics"/>
 		</channel-groups>
@@ -29,6 +30,7 @@
 		<channel-groups>
 			<channel-group id="sensors" typeId="sensorData"/>
 			<channel-group id="battery" typeId="batteryStatus"/>
+			<channel-group id="vcomponents" typeId="vcomponents"/>
 			<channel-group id="device" typeId="deviceStatus"/>
 			<channel-group id="diagnostics" typeId="diagnostics"/>
 		</channel-groups>
@@ -46,6 +48,7 @@
 			<channel-group id="sensors" typeId="sensorData"/>
 			<channel-group id="control" typeId="control"/>
 			<channel-group id="battery" typeId="batteryStatus"/>
+			<channel-group id="vcomponents" typeId="vcomponents"/>
 			<channel-group id="device" typeId="deviceStatus"/>
 			<channel-group id="diagnostics" typeId="diagnostics"/>
 		</channel-groups>
@@ -62,6 +65,7 @@
 		<channel-groups>
 			<channel-group id="sensors" typeId="sensorData"/>
 			<channel-group id="relay" typeId="relayChannel"/>
+			<channel-group id="vcomponents" typeId="vcomponents"/>
 			<channel-group id="device" typeId="deviceStatus"/>
 			<channel-group id="media" typeId="mediaPlayer"/>
 			<channel-group id="control" typeId="control">
@@ -82,6 +86,7 @@
 		<channel-groups>
 			<channel-group id="sensors" typeId="sensorData"/>
 			<channel-group id="control" typeId="control"/>
+			<channel-group id="vcomponents" typeId="vcomponents"/>
 			<channel-group id="device" typeId="deviceStatus"/>
 			<channel-group id="diagnostics" typeId="diagnostics"/>
 		</channel-groups>

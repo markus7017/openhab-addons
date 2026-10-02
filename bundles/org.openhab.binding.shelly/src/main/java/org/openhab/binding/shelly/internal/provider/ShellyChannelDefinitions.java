@@ -16,6 +16,8 @@ import static org.openhab.binding.shelly.internal.ShellyBindingConstants.*;
 import static org.openhab.binding.shelly.internal.ShellyDevices.*;
 import static org.openhab.binding.shelly.internal.api1.Shelly1ApiJsonDTO.*;
 import static org.openhab.binding.shelly.internal.api2.Shelly2ApiJsonDTO.*;
+import static org.openhab.binding.shelly.internal.api2.dto.ShellyVirtualComponentsJsonDTO.SHELLY2_VCOMP_GROUP;
+import static org.openhab.binding.shelly.internal.api2.dto.ShellyVirtualComponentsJsonDTO.SHELLY2_VCOMP_KEY_SEPARATOR;
 import static org.openhab.binding.shelly.internal.util.ShellyUtils.*;
 
 import java.util.ArrayList;
@@ -24,6 +26,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.StringJoiner;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -45,6 +48,7 @@ import org.openhab.binding.shelly.internal.api1.Shelly1ApiJsonDTO.ShellySettings
 import org.openhab.binding.shelly.internal.api1.Shelly1ApiJsonDTO.ShellyShortLightStatus;
 import org.openhab.binding.shelly.internal.api1.Shelly1ApiJsonDTO.ShellyStatusLightChannel;
 import org.openhab.binding.shelly.internal.api1.Shelly1ApiJsonDTO.ShellyStatusSensor;
+import org.openhab.binding.shelly.internal.api2.dto.ShellyVirtualComponentsJsonDTO.ShellyVCComponent;
 import org.openhab.binding.shelly.internal.handler.ShellyComponents;
 import org.openhab.binding.shelly.internal.handler.ShellyThingInterface;
 import org.openhab.core.thing.Channel;
@@ -57,6 +61,9 @@ import org.openhab.core.types.StateOption;
 import org.osgi.service.component.annotations.Activate;
 import org.osgi.service.component.annotations.Component;
 import org.osgi.service.component.annotations.Reference;
+
+import com.google.gson.JsonElement;
+import com.google.gson.JsonPrimitive;
 
 /**
  * The {@link #CHANNEL_DEFINITIONS} defines channel information for dynamically created channels. Those will be
@@ -113,6 +120,16 @@ public class ShellyChannelDefinitions {
     private static final String CHGR_LORA = CHANNEL_GROUP_LORA;
     private static final String CHGR_DIAG = CHANNEL_GROUP_DIAG;
     private static final String CHGR_MEDIA = CHANNEL_GROUP_MEDIA;
+    private static final String CHGR_VCOMPONENTS = CHANNEL_GROUP_VCOMPONENTS;
+
+    private static final String SHELLY_CHDEF_TYPE_VCOMP_BOOLEAN = "vcompBoolean";
+    private static final String SHELLY_CHDEF_TYPE_VCOMP_NUMBER = "vcompNumber";
+    private static final String SHELLY_CHDEF_TYPE_VCOMP_TEXT = "vcompText";
+    private static final String SHELLY_CHDEF_TYPE_VCOMP_ENUM = "vcompEnum";
+    private static final Pattern SHELLY_CHDEF_VCOMP_ID_SUFFIX = Pattern.compile("\\d+$");
+    private static final String SHELLY_CHDEF_VCOMP_LABEL_SEPARATOR = " ";
+    private static final String SHELLY_CHDEF_VCOMP_GROUP_DELIMITER = ", ";
+    private static final String SHELLY_CHDEF_VCOMP_GROUP_SUFFIX = ": ";
 
     public static final String PREFIX_GROUP = "group-type." + BINDING_ID + ".";
     public static final String PREFIX_CHANNEL = "channel-type." + BINDING_ID + ".";
@@ -464,7 +481,17 @@ public class ShellyChannelDefinitions {
                 .add(new ShellyChannel(m, CHGR_LORA, CHANNEL_LORA_TXERRORS, "loraTxErrors", ITEMT_NUMBER))
                 .add(new ShellyChannel(m, CHGR_LORA, CHANNEL_LORA_SNR, "loraSNR", ITEMT_DIMENSIONLESS))
                 .add(new ShellyChannel(m, CHGR_LORA, CHANNEL_LORA_AIRTIME, "loraAirtime", ITEMT_TIME))
-                .add(new ShellyChannel(m, CHGR_LORA, CHANNEL_LORA_RSSI, "loraSignal", ITEMT_POWER));
+                .add(new ShellyChannel(m, CHGR_LORA, CHANNEL_LORA_RSSI, "loraSignal", ITEMT_POWER))
+
+                // Virtual Components
+                .add(new ShellyChannel(m, CHGR_VCOMPONENTS, CHANNEL_VCOMP_BOOLEAN, SHELLY_CHDEF_TYPE_VCOMP_BOOLEAN,
+                        ITEMT_SWITCH))
+                .add(new ShellyChannel(m, CHGR_VCOMPONENTS, CHANNEL_VCOMP_NUMBER, SHELLY_CHDEF_TYPE_VCOMP_NUMBER,
+                        ITEMT_NUMBER))
+                .add(new ShellyChannel(m, CHGR_VCOMPONENTS, CHANNEL_VCOMP_TEXT, SHELLY_CHDEF_TYPE_VCOMP_TEXT,
+                        ITEMT_STRING))
+                .add(new ShellyChannel(m, CHGR_VCOMPONENTS, CHANNEL_VCOMP_ENUM, SHELLY_CHDEF_TYPE_VCOMP_ENUM,
+                        ITEMT_STRING));
     }
 
     public static @Nullable ShellyChannel getDefinition(String channelName) throws IllegalArgumentException {
@@ -483,7 +510,9 @@ public class ShellyChannelDefinitions {
             group = CHANNEL_GROUP_STATUS; // map status1..n to meter
         }
 
-        if (!CHGR_SENSOR.equals(group) && channel.startsWith(CHANNEL_INPUT)) {
+        if (CHGR_VCOMPONENTS.equals(group)) {
+            channel = SHELLY_CHDEF_VCOMP_ID_SUFFIX.matcher(channel).replaceAll(""); // boolean200 -> boolean
+        } else if (!CHGR_SENSOR.equals(group) && channel.startsWith(CHANNEL_INPUT)) {
             channel = CHANNEL_INPUT; // status#input0..n -> status#input; sensors#input1 (Addon) is a fixed name
         } else if (channel.startsWith(CHANNEL_BUTTON_TRIGGER)) {
             channel = CHANNEL_BUTTON_TRIGGER;
@@ -640,6 +669,43 @@ public class ShellyChannelDefinitions {
             return LORA_ALL_CHANNELS;
         }
         return profile.settings.loraRxEnabled ? Set.of() : LORA_RX_ONLY_CHANNELS;
+    }
+
+    /**
+     * @return a channel per Virtual Component except Group, labeled with the names of its Groups and its own name
+     */
+    public static Map<String, Channel> createVirtualComponentChannels(final Thing thing,
+            final ShellyDeviceProfile profile) {
+        Map<String, Channel> add = new LinkedHashMap<>();
+        for (ShellyVCComponent vc : profile.vComponents) {
+            if (SHELLY2_VCOMP_GROUP.equals(vc.type)) {
+                continue;
+            }
+            String channelId = mkChannelId(CHGR_VCOMPONENTS, vc.type + vc.id);
+            ShellyChannel channelDef = getDefinition(channelId);
+            Channel channel = createChannel(thing, channelId, CHGR_VCOMPONENTS, vc.type + vc.id);
+            if (channelDef != null && channel != null) {
+                String name = getString(vc.name);
+                String label = getGroupNames(profile, vc)
+                        + (name.isBlank() ? channelDef.label + SHELLY_CHDEF_VCOMP_LABEL_SEPARATOR + vc.id : name);
+                add.put(channelId, ChannelBuilder.create(channel).withLabel(label).build());
+            }
+        }
+        return add;
+    }
+
+    private static String getGroupNames(ShellyDeviceProfile profile, ShellyVCComponent vc) {
+        JsonPrimitive key = new JsonPrimitive(vc.type + SHELLY2_VCOMP_KEY_SEPARATOR + vc.id);
+        StringJoiner names = new StringJoiner(SHELLY_CHDEF_VCOMP_GROUP_DELIMITER, "", SHELLY_CHDEF_VCOMP_GROUP_SUFFIX)
+                .setEmptyValue("");
+        for (ShellyVCComponent group : profile.vComponents) {
+            JsonElement members = group.value;
+            if (members != null && members.isJsonArray() && members.getAsJsonArray().contains(key)
+                    && !getString(group.name).isBlank()) {
+                names.add(getString(group.name));
+            }
+        }
+        return names.toString();
     }
 
     /**
