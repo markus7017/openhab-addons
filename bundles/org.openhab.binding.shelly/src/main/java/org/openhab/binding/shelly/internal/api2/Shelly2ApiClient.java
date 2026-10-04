@@ -17,6 +17,7 @@ import static org.openhab.binding.shelly.internal.ShellyDevices.*;
 import static org.openhab.binding.shelly.internal.api.ShellyApiLightUtil.*;
 import static org.openhab.binding.shelly.internal.api1.Shelly1ApiJsonDTO.*;
 import static org.openhab.binding.shelly.internal.api2.Shelly2ApiJsonDTO.*;
+import static org.openhab.binding.shelly.internal.api2.dto.ShellyCameraJsonDTO.SHELLYRPC_METHOD_CAMERAZONE_LIST;
 import static org.openhab.binding.shelly.internal.api2.dto.ShellyPresenceJsonDTO.*;
 import static org.openhab.binding.shelly.internal.util.ShellyUtils.*;
 
@@ -90,6 +91,9 @@ import org.openhab.binding.shelly.internal.api2.dto.Shelly2StatusJsonDTO.Shelly2
 import org.openhab.binding.shelly.internal.api2.dto.Shelly2StatusJsonDTO.Shelly2DeviceStatusTemp;
 import org.openhab.binding.shelly.internal.api2.dto.Shelly2StatusJsonDTO.Shelly2RelayStatus;
 import org.openhab.binding.shelly.internal.api2.dto.ShellyCameraJsonDTO.Shelly2CameraStatus;
+import org.openhab.binding.shelly.internal.api2.dto.ShellyCameraJsonDTO.Shelly2CameraZoneEntry;
+import org.openhab.binding.shelly.internal.api2.dto.ShellyCameraJsonDTO.Shelly2CameraZoneListParams;
+import org.openhab.binding.shelly.internal.api2.dto.ShellyCameraJsonDTO.Shelly2CameraZoneListResult;
 import org.openhab.binding.shelly.internal.api2.dto.ShellyCoverJsonDTO.Shelly2CoverStatus;
 import org.openhab.binding.shelly.internal.api2.dto.ShellyCoverJsonDTO.Shelly2DevConfigCover;
 import org.openhab.binding.shelly.internal.api2.dto.ShellyCoverJsonDTO.Shelly2DevConfigCover.Shelly2DeviceConfigCoverObstructionDetection;
@@ -519,8 +523,30 @@ public class Shelly2ApiClient extends ShellyHttpClient implements ShellyDiscover
         }
 
         profile.cameraConfig = dc.camera0;
+        if (profile.isCamera) {
+            profile.cameraZones = ShellyCameraHandler.parseZones(getCameraZones());
+        }
 
         return dc;
+    }
+
+    private List<Shelly2CameraZoneEntry> getCameraZones() throws ShellyApiException {
+        List<Shelly2CameraZoneEntry> components = new ArrayList<>();
+        Shelly2CameraZoneListParams params = new Shelly2CameraZoneListParams();
+        while (true) {
+            params.offset = components.size();
+            Shelly2CameraZoneListResult result = apiRequest(SHELLYRPC_METHOD_CAMERAZONE_LIST, params,
+                    Shelly2CameraZoneListResult.class);
+            List<Shelly2CameraZoneEntry> page = result.components;
+            if (page == null || page.isEmpty()) {
+                return components;
+            }
+            components.addAll(page);
+            Integer total = result.total;
+            if (total == null || components.size() >= total) {
+                return components;
+            }
+        }
     }
 
     public <T> T apiRequest(String method, @Nullable Object params, Class<T> classOfT) throws ShellyApiException {

@@ -12,6 +12,8 @@
  */
 package org.openhab.binding.shelly.internal.api2.dto;
 
+import java.util.List;
+
 import org.eclipse.jdt.annotation.Nullable;
 
 import com.google.gson.annotations.SerializedName;
@@ -27,8 +29,16 @@ public class ShellyCameraJsonDTO {
     public static final String SHELLYRPC_METHOD_CAMERA_GETCONFIG = "Camera.GetConfig";
     public static final String SHELLYRPC_METHOD_CAMERA_SETCONFIG = "Camera.SetConfig";
     public static final String SHELLYRPC_METHOD_CAMERA_PLAYSOUND = "Camera.PlaySound";
+    // CameraZone is a dynamic component, Shelly.GetConfig doesn't include it
+    public static final String SHELLYRPC_METHOD_CAMERAZONE_LIST = "Shelly.GetComponents";
 
     public static final String SHELLY2_CAMERA_COMPONENT_PREFIX = "camera:";
+    public static final String SHELLY2_CAMERAZONE_COMPONENT_PREFIX = "camerazone:";
+    public static final String SHELLY2_CAMERAZONE_TYPE_MOTION = "motion";
+    public static final String SHELLYRPC_GETCOMPONENTS_INCLUDE_CONFIG = "config";
+
+    public static final String SHELLY2_CAMERA_SNAPSHOT_URL = "/camera/0/snapshot";
+    public static final String SHELLY2_CAMERA_SNAPSHOT_MIME_TYPE = "image/jpeg";
 
     public static final String SHELLY2_EVENT_CAMERA_MOTION = "motion";
     public static final String SHELLY2_EVENT_CAMERA_MOTION_END = "motion_end";
@@ -79,6 +89,30 @@ public class ShellyCameraJsonDTO {
         @SerializedName("night_vision")
         public @Nullable Shelly2CameraNightVision nightVision;
         public @Nullable Shelly2CameraEnable rtsp;
+    }
+
+    public static class Shelly2CameraZoneConfig {
+        public @Nullable Integer id;
+        public @Nullable Boolean enable;
+        public @Nullable String type; // motion|privacy
+        public @Nullable String name;
+    }
+
+    public static class Shelly2CameraZoneListParams {
+        @SerializedName("dynamic_only")
+        public Boolean dynamicOnly = true;
+        public String[] include = { SHELLYRPC_GETCOMPONENTS_INCLUDE_CONFIG };
+        public @Nullable Integer offset;
+    }
+
+    public static class Shelly2CameraZoneListResult {
+        public @Nullable List<Shelly2CameraZoneEntry> components;
+        public @Nullable Integer total;
+    }
+
+    public static class Shelly2CameraZoneEntry {
+        public @Nullable String key; // e.g. "camerazone:200", other dynamic components are listed as well
+        public @Nullable Shelly2CameraZoneConfig config;
     }
 
     public static class Shelly2CameraSetParams {
