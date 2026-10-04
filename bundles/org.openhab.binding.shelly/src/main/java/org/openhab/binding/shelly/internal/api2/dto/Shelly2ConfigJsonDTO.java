@@ -266,6 +266,12 @@ public class Shelly2ConfigJsonDTO {
             public @Nullable Shelly2DevConfigInput input3;
             @SerializedName("input:4")
             public @Nullable Shelly2DevConfigInput input4;
+            @SerializedName("input:200")
+            public @Nullable Shelly2DevConfigInput input200; // The Pill
+            @SerializedName("input:201")
+            public @Nullable Shelly2DevConfigInput input201;
+            @SerializedName("input:202")
+            public @Nullable Shelly2DevConfigInput input202;
 
             @SerializedName("switch:0")
             public @Nullable Shelly2DevConfigSwitch switch0;
@@ -277,6 +283,12 @@ public class Shelly2ConfigJsonDTO {
             public @Nullable Shelly2DevConfigSwitch switch3;
             @SerializedName("switch:100")
             public @Nullable Shelly2DevConfigSwitch switch100; // Pro 3EM Add-On
+            @SerializedName("switch:200")
+            public @Nullable Shelly2DevConfigSwitch switch200; // The Pill
+            @SerializedName("switch:201")
+            public @Nullable Shelly2DevConfigSwitch switch201;
+            @SerializedName("switch:202")
+            public @Nullable Shelly2DevConfigSwitch switch202;
 
             @SerializedName("cb:0")
             public @Nullable ShellyDeviceConfigCB cb0;

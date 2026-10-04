@@ -16,6 +16,8 @@ import static org.openhab.binding.shelly.internal.ShellyBindingConstants.*;
 import static org.openhab.binding.shelly.internal.ShellyDevices.*;
 import static org.openhab.binding.shelly.internal.api1.Shelly1ApiJsonDTO.*;
 import static org.openhab.binding.shelly.internal.api2.Shelly2ApiJsonDTO.*;
+import static org.openhab.binding.shelly.internal.api2.Shelly2PillMapper.getComponentKey;
+import static org.openhab.binding.shelly.internal.api2.dto.ShellyPillJsonDTO.*;
 import static org.openhab.binding.shelly.internal.util.ShellyUtils.*;
 
 import java.util.ArrayList;
@@ -27,6 +29,7 @@ import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
@@ -669,6 +672,55 @@ public class ShellyChannelDefinitions {
         return add;
     }
 
+    /**
+     * The Pill's peripheral mode decides which relay, input and sensor channels exist, so they are created
+     * from the current mode rather than once.
+     *
+     * @return relay, input and sensor channels for the current peripheral mode
+     */
+    public static Map<String, Channel> createPillChannels(final Thing thing, final ShellyDeviceProfile profile,
+            final ShellySettingsStatus status) {
+        Map<String, Channel> add = new LinkedHashMap<>();
+        List<ShellySettingsRelay> relays = status.relays;
+        if (relays != null) {
+            for (int i = 0; i < Math.min(relays.size(), profile.numRelays); i++) {
+                add.putAll(createRelayChannels(thing, profile, relays.get(i), i));
+            }
+        }
+        add.putAll(createInputChannels(thing, profile, status));
+        addPillSensorChannels(thing, profile.pillComponents, add);
+        return add;
+    }
+
+    /**
+     * Sensor channels are derived from the configured components rather than the sensor values, so a failed sensor
+     * reading doesn't remove them.
+     */
+    private static void addPillSensorChannels(final Thing thing, List<String> components, Map<String, Channel> add) {
+        String[] temperatures = { CHANNEL_ESENSOR_TEMP1, CHANNEL_ESENSOR_TEMP2, CHANNEL_ESENSOR_TEMP3,
+                CHANNEL_ESENSOR_TEMP4, CHANNEL_ESENSOR_TEMP5 };
+        for (int i = 0; i < temperatures.length; i++) {
+            addChannel(thing, add, components.contains(getComponentKey(SHELLY2_PILL_KEY_TEMPERATURE, i)), CHGR_SENSOR,
+                    temperatures[i]);
+        }
+        addChannel(thing, add, components.contains(getComponentKey(SHELLY2_PILL_KEY_HUMIDITY, 0)), CHGR_SENSOR,
+                CHANNEL_ESENSOR_HUMIDITY);
+        addChannel(thing, add, components.contains(getComponentKey(SHELLY2_PILL_KEY_VOLTMETER, 0)), CHGR_SENSOR,
+                CHANNEL_ESENSOR_VOLTAGE);
+        boolean hasSensors = add.keySet().stream().anyMatch(id -> id.startsWith(CHGR_SENSOR));
+        addChannel(thing, add, hasSensors, CHGR_SENSOR, CHANNEL_LAST_UPDATE);
+    }
+
+    /**
+     * @return Pill relay/input/sensor channel ids ("group#channel") not in the current channel set
+     */
+    public static Set<String> getObsoletePillChannelIds(final Thing thing, final Set<String> current) {
+        return thing.getChannels().stream().map(channel -> channel.getUID().getId())
+                .filter(id -> id.startsWith(CHANNEL_GROUP_RELAY_CONTROL)
+                        || id.startsWith(CHANNEL_GROUP_SENSOR + ChannelUID.CHANNEL_GROUP_SEPARATOR))
+                .filter(id -> !current.contains(id)).collect(Collectors.toSet());
+    }
+
     private static void addAddonChannels(final Thing thing, final ShellyDeviceProfile profile, int idx,
             Map<String, Channel> add) {
         // Shelly 1/1PM Addon as external switch (e.g. reed contact); relay_num -1 means standalone.
@@ -807,7 +859,8 @@ public class ShellyChannelDefinitions {
                 String suffix = profile.getInputSuffix(i); // multi ? String.valueOf(i + 1) : "";
                 addChannel(thing, add, !profile.isBlu && !profile.isButton && !profile.isMultiButton, group,
                         CHANNEL_INPUT + suffix);
-                addChannel(thing, add, true, group,
+                // The Pill sends push events only for inputs of type button
+                addChannel(thing, add, !profile.isPill || profile.inButtonMode(i), group,
                         (!profile.isRoller ? CHANNEL_BUTTON_TRIGGER + suffix : CHANNEL_EVENT_TRIGGER));
                 if (profile.inButtonMode(i)) {
                     // Create unconditionally: event/eventCount are null until the button is pressed for the

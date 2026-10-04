@@ -17,6 +17,7 @@ import static org.openhab.binding.shelly.internal.ShellyDevices.*;
 import static org.openhab.binding.shelly.internal.api.ShellyApiLightUtil.*;
 import static org.openhab.binding.shelly.internal.api1.Shelly1ApiJsonDTO.*;
 import static org.openhab.binding.shelly.internal.api2.Shelly2ApiJsonDTO.*;
+import static org.openhab.binding.shelly.internal.api2.dto.ShellyPillJsonDTO.*;
 import static org.openhab.binding.shelly.internal.api2.dto.ShellyPresenceJsonDTO.*;
 import static org.openhab.binding.shelly.internal.util.ShellyUtils.*;
 
@@ -104,6 +105,9 @@ import org.openhab.binding.shelly.internal.api2.dto.ShellyMeterJsonDTO.Shelly2De
 import org.openhab.binding.shelly.internal.api2.dto.ShellyMeterJsonDTO.Shelly2DeviceStatusVoltage;
 import org.openhab.binding.shelly.internal.api2.dto.ShellyMeterJsonDTO.Shelly2Energy;
 import org.openhab.binding.shelly.internal.api2.dto.ShellyMeterJsonDTO.Shelly2StatusEm1;
+import org.openhab.binding.shelly.internal.api2.dto.ShellyPillJsonDTO.Shelly2Component;
+import org.openhab.binding.shelly.internal.api2.dto.ShellyPillJsonDTO.Shelly2GetComponentsParams;
+import org.openhab.binding.shelly.internal.api2.dto.ShellyPillJsonDTO.Shelly2GetComponentsResult;
 import org.openhab.binding.shelly.internal.api2.dto.ShellyPresenceJsonDTO.Shelly2DevConfigPresence;
 import org.openhab.binding.shelly.internal.api2.dto.ShellyPresenceJsonDTO.Shelly2StatusPresence;
 import org.openhab.binding.shelly.internal.config.ShellyApiConfiguration;
@@ -120,6 +124,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import com.google.gson.Gson;
+import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 
 /**
@@ -263,6 +268,13 @@ public class Shelly2ApiClient extends ShellyHttpClient implements ShellyDiscover
         }
 
         Shelly2GetConfigResult dc = apiRequest(SHELLYRPC_METHOD_GETCONFIG, null, Shelly2GetConfigResult.class);
+        @Nullable
+        List<String> pillKeys = null;
+        if (profile.isPill) {
+            PillComponents pill = getPillComponents();
+            Shelly2PillMapper.mapConfig(pill.config(), dc);
+            pillKeys = pill.keys();
+        }
         profile.settingsJson = gson.toJson(dc);
         profile.thingName = thingName;
         var sys = dc.sys;
@@ -307,6 +319,10 @@ public class Shelly2ApiClient extends ShellyHttpClient implements ShellyDiscover
         List<ShellySettingsRoller> rollers = profile.settings.rollers;
         profile.numRollers = rollers != null ? rollers.size() : 0;
         profile.hasRelays = profile.numRelays > 0 || profile.numRollers > 0 || profile.isDimmer;
+        if (pillKeys != null) {
+            // published after the relay settings, so a notification never maps a switch that has no relay yet
+            profile.pillComponents = pillKeys;
+        }
 
         ShellySettingsDevice device = profile.device;
         String realm = config.getRealm();
@@ -365,6 +381,10 @@ public class Shelly2ApiClient extends ShellyHttpClient implements ShellyDiscover
                 }
                 profile.status.relays = statusRelays;
             }
+        }
+
+        if (profile.isPill) {
+            resetPillStatus(profile);
         }
 
         if (profile.numInputs > 0) {
@@ -516,6 +536,65 @@ public class Shelly2ApiClient extends ShellyHttpClient implements ShellyDiscover
         }
 
         return dc;
+    }
+
+    /**
+     * A peripheral mode change can drop all relays, inputs or sensors, which the regular profile initialization
+     * would keep from the previous mode.
+     */
+    private void resetPillStatus(ShellyDeviceProfile profile) {
+        if (!profile.hasRelays) {
+            profile.status.relays = null;
+        }
+        if (profile.numInputs == 0) {
+            profile.status.inputs = null;
+        }
+        profile.status.extTemperature = null;
+        profile.status.extHumidity = null;
+        profile.status.extVoltage = null;
+    }
+
+    protected record PillComponents(Shelly2DeviceStatusResult status, Shelly2GetConfigResult config,
+            List<String> keys) {
+    }
+
+    /**
+     * The Pill's peripherals are dynamic components, which Shelly.GetStatus and Shelly.GetConfig don't include.
+     *
+     * @return status and config of the dynamic components, keyed like the Shelly.GetStatus/GetConfig result, and the
+     *         sorted component keys
+     */
+    protected PillComponents getPillComponents() throws ShellyApiException {
+        JsonObject status = new JsonObject();
+        JsonObject config = new JsonObject();
+        Shelly2GetComponentsParams params = new Shelly2GetComponentsParams();
+        int count = 0;
+        Integer total;
+        do {
+            params.offset = count;
+            Shelly2GetComponentsResult result = apiRequest(SHELLYRPC_METHOD_GETCOMPONENTS, params,
+                    Shelly2GetComponentsResult.class);
+            List<Shelly2Component> components = result.components;
+            if (components == null || components.isEmpty()) {
+                break;
+            }
+            for (Shelly2Component component : components) {
+                String key = component.key;
+                JsonObject componentStatus = component.status;
+                JsonObject componentConfig = component.config;
+                if (key != null && componentStatus != null) {
+                    status.add(key, componentStatus);
+                }
+                if (key != null && componentConfig != null) {
+                    config.add(key, componentConfig);
+                }
+            }
+            count += components.size();
+            total = result.total;
+        } while (total != null && count < total);
+        return new PillComponents(fromJson(gson, gson.toJson(status), Shelly2DeviceStatusResult.class),
+                fromJson(gson, gson.toJson(config), Shelly2GetConfigResult.class),
+                config.keySet().stream().sorted().toList());
     }
 
     public <T> T apiRequest(String method, @Nullable Object params, Class<T> classOfT) throws ShellyApiException {
@@ -1680,11 +1759,11 @@ public class Shelly2ApiClient extends ShellyHttpClient implements ShellyDiscover
             if (extTemp == null) {
                 extTemp = new ShellyExtTemperature();
             }
-            extTemp.sensor1 = updateExtTempSensor(ds.temperature100, extTemp.sensor1);
-            extTemp.sensor2 = updateExtTempSensor(ds.temperature101, extTemp.sensor2);
-            extTemp.sensor3 = updateExtTempSensor(ds.temperature102, extTemp.sensor3);
-            extTemp.sensor4 = updateExtTempSensor(ds.temperature103, extTemp.sensor4);
-            extTemp.sensor5 = updateExtTempSensor(ds.temperature104, extTemp.sensor5);
+            extTemp.sensor1 = updateExtTempSensor(ds.temperature100, extTemp.sensor1, CHANNEL_ESENSOR_TEMP1);
+            extTemp.sensor2 = updateExtTempSensor(ds.temperature101, extTemp.sensor2, CHANNEL_ESENSOR_TEMP2);
+            extTemp.sensor3 = updateExtTempSensor(ds.temperature102, extTemp.sensor3, CHANNEL_ESENSOR_TEMP3);
+            extTemp.sensor4 = updateExtTempSensor(ds.temperature103, extTemp.sensor4, CHANNEL_ESENSOR_TEMP4);
+            extTemp.sensor5 = updateExtTempSensor(ds.temperature104, extTemp.sensor5, CHANNEL_ESENSOR_TEMP5);
             // all sensors reported read errors: clear so that hasAddon() returns false and sensors#lastUpdate is
             // not written
             boolean hasTemp = extTemp.sensor1 != null || extTemp.sensor2 != null || extTemp.sensor3 != null
@@ -1696,6 +1775,7 @@ public class Shelly2ApiClient extends ShellyHttpClient implements ShellyDiscover
             if (hasReadError(humidity100.errors)) {
                 logger.debug("{}: Addon humidity:100 sensor read error, skipping update", thingName);
                 status.extHumidity = null;
+                updatePillSensorReadError(CHANNEL_ESENSOR_HUMIDITY);
             } else {
                 Double rh = humidity100.rh;
                 if (rh != null) {
@@ -1708,6 +1788,7 @@ public class Shelly2ApiClient extends ShellyHttpClient implements ShellyDiscover
             if (hasReadError(voltmeter100.errors)) {
                 logger.debug("{}: Addon voltmeter:100 sensor read error, skipping update", thingName);
                 status.extVoltage = null;
+                updatePillSensorReadError(CHANNEL_ESENSOR_VOLTAGE);
             } else {
                 Double voltage = voltmeter100.voltage;
                 if (voltage != null) {
@@ -1730,7 +1811,7 @@ public class Shelly2ApiClient extends ShellyHttpClient implements ShellyDiscover
     }
 
     private @Nullable ShellyShortTemp updateExtTempSensor(@Nullable Shelly2DeviceStatusTempId value,
-            @Nullable ShellyShortTemp current) {
+            @Nullable ShellyShortTemp current, String channel) throws ShellyApiException {
         if (value == null) {
             return current;
         }
@@ -1738,6 +1819,7 @@ public class Shelly2ApiClient extends ShellyHttpClient implements ShellyDiscover
             Integer idBox = value.id;
             logger.debug("{}: Addon temperature:{} sensor read error, skipping update", thingName,
                     idBox != null ? idBox : "?");
+            updatePillSensorReadError(channel);
             return null;
         }
         ShellyShortTemp temp = new ShellyShortTemp();
@@ -1746,6 +1828,15 @@ public class Shelly2ApiClient extends ShellyHttpClient implements ShellyDiscover
         temp.tC = getDouble(value.tC);
         temp.tF = getDouble(value.tF);
         return temp;
+    }
+
+    /**
+     * The Pill keeps the sensor channels while a sensor is disconnected, so its last value must not stay visible.
+     */
+    private void updatePillSensorReadError(String channel) throws ShellyApiException {
+        if (getProfile().isPill && updateChannel(CHANNEL_GROUP_SENSOR, channel, UnDefType.UNDEF)) {
+            updateChannel(CHANNEL_GROUP_SENSOR, CHANNEL_LAST_UPDATE, getTimestamp());
+        }
     }
 
     private static boolean hasReadError(@Nullable ArrayList<String> errors) {

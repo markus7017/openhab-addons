@@ -656,6 +656,9 @@ public class Shelly2ApiRpc extends Shelly2ApiClient implements ShellyApiInterfac
                     ShellyComponents.updateWakeupPeriod(getThing());
                 }
             }
+            if (profile.isPill) {
+                Shelly2PillMapper.mapStatus(params, params, profile.pillComponents);
+            }
             status.temperature = SHELLY_API_INVTEMP; // mark invalid
             updated |= fillDeviceStatus(status, params, true);
             if (getDouble(status.temperature) == SHELLY_API_INVTEMP) {
@@ -690,6 +693,9 @@ public class Shelly2ApiRpc extends Shelly2ApiClient implements ShellyApiInterfac
         if (events == null) {
             logger.debug("{}: Malformed event data: {}", thingName, eventJSON);
             return;
+        }
+        if (profile.isPill) {
+            Shelly2PillMapper.mapInputEvents(events, profile.pillComponents);
         }
         for (Shelly2NotifyEvent e : events) {
             String event = getString(e.event);
@@ -893,6 +899,9 @@ public class Shelly2ApiRpc extends Shelly2ApiClient implements ShellyApiInterfac
         ShellyDeviceProfile profile = getProfile();
         ShellySettingsStatus status = profile.status;
         Shelly2DeviceStatusResult ds = apiRequest(SHELLYRPC_METHOD_GETSTATUS, null, Shelly2DeviceStatusResult.class);
+        if (profile.isPill) {
+            Shelly2PillMapper.mapStatus(getPillComponents().status(), ds, profile.pillComponents);
+        }
         var sys = ds.sys;
         if (sys != null) {
             status.time = sys.time;
