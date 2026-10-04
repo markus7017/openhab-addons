@@ -117,4 +117,21 @@ class Shelly2ApiRpcInputStateTest {
 
         assertThat(profile.status.inputs.size(), is(1));
     }
+
+    @Test
+    void statusPollReadsThePulseCounterOfTheThirdInput() throws ShellyApiException {
+        profile.numInputs = 3;
+        profile.status.inputs.add(new ShellyInputState(1));
+        profile.status.inputs.add(new ShellyInputState(2));
+        Shelly2DeviceStatusResult result = new Gson().fromJson(
+                "{\"input:2\":{\"id\":2,\"counts\":{\"total\":177,\"by_minute\":[12,10,8]},\"freq\":0.25}}",
+                Shelly2DeviceStatusResult.class);
+        assertNotNull(result);
+
+        rpc.updateInputStatus(profile.status, result, false);
+
+        assertThat(profile.status.pulseCounter.total, is(177));
+        assertThat(profile.status.pulseCounter.lastMinute, is(12.0));
+        assertThat(profile.status.pulseCounter.frequency, is(0.25));
+    }
 }

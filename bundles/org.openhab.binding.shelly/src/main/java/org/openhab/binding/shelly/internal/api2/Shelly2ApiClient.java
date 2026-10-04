@@ -64,6 +64,7 @@ import org.openhab.binding.shelly.internal.api1.Shelly1ApiJsonDTO.ShellyStatusSe
 import org.openhab.binding.shelly.internal.api1.Shelly1ApiJsonDTO.ShellyStatusSensor.ShellyExtTemperature;
 import org.openhab.binding.shelly.internal.api1.Shelly1ApiJsonDTO.ShellyStatusSensor.ShellyExtTemperature.ShellyShortTemp;
 import org.openhab.binding.shelly.internal.api1.Shelly1ApiJsonDTO.ShellyStatusSensor.ShellyExtVoltage;
+import org.openhab.binding.shelly.internal.api1.Shelly1ApiJsonDTO.ShellyStatusSensor.ShellyPulseCounter;
 import org.openhab.binding.shelly.internal.api1.Shelly1ApiJsonDTO.ShellyStatusSensor.ShellySensorBat;
 import org.openhab.binding.shelly.internal.api1.Shelly1ApiJsonDTO.ShellyStatusSensor.ShellySensorHum;
 import org.openhab.binding.shelly.internal.api1.Shelly1ApiJsonDTO.ShellyStatusSensor.ShellySensorLux;
@@ -86,6 +87,7 @@ import org.openhab.binding.shelly.internal.api2.dto.Shelly2StatusJsonDTO.Shelly2
 import org.openhab.binding.shelly.internal.api2.dto.Shelly2StatusJsonDTO.Shelly2DeviceStatus.Shelly2DeviceStatusResult.Shelly2DeviceStatusPower;
 import org.openhab.binding.shelly.internal.api2.dto.Shelly2StatusJsonDTO.Shelly2DeviceStatus.Shelly2DeviceStatusResult.Shelly2DeviceStatusSmoke;
 import org.openhab.binding.shelly.internal.api2.dto.Shelly2StatusJsonDTO.Shelly2DeviceStatus.Shelly2DeviceStatusResult.Shelly2DeviceStatusTempId;
+import org.openhab.binding.shelly.internal.api2.dto.Shelly2StatusJsonDTO.Shelly2DeviceStatus.Shelly2InputCounts;
 import org.openhab.binding.shelly.internal.api2.dto.Shelly2StatusJsonDTO.Shelly2DeviceStatus.Shelly2InputStatus;
 import org.openhab.binding.shelly.internal.api2.dto.Shelly2StatusJsonDTO.Shelly2DeviceStatusTemp;
 import org.openhab.binding.shelly.internal.api2.dto.Shelly2StatusJsonDTO.Shelly2RelayStatus;
@@ -1963,11 +1965,38 @@ public class Shelly2ApiClient extends ShellyHttpClient implements ShellyDiscover
         if (is.percent != null) { // analogous input
             status.extAnalogInput = new ShellyExtAnalogInput(getDouble(is.percent));
         }
+        if (is.counts != null || is.freq != null) {
+            updatePulseCounter(status, is);
+        }
         if (updateChannels) {
             updated |= updateChannel(group, CHANNEL_INPUT + profile.getInputSuffix(inputIdx),
                     getOnOff(getBool(is.state)));
         }
         return updated;
+    }
+
+    /**
+     * NotifyStatus reports only changed values, so fields missing in the update keep their previous value.
+     */
+    static void updatePulseCounter(ShellySettingsStatus status, Shelly2InputStatus is) {
+        ShellyPulseCounter counter = status.pulseCounter;
+        if (counter == null) {
+            counter = new ShellyPulseCounter();
+            status.pulseCounter = counter;
+        }
+        Shelly2InputCounts counts = is.counts;
+        if (counts != null) {
+            if (counts.total != null) {
+                counter.total = counts.total;
+            }
+            Double[] byMinute = counts.byMinute;
+            if (byMinute != null && byMinute.length > 0) {
+                counter.lastMinute = byMinute[0];
+            }
+        }
+        if (is.freq != null) {
+            counter.frequency = is.freq;
+        }
     }
 
     protected Shelly2RpcBaseMessage buildRequest(String method, @Nullable Object params) throws ShellyApiException {
