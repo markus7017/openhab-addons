@@ -18,6 +18,8 @@ import static org.openhab.binding.shelly.internal.api1.Shelly1ApiJsonDTO.*;
 import static org.openhab.binding.shelly.internal.api2.Shelly2ApiJsonDTO.*;
 import static org.openhab.binding.shelly.internal.api2.dto.Shelly2DeviceJsonDTO.*;
 import static org.openhab.binding.shelly.internal.api2.dto.ShellyBluJsonDTO.*;
+import static org.openhab.binding.shelly.internal.api2.dto.ShellyPillJsonDTO.SHELLY2_EVENT_COMPONENT_ADDED;
+import static org.openhab.binding.shelly.internal.api2.dto.ShellyPillJsonDTO.SHELLY2_EVENT_COMPONENT_REMOVED;
 import static org.openhab.binding.shelly.internal.api2.dto.ShellyPresenceJsonDTO.*;
 import static org.openhab.binding.shelly.internal.util.ShellyUtils.*;
 
@@ -827,6 +829,17 @@ public class Shelly2ApiRpc extends Shelly2ApiClient implements ShellyApiInterfac
                         }
                     }
                     break;
+                case SHELLY2_EVENT_COMPONENT_ADDED:
+                    if (profile.isPill) {
+                        logger.debug("{}: Component {} was added, refresh device profile", thingName, e.target);
+                        getThing().requestUpdates(1, true);
+                    }
+                    break;
+                case SHELLY2_EVENT_COMPONENT_REMOVED:
+                    if (profile.isPill) {
+                        updatePillSensorRemoved(e.target);
+                    }
+                    break;
                 default:
                     logger.debug("{}: Event {} was not handled", thingName, e.event);
             }
@@ -900,7 +913,19 @@ public class Shelly2ApiRpc extends Shelly2ApiClient implements ShellyApiInterfac
         ShellySettingsStatus status = profile.status;
         Shelly2DeviceStatusResult ds = apiRequest(SHELLYRPC_METHOD_GETSTATUS, null, Shelly2DeviceStatusResult.class);
         if (profile.isPill) {
-            Shelly2PillMapper.mapStatus(getPillComponents().status(), ds, profile.pillComponents);
+            PillComponents pill = getPillComponents();
+            Shelly2PillMapper.mapStatus(pill.status(), ds, profile.pillComponents);
+            // The poll is complete, so a configured sensor missing in it was unplugged
+            for (String key : profile.pillComponents) {
+                if (!pill.keys().contains(key)) {
+                    updatePillSensorRemoved(key);
+                }
+            }
+            // Only added components need a refresh, an unplugged sensor keeps its channel
+            if (!profile.pillComponents.containsAll(pill.keys())) {
+                logger.debug("{}: New components detected, refresh device profile", thingName);
+                getThing().requestUpdates(1, true);
+            }
         }
         var sys = ds.sys;
         if (sys != null) {
