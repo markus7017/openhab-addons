@@ -238,6 +238,9 @@ public abstract class ShellyBaseHandler extends BaseThingHandler
                 }
             } catch (ShellyApiException e) {
                 start = handleApiException(e);
+            } catch (RuntimeException e) {
+                logUnexpectedError("initialization", e);
+                start = true; // the status job retries the initialization
             } finally {
                 // even this initialization failed we start the status update
                 // the updateJob will then try to auto-initialize the thing
@@ -751,6 +754,11 @@ public abstract class ShellyBaseHandler extends BaseThingHandler
             // http call failed: go offline except for battery devices, which might be in
             // sleep mode. Once the next update is successful the device goes back online
             handleApiException(e);
+        } catch (RuntimeException e) {
+            // an exception escaping this job cancels it for good, and with it the reconnect of an offline thing
+            if (!stopping) {
+                logUnexpectedError("status update", e);
+            }
         } finally {
             if (consumeScheduledUpdate()) {
                 logger.trace("{}: {} more updates requested", thingName, scheduledUpdates);
@@ -760,6 +768,11 @@ public abstract class ShellyBaseHandler extends BaseThingHandler
                 cache.enable();
             }
         }
+    }
+
+    private void logUnexpectedError(String task, RuntimeException e) {
+        logger.warn("{}: Unexpected error during {}, retrying: {}", thingName, task, e.toString());
+        logger.debug("{}: Stack trace", thingName, e);
     }
 
     @Override
