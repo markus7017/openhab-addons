@@ -74,6 +74,8 @@ public interface ShellyThingInterface {
 
     void reinitializeThing();
 
+    void updateDeviceIp(String ipAddress);
+
     void restartWatchdog();
 
     void publishState(String channelId, State value);

@@ -67,6 +67,7 @@ import org.openhab.binding.shelly.internal.provider.ShellyStateDescriptionProvid
 import org.openhab.binding.shelly.internal.provider.ShellyTranslationProvider;
 import org.openhab.binding.shelly.internal.util.ShellyChannelCache;
 import org.openhab.binding.shelly.internal.util.ShellyVersionComparator;
+import org.openhab.core.config.core.Configuration;
 import org.openhab.core.config.discovery.DiscoveryResult;
 import org.openhab.core.i18n.LocationProvider;
 import org.openhab.core.library.types.DecimalType;
@@ -331,6 +332,10 @@ public abstract class ShellyBaseHandler extends BaseThingHandler
     public void handleConfigurationUpdate(Map<String, Object> configurationParameters) {
         super.handleConfigurationUpdate(configurationParameters);
         logger.debug("{}: Thing config was updated, re-initialize", thingName);
+        applyConfigurationUpdate();
+    }
+
+    private void applyConfigurationUpdate() {
         Shelly1CoapHandler coap = this.coap;
         if (coap != null) {
             coap.stop();
@@ -338,6 +343,26 @@ public abstract class ShellyBaseHandler extends BaseThingHandler
         config = getConfigAs(ShellyThingConfiguration.class);
         updateApiConfig();
         reinitializeThing();// force re-initialization
+    }
+
+    @Override
+    public void updateDeviceIp(String ipAddress) {
+        if (stopping) {
+            return;
+        }
+        logger.info("{}: Device IP address changed from {} to {}, reconnecting", thingName, config.getDeviceIp(),
+                ipAddress);
+        if (profile.alwaysOn) {
+            // full restart: closes all sessions to the old address and connects to the new one
+            handleConfigurationUpdate(Map.of(CONFIG_DEVICEIP, ipAddress));
+        } else {
+            // a sleeping device has no session to close; a restart would leave it waiting for the next wakeup, while
+            // it is awake right now (it just announced itself)
+            Configuration configuration = editConfiguration();
+            configuration.put(CONFIG_DEVICEIP, ipAddress);
+            updateConfiguration(configuration);
+            applyConfigurationUpdate();
+        }
     }
 
     /**

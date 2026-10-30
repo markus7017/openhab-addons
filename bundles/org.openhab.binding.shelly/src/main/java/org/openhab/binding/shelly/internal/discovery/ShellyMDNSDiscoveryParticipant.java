@@ -18,6 +18,9 @@ import static org.openhab.binding.shelly.internal.util.ShellyUtils.*;
 
 import java.io.IOException;
 import java.net.Inet4Address;
+import java.net.InetAddress;
+import java.util.Arrays;
+import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.regex.Pattern;
@@ -30,6 +33,7 @@ import org.eclipse.jetty.client.HttpClient;
 import org.openhab.binding.shelly.internal.api.ShellyDeviceProfile;
 import org.openhab.binding.shelly.internal.config.ShellyBindingConfiguration;
 import org.openhab.binding.shelly.internal.config.ShellyBindingRuntimeConfig;
+import org.openhab.binding.shelly.internal.handler.ShellyThingInterface;
 import org.openhab.binding.shelly.internal.handler.ShellyThingTable;
 import org.openhab.binding.shelly.internal.provider.ShellyTranslationProvider;
 import org.openhab.core.config.discovery.DiscoveryResult;
@@ -54,6 +58,7 @@ import org.slf4j.LoggerFactory;
  *
  * On discovery result
  * - Extract IPv4 address from ServiceInfo.getInet4Addresses()
+ * - Skip devices of an active thing, move the thing when the device reports a new IP address
  * - Read the gen TXT record ("2", "3", "4" → Gen2) and fall back to
  * ShellyDeviceProfile.isGeneration2(serviceName) for older firmware that
  * does not publish the property
@@ -87,6 +92,8 @@ public class ShellyMDNSDiscoveryParticipant implements MDNSDiscoveryParticipant 
 
     public static final Pattern SHELLY_SERVICE_NAME_PATTERN = Pattern
             .compile("^([a-z0-9]*shelly[a-z0-9]*)-([a-z0-9]+)$", Pattern.CASE_INSENSITIVE);
+
+    private static final Pattern IPV4_ADDRESS_PATTERN = Pattern.compile("^\\d{1,3}(\\.\\d{1,3}){3}$");
 
     public static boolean isValidShellyServiceName(String serviceName) {
         return SHELLY_SERVICE_NAME_PATTERN.matcher(serviceName).matches();
@@ -141,15 +148,20 @@ public class ShellyMDNSDiscoveryParticipant implements MDNSDiscoveryParticipant 
         }
 
         String address = "";
+        List<String> addresses = List.of();
         Inet4Address[] hostAddresses = service.getInet4Addresses();
         if ((hostAddresses != null) && (hostAddresses.length > 0)) {
-            address = substringAfter(hostAddresses[0].toString(), "/");
+            addresses = Arrays.stream(hostAddresses).map(Inet4Address::getHostAddress).toList();
+            address = addresses.get(0);
         }
         if (address.isEmpty()) {
             logger.trace("{}: Shelly device discovered with empty IP address (service-name={})", serviceName, service);
             return null;
         }
         logger.debug("{}: Shelly device discovered: IP address={}", serviceName, address);
+        if (handleKnownDevice(thingTable, serviceName, addresses)) {
+            return null;
+        }
 
         try {
             // Get device settings — capture a consistent local snapshot; @Modified may run concurrently
@@ -175,6 +187,35 @@ public class ShellyMDNSDiscoveryParticipant implements MDNSDiscoveryParticipant 
             logger.debug("{}: Configuration Admin unavailable, skipping discovery result", serviceName);
             return null;
         }
+    }
+
+    /**
+     * A device with an active thing is not added to the Inbox again. If it reports a new IP address (e.g. switched
+     * between sta and sta1 or got a new DHCP lease), the thing is moved to that address.
+     *
+     * @param addresses the device's announced IPv4 addresses, the first one is used for a move
+     * @return {@code true} if the device belongs to an active thing
+     */
+    static boolean handleKnownDevice(ShellyThingTable thingTable, String serviceName, List<String> addresses) {
+        ShellyThingInterface thing = thingTable.findThing(serviceName);
+        if (thing == null) {
+            return false;
+        }
+        InetAddress currentIp = thing.getApiConfig().getDeviceIpAddress();
+        // a device connected by LAN and WiFi announces both addresses, keep the one in use
+        if (currentIp != null && addresses.contains(currentIp.getHostAddress())) {
+            return true;
+        }
+        String address = addresses.get(0);
+        String configuredIp = thing.getThingConfig().getDeviceIp();
+        if (!configuredIp.isEmpty() && !IPV4_ADDRESS_PATTERN.matcher(configuredIp).matches()) {
+            // keep a configured hostname or address:port (range extender)
+            LoggerFactory.getLogger(ShellyMDNSDiscoveryParticipant.class).debug(
+                    "{}: Device reports IP address {}, keep configured address {}", serviceName, address, configuredIp);
+            return true;
+        }
+        thing.updateDeviceIp(address);
+        return true;
     }
 
     @Override
