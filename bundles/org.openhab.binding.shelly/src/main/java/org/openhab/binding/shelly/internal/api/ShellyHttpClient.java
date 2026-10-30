@@ -147,7 +147,7 @@ public class ShellyHttpClient {
 
                 if (e.isConnectionError()
                         || (!e.isTimeout() && !apiResult.isHttpServerError()) && !apiResult.isNotFound()
-                        || profile.hasBattery || (retries == 0)) {
+                        || profile.hasBattery || (retries == 0) || Thread.currentThread().isInterrupted()) {
                     // Sensor in sleep mode or API exception for non-battery device or retry counter expired
                     throw e; // non-timeout exception
                 }
@@ -241,6 +241,10 @@ public class ShellyHttpClient {
                 throw new ShellyApiException("Unexpected response: " + response);
             }
         } catch (ExecutionException | InterruptedException | TimeoutException | IllegalArgumentException e) {
+            if (e instanceof InterruptedException) {
+                // keep the interrupt so a cancelled job (e.g. on thing shutdown) stops instead of continuing
+                Thread.currentThread().interrupt();
+            }
             ShellyApiException ex = new ShellyApiException(builder.build(), e);
             if (!ex.isConnectionError() && !ex.isTimeout() && logger.isTraceEnabled()) {
                 logger.trace("{}: API call returned exception", thingName, ex);
