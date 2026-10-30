@@ -68,6 +68,7 @@ import org.openhab.binding.shelly.internal.provider.ShellyTranslationProvider;
 import org.openhab.binding.shelly.internal.util.ShellyChannelCache;
 import org.openhab.binding.shelly.internal.util.ShellyVersionComparator;
 import org.openhab.core.config.core.Configuration;
+import org.openhab.core.config.core.validation.ConfigValidationException;
 import org.openhab.core.config.discovery.DiscoveryResult;
 import org.openhab.core.i18n.LocationProvider;
 import org.openhab.core.library.types.DecimalType;
@@ -352,14 +353,20 @@ public abstract class ShellyBaseHandler extends BaseThingHandler
         }
         logger.info("{}: Device IP address changed from {} to {}, reconnecting", thingName, config.getDeviceIp(),
                 ipAddress);
+        Configuration configuration = editConfiguration();
+        configuration.put(CONFIG_DEVICEIP, ipAddress);
         if (profile.alwaysOn) {
-            // full restart: closes all sessions to the old address and connects to the new one
-            handleConfigurationUpdate(Map.of(CONFIG_DEVICEIP, ipAddress));
+            try {
+                // full restart: closes all sessions to the old address and connects to the new one
+                // core validates the required parameters, so this needs the whole configuration
+                handleConfigurationUpdate(configuration.getProperties());
+            } catch (ConfigValidationException e) {
+                logger.warn("{}: Unable to move the thing to IP address {}: {}", thingName, ipAddress,
+                        e.getValidationMessages());
+            }
         } else {
             // a sleeping device has no session to close; a restart would leave it waiting for the next wakeup, while
             // it is awake right now (it just announced itself)
-            Configuration configuration = editConfiguration();
-            configuration.put(CONFIG_DEVICEIP, ipAddress);
             updateConfiguration(configuration);
             applyConfigurationUpdate();
         }
