@@ -261,7 +261,6 @@ public abstract class ShellyBaseHandler extends BaseThingHandler
             logger.debug("{}: Unable to parse API response: {}; json={}", thingName, res.getUrl(), res.response, e);
             status = "offline.status-error-unexpected-error";
             errorCode = ThingStatusDetail.CONFIGURATION_ERROR;
-            retry = false;
         } else if (res.isHttpAccessUnauthorized()) {
             status = "offline.conf-error-access-denied";
             errorCode = ThingStatusDetail.CONFIGURATION_ERROR;
@@ -282,7 +281,6 @@ public abstract class ShellyBaseHandler extends BaseThingHandler
         } else if (res.httpCode >= 400) {
             logger.debug("{}: Unexpected API result: {}/{}", thingName, res.httpCode, res.httpReason, e);
             status = "offline.status-error-unexpected-api-result";
-            retry = false;
         } else if (profile.alwaysOn && (e.isConnectionError() || res.isHttpTimeout())) {
             status = "offline.status-error-connect";
         }
