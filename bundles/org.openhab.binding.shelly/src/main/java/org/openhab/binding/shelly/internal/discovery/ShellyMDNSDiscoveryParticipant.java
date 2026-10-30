@@ -15,6 +15,7 @@ package org.openhab.binding.shelly.internal.discovery;
 import static org.openhab.binding.shelly.internal.ShellyBindingConstants.BINDING_ID;
 import static org.openhab.binding.shelly.internal.ShellyDevices.SUPPORTED_THING_TYPES;
 import static org.openhab.binding.shelly.internal.util.ShellyUtils.*;
+import static org.openhab.core.thing.Thing.PROPERTY_MAC_ADDRESS;
 
 import java.io.IOException;
 import java.net.Inet4Address;
@@ -23,6 +24,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.regex.Pattern;
 
 import javax.jmdns.ServiceInfo;
@@ -30,7 +32,12 @@ import javax.jmdns.ServiceInfo;
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.eclipse.jetty.client.HttpClient;
+import org.openhab.binding.shelly.internal.api.ShellyApiException;
 import org.openhab.binding.shelly.internal.api.ShellyDeviceProfile;
+import org.openhab.binding.shelly.internal.api.ShellyDiscoveryInterface;
+import org.openhab.binding.shelly.internal.api1.Shelly1HttpApi;
+import org.openhab.binding.shelly.internal.api2.Shelly2ApiClient;
+import org.openhab.binding.shelly.internal.config.ShellyApiConfiguration;
 import org.openhab.binding.shelly.internal.config.ShellyBindingConfiguration;
 import org.openhab.binding.shelly.internal.config.ShellyBindingRuntimeConfig;
 import org.openhab.binding.shelly.internal.handler.ShellyThingInterface;
@@ -159,7 +166,10 @@ public class ShellyMDNSDiscoveryParticipant implements MDNSDiscoveryParticipant 
             return null;
         }
         logger.debug("{}: Shelly device discovered: IP address={}", serviceName, address);
-        if (handleKnownDevice(thingTable, serviceName, addresses)) {
+        String gen = getString(service.getPropertyString("gen"));
+        boolean gen2 = "2".equals(gen) || "3".equals(gen) || "4".equals(gen)
+                || ShellyDeviceProfile.isGeneration2(serviceName);
+        if (handleKnownDevice(thingTable, serviceName, addresses, ip -> readDeviceMac(gen2, serviceName, ip))) {
             return null;
         }
 
@@ -173,9 +183,6 @@ public class ShellyMDNSDiscoveryParticipant implements MDNSDiscoveryParticipant 
                 cfg = new ShellyBindingRuntimeConfig(rawConfig, -1, networkAddressService);
             }
 
-            String gen = getString(service.getPropertyString("gen"));
-            boolean gen2 = "2".equals(gen) || "3".equals(gen) || "4".equals(gen)
-                    || ShellyDeviceProfile.isGeneration2(serviceName);
             return ShellyBasicDiscoveryService.createResult(gen2, serviceName, address, cfg, httpClient, messages,
                     thingTable);
         } catch (IOException e) {
@@ -193,29 +200,62 @@ public class ShellyMDNSDiscoveryParticipant implements MDNSDiscoveryParticipant 
      * A device with an active thing is not added to the Inbox again. If it reports a new IP address (e.g. switched
      * between sta and sta1 or got a new DHCP lease), the thing is moved to that address.
      *
-     * @param addresses the device's announced IPv4 addresses, the first one is used for a move
+     * @param addresses the device's announced IPv4 addresses
+     * @param macByAddress reads the MAC address of the device answering at an address, empty if there is no answer
      * @return {@code true} if the device belongs to an active thing
      */
-    static boolean handleKnownDevice(ShellyThingTable thingTable, String serviceName, List<String> addresses) {
+    static boolean handleKnownDevice(ShellyThingTable thingTable, String serviceName, List<String> addresses,
+            Function<String, String> macByAddress) {
         ShellyThingInterface thing = thingTable.findThing(serviceName);
         if (thing == null) {
             return false;
         }
+        String configuredIp = thing.getThingConfig().getDeviceIp();
         InetAddress currentIp = thing.getApiConfig().getDeviceIpAddress();
-        // a device connected by LAN and WiFi announces both addresses, keep the one in use
-        if (currentIp != null && addresses.contains(currentIp.getHostAddress())) {
+        // a device connected by LAN and WiFi announces both addresses, keep the one in use; the resolved address is
+        // not available until the thing has been initialized
+        if (addresses.contains(configuredIp) || (currentIp != null && addresses.contains(currentIp.getHostAddress()))) {
             return true;
         }
-        String address = addresses.get(0);
-        String configuredIp = thing.getThingConfig().getDeviceIp();
+        Logger logger = LoggerFactory.getLogger(ShellyMDNSDiscoveryParticipant.class);
         if (!configuredIp.isEmpty() && !IPV4_ADDRESS_PATTERN.matcher(configuredIp).matches()) {
             // keep a configured hostname or address:port (range extender)
-            LoggerFactory.getLogger(ShellyMDNSDiscoveryParticipant.class).debug(
-                    "{}: Device reports IP address {}, keep configured address {}", serviceName, address, configuredIp);
+            logger.debug("{}: Device reports IP addresses {}, keep configured address {}", serviceName, addresses,
+                    configuredIp);
             return true;
         }
-        thing.updateDeviceIp(address);
+        // an announcement can be stale or come from another host, only move to the thing's own device
+        String expectedId = thing.getProperty(PROPERTY_MAC_ADDRESS);
+        String deviceId = expectedId.isEmpty() ? substringAfterLast(serviceName, "-") : expectedId;
+        for (String address : addresses) {
+            if (isSameDevice(deviceId, macByAddress.apply(address))) {
+                thing.updateDeviceIp(address);
+                return true;
+            }
+        }
+        logger.debug("{}: Device reports IP addresses {}, but its identity could not be confirmed", serviceName,
+                addresses);
         return true;
+    }
+
+    private static boolean isSameDevice(String deviceId, String mac) {
+        // the service name of older devices contains only the last 6 digits of the MAC address
+        return !deviceId.isEmpty() && mac.toLowerCase(Locale.ROOT).endsWith(deviceId.toLowerCase(Locale.ROOT));
+    }
+
+    private String readDeviceMac(boolean gen2, String serviceName, String address) {
+        ShellyApiConfiguration config = new ShellyApiConfiguration(bindingConfig, serviceName, address);
+        ShellyDiscoveryInterface api = gen2 ? new Shelly2ApiClient(serviceName, config, httpClient)
+                : new Shelly1HttpApi(serviceName, config, httpClient);
+        try {
+            api.initialize();
+            return getString(api.getDeviceInfo().mac);
+        } catch (ShellyApiException | IllegalArgumentException e) {
+            logger.debug("{}: Unable to read the device identity from {}: {}", serviceName, address, e.getMessage());
+            return "";
+        } finally {
+            api.close();
+        }
     }
 
     @Override
