@@ -32,12 +32,14 @@ import org.openhab.binding.shelly.internal.api.ShellyDeviceProfile;
 import org.openhab.binding.shelly.internal.api1.Shelly1CoapJSonDTO.CoIotDescrBlk;
 import org.openhab.binding.shelly.internal.api1.Shelly1CoapJSonDTO.CoIotDescrSen;
 import org.openhab.binding.shelly.internal.api1.Shelly1CoapJSonDTO.CoIotSensor;
+import org.openhab.binding.shelly.internal.config.ShellyThingConfiguration;
 import org.openhab.binding.shelly.internal.handler.LightModelAccessor;
 import org.openhab.binding.shelly.internal.handler.LightModelAccessor.LightModels;
 import org.openhab.binding.shelly.internal.handler.ShellyLightHandler;
 import org.openhab.binding.shelly.internal.handler.ShellyLightModel;
 import org.openhab.binding.shelly.internal.handler.ShellyThingInterface;
 import org.openhab.core.library.types.DecimalType;
+import org.openhab.core.library.types.OnOffType;
 import org.openhab.core.library.types.PercentType;
 import org.openhab.core.library.types.QuantityType;
 import org.openhab.core.library.unit.Units;
@@ -276,5 +278,84 @@ public class Shelly1CoIoTVersion2Test {
         blk.id = id;
         blk.desc = desc;
         return blk;
+    }
+
+    @Test
+    void batteryAboveThresholdClearsLowBattery() {
+        ShellyThingInterface handler = batteryHandler(20, OnOffType.ON, OnOffType.OFF);
+        Map<String, State> updates = batteryUpdate(handler, 100);
+
+        assertThat(updates.get(mkChannelId(CHANNEL_GROUP_BATTERY, CHANNEL_SENSOR_BAT_LOW)), is(OnOffType.OFF));
+        verify(handler, never()).postEvent(anyString(), anyBoolean());
+    }
+
+    @Test
+    void batteryBelowThresholdSetsLowBatteryAndPostsAlarm() {
+        ShellyThingInterface handler = batteryHandler(5, OnOffType.OFF, OnOffType.OFF);
+        Map<String, State> updates = batteryUpdate(handler, 4);
+
+        assertThat(updates.get(mkChannelId(CHANNEL_GROUP_BATTERY, CHANNEL_SENSOR_BAT_LOW)), is(OnOffType.ON));
+        verify(handler).postEvent(ALARM_TYPE_LOW_BATTERY, false);
+    }
+
+    @Test
+    void batteryStillLowDoesNotRepeatAlarm() {
+        ShellyThingInterface handler = batteryHandler(20, OnOffType.ON, OnOffType.OFF);
+        Map<String, State> updates = batteryUpdate(handler, 10);
+
+        assertThat(updates.get(mkChannelId(CHANNEL_GROUP_BATTERY, CHANNEL_SENSOR_BAT_LOW)), is(OnOffType.ON));
+        verify(handler, never()).postEvent(anyString(), anyBoolean());
+    }
+
+    @Test
+    void batteryThresholdZeroNeverReportsLowBattery() {
+        ShellyThingInterface handler = batteryHandler(0, OnOffType.ON, OnOffType.OFF);
+        Map<String, State> updates = batteryUpdate(handler, 0);
+
+        assertThat(updates.get(mkChannelId(CHANNEL_GROUP_BATTERY, CHANNEL_SENSOR_BAT_LOW)), is(OnOffType.OFF));
+    }
+
+    @Test
+    void batteryWhileChargingIsNotLow() {
+        ShellyThingInterface handler = batteryHandler(20, OnOffType.OFF, OnOffType.ON);
+        Map<String, State> updates = batteryUpdate(handler, 10);
+
+        assertThat(updates.get(mkChannelId(CHANNEL_GROUP_BATTERY, CHANNEL_SENSOR_BAT_LOW)), is(OnOffType.OFF));
+        verify(handler, never()).postEvent(anyString(), anyBoolean());
+    }
+
+    @Test
+    void unknownBatteryLevelKeepsLowBattery() {
+        ShellyThingInterface handler = batteryHandler(20, OnOffType.ON, OnOffType.OFF);
+        Map<String, State> updates = batteryUpdate(handler, -1);
+
+        assertThat(updates.containsKey(mkChannelId(CHANNEL_GROUP_BATTERY, CHANNEL_SENSOR_BAT_LOW)), is(false));
+    }
+
+    private static ShellyThingInterface batteryHandler(int threshold, OnOffType lowBattery, OnOffType charger) {
+        ShellyThingConfiguration config = mock(ShellyThingConfiguration.class);
+        when(config.getLowBattery()).thenReturn(threshold);
+        ShellyThingInterface handler = mock(ShellyThingInterface.class);
+        when(handler.getProfile()).thenReturn(new ShellyDeviceProfile(THING_TYPE_SHELLYHT));
+        when(handler.getApi()).thenReturn(mock(ShellyApiInterface.class));
+        when(handler.getThingConfig()).thenReturn(config);
+        when(handler.getChannelValue(CHANNEL_GROUP_BATTERY, CHANNEL_SENSOR_BAT_LOW)).thenReturn(lowBattery);
+        when(handler.getChannelValue(CHANNEL_GROUP_DEV_STATUS, CHANNEL_DEVST_CHARGER)).thenReturn(charger);
+        return handler;
+    }
+
+    private static Map<String, State> batteryUpdate(ShellyThingInterface handler, double level) {
+        Shelly1CoIoTVersion2 v2 = new Shelly1CoIoTVersion2("test", handler, new HashMap<>(), new HashMap<>());
+        CoIotDescrSen sen = new CoIotDescrSen();
+        sen.id = "3111";
+        sen.desc = "battery";
+        sen.type = "B";
+        sen.links = "";
+        CoIotSensor s = new CoIotSensor();
+        s.id = "3111";
+        s.value = level;
+        Map<String, State> updates = new HashMap<>();
+        v2.handleStatusUpdate(List.of(s), sen, 0, s, updates, null);
+        return updates;
     }
 }

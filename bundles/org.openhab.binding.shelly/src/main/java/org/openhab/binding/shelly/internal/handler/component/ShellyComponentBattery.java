@@ -92,6 +92,13 @@ public class ShellyComponentBattery {
     }
 
     /**
+     * Compare a battery level with the configured low-battery threshold, which doesn't apply while charging
+     */
+    public static boolean isLowBattery(ShellyThingInterface thingHandler, double level, boolean charging) {
+        return !charging && level < thingHandler.getThingConfig().getLowBattery();
+    }
+
+    /**
      * Publish battery level and low-battery state, a device-reported low-battery flag overrides the configured
      * threshold, which doesn't apply while charging.
      */
@@ -103,10 +110,9 @@ public class ShellyComponentBattery {
                     toQuantityType(getDouble(bat.value), 0, Units.PERCENT));
         }
 
-        int lowBattery = thingHandler.getThingConfig().getLowBattery();
         Boolean batteryLowFlag = bat.batteryLow;
         boolean isLow = batteryLowFlag != null ? batteryLowFlag.booleanValue()
-                : (bat.value != null && !charging && getDouble(bat.value) < lowBattery);
+                : (bat.value != null && isLowBattery(thingHandler, getDouble(bat.value), charging));
         boolean changed = thingHandler.updateChannel(group, CHANNEL_SENSOR_BAT_LOW, getOnOff(isLow));
         if (changed && isLow) {
             thingHandler.postEvent(ALARM_TYPE_LOW_BATTERY, false);

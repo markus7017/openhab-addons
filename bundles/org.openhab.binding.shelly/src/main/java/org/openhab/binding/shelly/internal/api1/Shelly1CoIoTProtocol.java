@@ -31,6 +31,7 @@ import org.openhab.binding.shelly.internal.api1.Shelly1CoapJSonDTO.CoIotSensor;
 import org.openhab.binding.shelly.internal.handler.LightModelAccessor;
 import org.openhab.binding.shelly.internal.handler.ShellyLightModel;
 import org.openhab.binding.shelly.internal.handler.ShellyThingInterface;
+import org.openhab.binding.shelly.internal.handler.component.ShellyComponentBattery;
 import org.openhab.core.library.types.OnOffType;
 import org.openhab.core.library.types.OpenClosedType;
 import org.openhab.core.library.types.StringType;
@@ -86,6 +87,17 @@ public class Shelly1CoIoTProtocol {
             case "b": // BatteryLevel +
                 updateChannel(updates, CHANNEL_GROUP_BATTERY, CHANNEL_SENSOR_BAT_LEVEL,
                         toQuantityType(s.value, 0, Units.PERCENT));
+                if (s.value >= 0) { // -1: unknown
+                    // a sleeping device rarely answers the HTTP poll, so lowBattery has to follow the CoIoT level
+                    boolean charging = thingHandler.getChannelValue(CHANNEL_GROUP_DEV_STATUS,
+                            CHANNEL_DEVST_CHARGER) == OnOffType.ON;
+                    boolean low = ShellyComponentBattery.isLowBattery(thingHandler, s.value, charging);
+                    if (low && thingHandler.getChannelValue(CHANNEL_GROUP_BATTERY,
+                            CHANNEL_SENSOR_BAT_LOW) != OnOffType.ON) {
+                        thingHandler.postEvent(ALARM_TYPE_LOW_BATTERY, false);
+                    }
+                    updateChannel(updates, CHANNEL_GROUP_BATTERY, CHANNEL_SENSOR_BAT_LOW, OnOffType.from(low));
+                }
                 break;
             case "h" /* Humidity */:
                 updateChannel(updates, CHANNEL_GROUP_SENSOR, CHANNEL_SENSOR_HUM,
