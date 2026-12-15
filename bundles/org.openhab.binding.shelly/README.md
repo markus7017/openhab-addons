@@ -1948,7 +1948,7 @@ Real Presence Gen4 hardware never reports a numeric lux value, only the `illumin
 ### Shelly Camera, Shelly Window Camera (thing-type: shellypluscamera)
 
 Mains-powered (USB-C) Wi-Fi camera with motion detection, microphone and speaker.
-The Window Camera has no infrared night vision, so `nightVisionMode` and `irLeds` are not created for it.
+The Window Camera has no infrared night vision, so `nightVisionMode`, `visionState` and `irLeds` are not created for it.
 `armed`, `privacy` and `motion` are pushed in real time when the device reports a change and are also refreshed on every poll cycle.
 Channels are only created for settings the device reports.
 
@@ -1965,6 +1965,7 @@ Channels are only created for settings the device reports.
 |         | playSound          | String   | no        | Play a built-in sound: `alert`, `ding-dong` or `notification`                   |
 | camera  | streamerState      | String   | yes       | State of the video streamer (stopped / starting / running / stopping / unknown) |
 |         | nightVisionMode    | String   | r/w       | Night vision mode: `auto`, `day` or `night`                                     |
+|         | visionState        | String   | yes       | Day or night mode currently applied, also in `auto` mode: `day` or `night`      |
 |         | irLeds             | Switch   | r/w       | ON: Infrared LEDs are used in night mode                                        |
 |         | motionSensitivity  | String   | r/w       | Motion detection sensitivity: `low`, `medium` or `high`                         |
 |         | recordOnMotion     | Switch   | r/w       | ON: A recording is started when motion is detected                              |
@@ -1998,6 +1999,7 @@ A changed camera configuration (e.g. in the Shelly app) is read again after the 
 Switch `takeSnapshot` to ON (or send `REFRESH` to `snapshot`) to fetch a new image on demand.
 No image is fetched while privacy mode is on.
 Motion zones are configured in the Shelly app.
+`visionState` is UNDEF while the streamer isn't running and in privacy mode.
 The binding creates a `zones#motion<id>` channel for each enabled motion zone, labelled with the zone name.
 `lastEventZone` is only created when at least one motion zone exists.
 

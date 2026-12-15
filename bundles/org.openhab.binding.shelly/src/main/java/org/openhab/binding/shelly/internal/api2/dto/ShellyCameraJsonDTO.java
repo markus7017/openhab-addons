@@ -51,11 +51,18 @@ public class ShellyCameraJsonDTO {
     public static final String SHELLY2_CAMERA_RTSP_STREAM_MAIN = "/stream/0";
     public static final String SHELLY2_CAMERA_RTSP_STREAM_SUB = "/stream/1";
 
+    public static final String SHELLY2_CAMERA_STREAMER_RUNNING = "running";
+
     public static class Shelly2CameraStatus {
+        public static class Shelly2CameraVision {
+            public @Nullable String state; // day|night
+        }
+
         public @Nullable Boolean arm;
         public @Nullable Boolean privacy;
         public @Nullable Boolean motion;
         public @Nullable String streamer; // stopped|starting|running|stopping|unknown
+        public @Nullable Shelly2CameraVision vision;
     }
 
     public static class Shelly2CameraConfig {

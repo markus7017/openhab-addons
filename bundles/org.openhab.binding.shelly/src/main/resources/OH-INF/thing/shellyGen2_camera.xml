@@ -117,6 +117,22 @@
 		</state>
 	</channel-type>
 
+	<channel-type id="cameraVisionState">
+		<item-type>String</item-type>
+		<label>Vision State</label>
+		<description>Day or night mode currently applied by the camera, also in auto mode</description>
+		<tags>
+			<point>Status</point>
+			<property>Mode</property>
+		</tags>
+		<state readOnly="true">
+			<options>
+				<option value="day">Day</option>
+				<option value="night">Night</option>
+			</options>
+		</state>
+	</channel-type>
+
 	<channel-type id="cameraIrLeds" advanced="true">
 		<item-type>Switch</item-type>
 		<label>IR LEDs</label>

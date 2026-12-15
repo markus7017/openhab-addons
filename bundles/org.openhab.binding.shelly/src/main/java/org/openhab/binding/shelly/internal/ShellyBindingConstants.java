@@ -347,6 +347,7 @@ public class ShellyBindingConstants {
     public static final String CHANNEL_CAMERA_PRIVACY = "privacy"; // control group
     public static final String CHANNEL_CAMERA_STREAMER = "streamerState";
     public static final String CHANNEL_CAMERA_NIGHT_VISION = "nightVisionMode";
+    public static final String CHANNEL_CAMERA_VISION_STATE = "visionState";
     public static final String CHANNEL_CAMERA_IR_LEDS = "irLeds";
     public static final String CHANNEL_CAMERA_MOTION_SENSITIVITY = "motionSensitivity";
     public static final String CHANNEL_CAMERA_RECORD_ON_MOTION = "recordOnMotion";

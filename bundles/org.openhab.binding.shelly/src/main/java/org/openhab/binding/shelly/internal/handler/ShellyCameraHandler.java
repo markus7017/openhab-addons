@@ -40,6 +40,7 @@ import org.openhab.binding.shelly.internal.api2.dto.ShellyCameraJsonDTO.Shelly2C
 import org.openhab.binding.shelly.internal.api2.dto.ShellyCameraJsonDTO.Shelly2CameraConfig.Shelly2CameraMotion;
 import org.openhab.binding.shelly.internal.api2.dto.ShellyCameraJsonDTO.Shelly2CameraConfig.Shelly2CameraNightVision;
 import org.openhab.binding.shelly.internal.api2.dto.ShellyCameraJsonDTO.Shelly2CameraStatus;
+import org.openhab.binding.shelly.internal.api2.dto.ShellyCameraJsonDTO.Shelly2CameraStatus.Shelly2CameraVision;
 import org.openhab.binding.shelly.internal.api2.dto.ShellyCameraJsonDTO.Shelly2CameraZoneConfig;
 import org.openhab.binding.shelly.internal.api2.dto.ShellyCameraJsonDTO.Shelly2CameraZoneEntry;
 import org.openhab.binding.shelly.internal.config.ShellyBindingRuntimeConfig;
@@ -253,6 +254,7 @@ public class ShellyCameraHandler extends ShellyBaseHandler {
             updated |= updateSwitch(CHANNEL_GROUP_CONTROL, CHANNEL_CAMERA_ARMED, cs.arm);
             updated |= updateSwitch(CHANNEL_GROUP_CONTROL, CHANNEL_CAMERA_PRIVACY, cs.privacy);
             updated |= updateString(CHANNEL_CAMERA_STREAMER, cs.streamer);
+            updated |= updateChannel(CHANNEL_GROUP_CAMERA, CHANNEL_CAMERA_VISION_STATE, getVisionState(cs));
         }
         if (config == null) {
             return updated;
@@ -293,6 +295,14 @@ public class ShellyCameraHandler extends ShellyBaseHandler {
                         : super.getLogValue(channelId, value);
     }
 
+    // A polled status is complete, a missing vision state is no longer valid
+    public static Shelly2CameraStatus mergeFullStatus(@Nullable Shelly2CameraStatus cached,
+            Shelly2CameraStatus status) {
+        Shelly2CameraStatus merged = mergeStatus(cached, status);
+        merged.vision = status.vision;
+        return merged;
+    }
+
     // NotifyStatus only carries the changed fields, merge them into the cached status instead of replacing it
     public static Shelly2CameraStatus mergeStatus(@Nullable Shelly2CameraStatus cached, Shelly2CameraStatus delta) {
         if (cached == null) {
@@ -302,7 +312,26 @@ public class ShellyCameraHandler extends ShellyBaseHandler {
         cached.privacy = delta.privacy != null ? delta.privacy : cached.privacy;
         cached.motion = delta.motion != null ? delta.motion : cached.motion;
         cached.streamer = delta.streamer != null ? delta.streamer : cached.streamer;
+        String streamer = delta.streamer;
+        if (delta.vision != null) {
+            cached.vision = delta.vision;
+        } else if (Boolean.TRUE.equals(delta.privacy)
+                || (streamer != null && !SHELLY2_CAMERA_STREAMER_RUNNING.equals(streamer))) {
+            // a restarted streamer can report running before its first vision state
+            cached.vision = null;
+        }
         return cached;
+    }
+
+    // The device omits vision while the streamer isn't running, a merged status would keep the last state instead
+    static State getVisionState(Shelly2CameraStatus status) {
+        Shelly2CameraVision vision = status.vision;
+        String state = vision != null ? vision.state : null;
+        if (state == null || Boolean.TRUE.equals(status.privacy)
+                || !SHELLY2_CAMERA_STREAMER_RUNNING.equals(status.streamer)) {
+            return UnDefType.UNDEF;
+        }
+        return getStringType(state);
     }
 
     public static Map<Integer, String> parseZones(List<Shelly2CameraZoneEntry> components) {

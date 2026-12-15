@@ -482,6 +482,7 @@ public class ShellyChannelDefinitions {
                 .add(new ShellyChannel(m, CHGR_CAMERA, CHANNEL_CAMERA_STREAMER, "cameraStreamerState", ITEMT_STRING))
                 .add(new ShellyChannel(m, CHGR_CAMERA, CHANNEL_CAMERA_NIGHT_VISION, "cameraNightVisionMode",
                         ITEMT_STRING))
+                .add(new ShellyChannel(m, CHGR_CAMERA, CHANNEL_CAMERA_VISION_STATE, "cameraVisionState", ITEMT_STRING))
                 .add(new ShellyChannel(m, CHGR_CAMERA, CHANNEL_CAMERA_IR_LEDS, "cameraIrLeds", ITEMT_SWITCH))
                 .add(new ShellyChannel(m, CHGR_CAMERA, CHANNEL_CAMERA_MOTION_SENSITIVITY, "cameraMotionSensitivity",
                         ITEMT_STRING))
@@ -689,6 +690,8 @@ public class ShellyChannelDefinitions {
             Shelly2CameraAudio audio = config.audio;
             addChannel(thing, add, nightVision != null && nightVision.mode != null, CHGR_CAMERA,
                     CHANNEL_CAMERA_NIGHT_VISION);
+            // vision is missing from the status in privacy mode, the night vision config tells if the model has it
+            addChannel(thing, add, status != null && nightVision != null, CHGR_CAMERA, CHANNEL_CAMERA_VISION_STATE);
             addChannel(thing, add, nightVision != null && nightVision.irLeds != null, CHGR_CAMERA,
                     CHANNEL_CAMERA_IR_LEDS);
             addChannel(thing, add, motion != null && motion.sensitivity != null, CHGR_CAMERA,

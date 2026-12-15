@@ -786,7 +786,8 @@ public class Shelly2ApiClient extends ShellyHttpClient implements ShellyDiscover
         if (cs == null) {
             return false;
         }
-        status.camera = ShellyCameraHandler.mergeStatus(status.camera, cs);
+        status.camera = channelUpdate ? ShellyCameraHandler.mergeStatus(status.camera, cs)
+                : ShellyCameraHandler.mergeFullStatus(status.camera, cs);
         return channelUpdate && getThing().updateDeviceStatus(status);
     }
 
