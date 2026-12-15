@@ -489,6 +489,8 @@ public class ShellyChannelDefinitions {
                         ITEMT_SWITCH))
                 .add(new ShellyChannel(m, CHGR_CAMERA, CHANNEL_CAMERA_RTSP, "cameraRtspEnabled", ITEMT_SWITCH))
                 .add(new ShellyChannel(m, CHGR_CAMERA, CHANNEL_CAMERA_SNAPSHOT, "cameraSnapshot", ITEMT_IMAGE))
+                .add(new ShellyChannel(m, CHGR_CAMERA, CHANNEL_CAMERA_WEBRTC_MAIN, "cameraWebRtcUrlMain", ITEMT_STRING))
+                .add(new ShellyChannel(m, CHGR_CAMERA, CHANNEL_CAMERA_WEBRTC_SUB, "cameraWebRtcUrlSub", ITEMT_STRING))
                 .add(new ShellyChannel(m, CHGR_CAMERA, CHANNEL_CAMERA_TAKE_SNAPSHOT, "cameraTakeSnapshot",
                         ITEMT_SWITCH))
                 .add(new ShellyChannel(m, CHGR_CAMERA, CHANNEL_CAMERA_LAST_EVENT, "cameraLastEvent", ITEMT_STRING))

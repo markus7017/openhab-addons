@@ -43,6 +43,7 @@ import org.openhab.binding.shelly.internal.api2.dto.ShellyCameraJsonDTO.Shelly2C
 import org.openhab.binding.shelly.internal.api2.dto.ShellyCameraJsonDTO.Shelly2CameraZoneConfig;
 import org.openhab.binding.shelly.internal.api2.dto.ShellyCameraJsonDTO.Shelly2CameraZoneEntry;
 import org.openhab.binding.shelly.internal.config.ShellyBindingRuntimeConfig;
+import org.openhab.binding.shelly.internal.handler.component.ShellyComponentCameraStream;
 import org.openhab.binding.shelly.internal.provider.ShellyChannelDefinitions;
 import org.openhab.binding.shelly.internal.provider.ShellyStateDescriptionProvider;
 import org.openhab.binding.shelly.internal.provider.ShellyTranslationProvider;
@@ -73,8 +74,11 @@ import com.google.gson.JsonPrimitive;
 @NonNullByDefault
 public class ShellyCameraHandler extends ShellyBaseHandler {
     private static final int VOLUME_STEP = 10;
+    private static final String SHELLY_CAM_LOG_VALUE_MASKED = "***";
     private static final Pattern SHELLY_CAM_ZONE_KEY = Pattern
             .compile(SHELLY2_CAMERAZONE_COMPONENT_PREFIX + "(\\d{1,9})");
+
+    private volatile String streamToken = ShellyComponentCameraStream.newToken();
 
     public ShellyCameraHandler(final Thing thing, final ShellyTranslationProvider translationProvider,
             final ShellyBindingRuntimeConfig bindingConfig, ShellyThingTable thingTable,
@@ -82,6 +86,20 @@ public class ShellyCameraHandler extends ShellyBaseHandler {
             final LocationProvider locationProvider, ShellyStateDescriptionProvider stateDescriptionProvider) {
         super(thing, translationProvider, bindingConfig, thingTable, coapServer, httpClient, webSocketClient,
                 locationProvider, stateDescriptionProvider);
+    }
+
+    @Override
+    public void initialize() {
+        // the live view URL is valid until the Thing is disposed
+        streamToken = ShellyComponentCameraStream.newToken();
+        super.initialize();
+    }
+
+    @Override
+    public void dispose() {
+        // a disabled Thing stays in the Thing table, the URL must not be usable any longer
+        streamToken = ShellyComponentCameraStream.newToken();
+        super.dispose();
     }
 
     @Override
@@ -187,6 +205,14 @@ public class ShellyCameraHandler extends ShellyBaseHandler {
             default:
                 Shelly2CameraConfig config = buildConfig(channel, command, profile.cameraConfig);
                 if (config == null) {
+                    // the command value isn't logged, it could be the live view URL
+                    logger.debug("{}: Command type {} is not supported for channel {}", thingName,
+                            command.getClass().getSimpleName(), channelUID.getId());
+                    // the Item already shows the command
+                    State oldValue = getChannelValue(getString(channelUID.getGroupId()), channel);
+                    if (oldValue != UnDefType.NULL) {
+                        updateChannel(channelUID.getId(), oldValue, true);
+                    }
                     return false;
                 }
                 rpc.setCameraConfig(config);
@@ -204,6 +230,7 @@ public class ShellyCameraHandler extends ShellyBaseHandler {
 
         boolean updated = false;
         if (cs != null) {
+            updated |= ShellyComponentCameraStream.updateChannels(this, streamToken);
             if (Boolean.TRUE.equals(cs.motion)
                     && getChannelValue(CHANNEL_GROUP_SENSOR, CHANNEL_SENSOR_MOTION) != OnOffType.ON) {
                 updated |= updateChannel(CHANNEL_GROUP_SENSOR, CHANNEL_SENSOR_MOTION_TS, getTimestamp());
@@ -251,6 +278,19 @@ public class ShellyCameraHandler extends ShellyBaseHandler {
             updated |= updateChannel(CHANNEL_GROUP_MEDIA, CHANNEL_MEDIA_VOLUME, new PercentType(clampVolume(volume)));
         }
         return updated;
+    }
+
+    public String getStreamToken() {
+        return streamToken;
+    }
+
+    @Override
+    protected String getLogValue(String channelId, State value) {
+        // the URL gives access to the live view without a login
+        return channelId.equals(mkChannelId(CHANNEL_GROUP_CAMERA, CHANNEL_CAMERA_WEBRTC_MAIN))
+                || channelId.equals(mkChannelId(CHANNEL_GROUP_CAMERA, CHANNEL_CAMERA_WEBRTC_SUB))
+                        ? SHELLY_CAM_LOG_VALUE_MASKED
+                        : super.getLogValue(channelId, value);
     }
 
     // NotifyStatus only carries the changed fields, merge them into the cached status instead of replacing it

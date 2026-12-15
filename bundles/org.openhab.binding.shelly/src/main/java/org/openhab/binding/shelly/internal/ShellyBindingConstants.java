@@ -352,6 +352,8 @@ public class ShellyBindingConstants {
     public static final String CHANNEL_CAMERA_RECORD_ON_MOTION = "recordOnMotion";
     public static final String CHANNEL_CAMERA_RTSP = "rtspEnabled";
     public static final String CHANNEL_CAMERA_SNAPSHOT = "snapshot";
+    public static final String CHANNEL_CAMERA_WEBRTC_MAIN = "webrtcUrlMain";
+    public static final String CHANNEL_CAMERA_WEBRTC_SUB = "webrtcUrlSub";
     public static final String CHANNEL_CAMERA_TAKE_SNAPSHOT = "takeSnapshot";
     public static final String CHANNEL_CAMERA_LAST_EVENT = "lastEvent";
     public static final String CHANNEL_CAMERA_LAST_EVENT_TS = "lastEventTimestamp";
@@ -408,6 +410,7 @@ public class ShellyBindingConstants {
     // URI for the EventServlet
     public static final String SHELLY1_CALLBACK_URI = "/shelly/event";
     public static final String SHELLY2_CALLBACK_URI = "/shelly/wsevent";
+    public static final String SHELLY_CAMERA_STREAM_URI = "/shelly/camera";
 
     public static final int DIM_STEPSIZE = 5;
 

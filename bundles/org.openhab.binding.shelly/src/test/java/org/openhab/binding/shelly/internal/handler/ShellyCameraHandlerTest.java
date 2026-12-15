@@ -12,7 +12,9 @@
  */
 package org.openhab.binding.shelly.internal.handler;
 
+import static org.hamcrest.CoreMatchers.containsString;
 import static org.hamcrest.CoreMatchers.is;
+import static org.hamcrest.CoreMatchers.not;
 import static org.hamcrest.CoreMatchers.nullValue;
 import static org.hamcrest.CoreMatchers.sameInstance;
 import static org.hamcrest.MatcherAssert.assertThat;
@@ -27,6 +29,7 @@ import static org.openhab.binding.shelly.internal.ShellyBindingConstants.*;
 import static org.openhab.binding.shelly.internal.ShellyDevices.THING_TYPE_SHELLYPLUSCAMERA;
 
 import java.lang.reflect.Field;
+import java.util.Arrays;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ScheduledExecutorService;
@@ -35,6 +38,7 @@ import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.mockito.InOrder;
+import org.mockito.invocation.Invocation;
 import org.openhab.binding.shelly.internal.api.ShellyDeviceProfile;
 import org.openhab.binding.shelly.internal.api2.Shelly2ApiRpc;
 import org.openhab.binding.shelly.internal.api2.dto.Shelly2ConfigJsonDTO.Shelly2DeviceConfig.Shelly2GetConfigResult;
@@ -57,6 +61,8 @@ import org.openhab.core.thing.Thing;
 import org.openhab.core.thing.ThingUID;
 import org.openhab.core.thing.binding.BaseThingHandler;
 import org.openhab.core.types.UnDefType;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import com.google.gson.Gson;
 
@@ -190,6 +196,32 @@ public class ShellyCameraHandlerTest {
     }
 
     @Test
+    public void liveViewTokenIsReplacedOnDispose() throws Exception {
+        ShellyCameraHandler handler = createHandler();
+        Field tokenField = ShellyCameraHandler.class.getDeclaredField("streamToken");
+        tokenField.setAccessible(true);
+        tokenField.set(handler, "token");
+        doNothing().when(handler).stop();
+
+        handler.dispose();
+
+        assertThat(handler.getStreamToken(), is(not("token")));
+        verify(api).dispose();
+    }
+
+    @Test
+    public void liveViewUrlIsNotLogged() throws Exception {
+        ShellyCameraHandler handler = createHandler();
+        StringType url = new StringType("/shelly/camera/token/0");
+
+        assertThat(handler.getLogValue(CHANNEL_GROUP_CAMERA + "#" + CHANNEL_CAMERA_WEBRTC_MAIN, url),
+                not(containsString("token")));
+        assertThat(handler.getLogValue(CHANNEL_GROUP_CAMERA + "#" + CHANNEL_CAMERA_WEBRTC_SUB, url),
+                not(containsString("token")));
+        assertThat(handler.getLogValue(CHANNEL_GROUP_CAMERA + "#" + CHANNEL_CAMERA_RTSP, OnOffType.ON), is("ON"));
+    }
+
+    @Test
     public void playSoundCommandIsForwarded() throws Exception {
         ShellyCameraHandler handler = createHandler();
 
@@ -200,12 +232,48 @@ public class ShellyCameraHandlerTest {
     }
 
     @Test
-    public void unsupportedCommandIsIgnored() throws Exception {
+    public void unsupportedCommandRestoresState() throws Exception {
         ShellyCameraHandler handler = createHandler();
+        StringType streamer = new StringType("running");
+        doReturn(streamer).when(handler).getChannelValue(CHANNEL_GROUP_CAMERA, CHANNEL_CAMERA_STREAMER);
 
         handler.handleDeviceCommand(channel(CHANNEL_GROUP_CAMERA, CHANNEL_CAMERA_STREAMER), new StringType("x"));
 
         verifyNoInteractions(api);
+        verify(handler).updateChannel(CHANNEL_GROUP_CAMERA + "#" + CHANNEL_CAMERA_STREAMER, streamer, true);
+    }
+
+    @Test
+    public void unsupportedCommandDoesNotLogLiveViewUrl() throws Exception {
+        ShellyCameraHandler handler = createHandler();
+        Logger logger = mock(Logger.class);
+        Field loggerField = ShellyBaseHandler.class.getDeclaredField("logger");
+        loggerField.setAccessible(true);
+        loggerField.set(handler, logger);
+
+        handler.handleDeviceCommand(channel(CHANNEL_GROUP_CAMERA, CHANNEL_CAMERA_WEBRTC_MAIN),
+                new StringType("/shelly/camera/token/0"));
+
+        assertFalse(mockingDetails(logger).getInvocations().isEmpty());
+        for (Invocation invocation : mockingDetails(logger).getInvocations()) {
+            assertThat(Arrays.toString(invocation.getArguments()), not(containsString("token")));
+        }
+    }
+
+    @Test
+    public void restoreLogMasksLiveViewUrl() throws Exception {
+        ShellyCameraHandler handler = createHandler();
+        Logger logger = mock(Logger.class);
+        Field loggerField = ShellyBaseHandler.class.getDeclaredField("logger");
+        loggerField.setAccessible(true);
+        loggerField.set(handler, logger);
+        String channelId = CHANNEL_GROUP_CAMERA + "#" + CHANNEL_CAMERA_WEBRTC_MAIN;
+        StringType url = new StringType("/shelly/camera/token/0");
+
+        handler.restoreChannel(channelId, url);
+
+        verify(logger).info(anyString(), any(), argThat(value -> !String.valueOf(value).contains("token")));
+        verify(handler).updateChannel(channelId, url, true);
     }
 
     @Test
@@ -505,6 +573,9 @@ public class ShellyCameraHandlerTest {
         Field schedulerField = BaseThingHandler.class.getDeclaredField("scheduler");
         schedulerField.setAccessible(true);
         schedulerField.set(handler, scheduler);
+        Field loggerField = ShellyBaseHandler.class.getDeclaredField("logger");
+        loggerField.setAccessible(true);
+        loggerField.set(handler, LoggerFactory.getLogger(ShellyCameraHandlerTest.class));
         handler.profile = profile;
         doReturn(thing).when(handler).getThing();
         doReturn(false).when(handler).updateThingChannels(any(), any());

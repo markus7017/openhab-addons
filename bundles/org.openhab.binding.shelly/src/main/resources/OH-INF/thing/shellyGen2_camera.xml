@@ -197,6 +197,26 @@
 		<state readOnly="true"/>
 	</channel-type>
 
+	<channel-type id="cameraWebRtcUrlMain">
+		<item-type>String</item-type>
+		<label>WebRTC URL</label>
+		<description>URL for the live view in the Main UI video widget (player type webrtc), high resolution stream</description>
+		<tags>
+			<point>Status</point>
+		</tags>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="cameraWebRtcUrlSub">
+		<item-type>String</item-type>
+		<label>WebRTC URL (Sub Stream)</label>
+		<description>URL for the live view in the Main UI video widget (player type webrtc), low resolution stream</description>
+		<tags>
+			<point>Status</point>
+		</tags>
+		<state readOnly="true"/>
+	</channel-type>
+
 	<channel-type id="cameraTakeSnapshot">
 		<item-type>Switch</item-type>
 		<label>Take Snapshot</label>

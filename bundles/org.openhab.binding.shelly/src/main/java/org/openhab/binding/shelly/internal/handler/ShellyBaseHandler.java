@@ -678,9 +678,7 @@ public abstract class ShellyBaseHandler extends BaseThingHandler
             }
         } catch (ShellyApiException e) {
             if (oldValue != UnDefType.NULL) {
-                logger.info("{}: Restore channel value to {}", thingName, oldValue);
-                // force: the cache still holds the old value, but the Item already shows the command
-                updateChannel(mkChannelId(group, channel), oldValue, true);
+                restoreChannel(mkChannelId(group, channel), oldValue);
             }
             if (!handleApiException(e)) {
                 return;
@@ -701,6 +699,15 @@ public abstract class ShellyBaseHandler extends BaseThingHandler
         } catch (IllegalArgumentException e) {
             logger.debug("{}: {}", thingName, messages.get("command.failed", command, channelUID));
         }
+    }
+
+    /**
+     * Republishes the channel state after a failed command
+     */
+    protected void restoreChannel(String channelId, State oldValue) {
+        logger.info("{}: Restore channel value to {}", thingName, getLogValue(channelId, oldValue));
+        // force: the cache still holds the old value, but the Item already shows the command
+        updateChannel(channelId, oldValue, true);
     }
 
     /**
@@ -1689,8 +1696,16 @@ public abstract class ShellyBaseHandler extends BaseThingHandler
         String id = stripDeprecatedSuffix(channelId);
         if (!stopping && isLinked(id)) {
             updateState(id, value);
-            logger.debug("{}: Channel {} updated with {} (type {}).", thingName, channelId, value, value.getClass());
+            logger.debug("{}: Channel {} updated with {} (type {}).", thingName, channelId, getLogValue(id, value),
+                    value.getClass());
         }
+    }
+
+    /**
+     * Value shown in the log for a channel update, handlers override this for states which must not be logged
+     */
+    protected String getLogValue(String channelId, State value) {
+        return value.toString();
     }
 
     @Override

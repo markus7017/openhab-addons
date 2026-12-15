@@ -1971,6 +1971,8 @@ Channels are only created for settings the device reports.
 |         | rtspEnabled        | Switch   | r/w       | ON: RTSP video streams are enabled                                              |
 |         | snapshot           | Image    | yes       | Latest camera image, updated on motion and on a `REFRESH` command               |
 |         | takeSnapshot       | Switch   | no        | ON: Fetch a new image into `snapshot`, switches back to OFF automatically       |
+|         | webrtcUrlMain      | String   | yes       | URL for the live view in the Main UI video widget, high resolution stream       |
+|         | webrtcUrlSub       | String   | yes       | URL for the live view in the Main UI video widget, low resolution stream        |
 |         | lastEvent          | String   | yes       | Last event: `MOTION`, `ARMED`, `DISARMED`, `PRIVACY_ON`, `PRIVACY_OFF`          |
 |         | lastEventTimestamp | DateTime | yes       | Time of the last camera event                                                   |
 |         | lastEventZone      | String   | yes       | Name of the motion zone that reported the last motion                           |
@@ -1998,6 +2000,17 @@ No image is fetched while privacy mode is on.
 Motion zones are configured in the Shelly app.
 The binding creates a `zones#motion<id>` channel for each enabled motion zone, labelled with the zone name.
 `lastEventZone` is only created when at least one motion zone exists.
+
+The live view uses WebRTC: the browser connects directly to the camera, openHAB only relays the connection setup.
+Add a video widget (`oh-video`) to a Main UI page, set the player type to `webrtc` and use the state of the item linked to `webrtcUrlMain` (or `webrtcUrlSub` for the lower resolution) as source, e.g. `=items.Garden_Camera_WebRTC.state`.
+The URL contains a random token instead of requiring an openHAB login and changes when the Thing is initialized or disabled, so always take it from the item instead of copying it.
+Everyone who can read the item state can open the live view and talk through the camera's speaker.
+The URL also appears in `events.log` and in persisted data, remove it before sharing logs.
+Disable and enable the Thing to get a new URL, a live view that is already open isn't closed by this.
+The live view isn't available while the Thing is offline.
+The browser must be able to reach the camera directly (same network or VPN), and the live view isn't available in privacy mode.
+To talk through the camera's speaker, enable `sendAudio` in the video widget: the browser sends its microphone in the same WebRTC session.
+Browsers allow microphone access only if the Main UI is opened via HTTPS.
 
 ### Shelly Plus Wall Dimmer US (thing-type: shellypluswdus)
 
