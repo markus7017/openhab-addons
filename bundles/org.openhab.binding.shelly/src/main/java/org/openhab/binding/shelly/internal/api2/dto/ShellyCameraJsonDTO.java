@@ -97,6 +97,7 @@ public class ShellyCameraJsonDTO {
         @SerializedName("night_vision")
         public @Nullable Shelly2CameraNightVision nightVision;
         public @Nullable Shelly2CameraEnable rtsp;
+        public @Nullable Shelly2CameraEnable onvif; // user/pass are not mapped, the account is managed in the app
     }
 
     public static class Shelly2CameraZoneConfig {

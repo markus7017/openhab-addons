@@ -181,6 +181,13 @@ public class ShellyCameraHandler extends ShellyBaseHandler {
         }
         String channel = channelUID.getIdWithoutGroup();
         boolean on = command == OnOffType.ON;
+        if (isRtspLocked(channel, command, profile.cameraConfig)) {
+            logger.info("{}: RTSP can't be disabled while ONVIF is enabled, switch off {} first", thingName,
+                    CHANNEL_CAMERA_ONVIF);
+            // the cached state is still ON, without force the Item would stay OFF
+            updateChannel(mkChannelId(CHANNEL_GROUP_CAMERA, CHANNEL_CAMERA_RTSP), OnOffType.ON, true);
+            return false;
+        }
         switch (channel) {
             case CHANNEL_CAMERA_ARMED:
                 rpc.setCamera(on, null);
@@ -270,6 +277,7 @@ public class ShellyCameraHandler extends ShellyBaseHandler {
             updated |= updateSwitch(CHANNEL_GROUP_CAMERA, CHANNEL_CAMERA_RECORD_ON_MOTION, getEnable(motion.recording));
         }
         updated |= updateSwitch(CHANNEL_GROUP_CAMERA, CHANNEL_CAMERA_RTSP, getEnable(config.rtsp));
+        updated |= updateSwitch(CHANNEL_GROUP_CAMERA, CHANNEL_CAMERA_ONVIF, getEnable(config.onvif));
         updated |= updateSwitch(CHANNEL_GROUP_DEV_STATUS, CHANNEL_LED_STATUS_DISABLE, negate(getEnable(config.led)));
         updated |= updateSwitch(CHANNEL_GROUP_MEDIA, CHANNEL_MEDIA_SOUNDS, getEnable(config.sounds));
         Shelly2CameraAudio audio = config.audio;
@@ -419,6 +427,12 @@ public class ShellyCameraHandler extends ShellyBaseHandler {
             case CHANNEL_CAMERA_RTSP:
                 config.rtsp = newEnable(on);
                 break;
+            case CHANNEL_CAMERA_ONVIF:
+                config.onvif = newEnable(on);
+                if (on) {
+                    config.rtsp = newEnable(true); // the device refuses ONVIF without RTSP
+                }
+                break;
             case CHANNEL_MEDIA_SOUNDS:
                 config.sounds = newEnable(on);
                 break;
@@ -440,6 +454,12 @@ public class ShellyCameraHandler extends ShellyBaseHandler {
                 return null;
         }
         return config;
+    }
+
+    // The device refuses to disable RTSP while ONVIF is enabled, ONVIF hands out the RTSP stream URLs
+    static boolean isRtspLocked(String channel, Command command, @Nullable Shelly2CameraConfig config) {
+        return CHANNEL_CAMERA_RTSP.equals(channel) && command == OnOffType.OFF && config != null
+                && Boolean.TRUE.equals(getEnable(config.onvif));
     }
 
     static @Nullable Integer computeVolume(@Nullable Integer currentVolume, Command command) {

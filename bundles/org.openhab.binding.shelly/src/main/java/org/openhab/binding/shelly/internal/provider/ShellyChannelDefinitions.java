@@ -489,6 +489,7 @@ public class ShellyChannelDefinitions {
                 .add(new ShellyChannel(m, CHGR_CAMERA, CHANNEL_CAMERA_RECORD_ON_MOTION, "cameraRecordOnMotion",
                         ITEMT_SWITCH))
                 .add(new ShellyChannel(m, CHGR_CAMERA, CHANNEL_CAMERA_RTSP, "cameraRtspEnabled", ITEMT_SWITCH))
+                .add(new ShellyChannel(m, CHGR_CAMERA, CHANNEL_CAMERA_ONVIF, "cameraOnvifEnabled", ITEMT_SWITCH))
                 .add(new ShellyChannel(m, CHGR_CAMERA, CHANNEL_CAMERA_SNAPSHOT, "cameraSnapshot", ITEMT_IMAGE))
                 .add(new ShellyChannel(m, CHGR_CAMERA, CHANNEL_CAMERA_WEBRTC_MAIN, "cameraWebRtcUrlMain", ITEMT_STRING))
                 .add(new ShellyChannel(m, CHGR_CAMERA, CHANNEL_CAMERA_WEBRTC_SUB, "cameraWebRtcUrlSub", ITEMT_STRING))
@@ -699,6 +700,7 @@ public class ShellyChannelDefinitions {
             addChannel(thing, add, motion != null && motion.recording != null, CHGR_CAMERA,
                     CHANNEL_CAMERA_RECORD_ON_MOTION);
             addChannel(thing, add, config.rtsp != null, CHGR_CAMERA, CHANNEL_CAMERA_RTSP);
+            addChannel(thing, add, config.onvif != null, CHGR_CAMERA, CHANNEL_CAMERA_ONVIF);
             addChannel(thing, add, config.led != null, CHGR_DEVST, CHANNEL_LED_STATUS_DISABLE);
             addChannel(thing, add, audio != null && audio.output != null, CHGR_MEDIA, CHANNEL_MEDIA_VOLUME);
             addChannel(thing, add, audio != null && audio.input != null, CHGR_MEDIA, CHANNEL_MEDIA_MUTE);

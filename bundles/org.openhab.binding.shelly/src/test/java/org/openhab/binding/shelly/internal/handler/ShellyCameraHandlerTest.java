@@ -210,6 +210,18 @@ public class ShellyCameraHandlerTest {
     }
 
     @Test
+    public void refusedRtspOffIsReverted() throws Exception {
+        ShellyCameraHandler handler = createHandler();
+        profile.cameraConfig = gson.fromJson("{\"rtsp\":{\"enable\":true},\"onvif\":{\"enable\":true}}",
+                Shelly2CameraConfig.class);
+
+        handler.handleDeviceCommand(channel(CHANNEL_GROUP_CAMERA, CHANNEL_CAMERA_RTSP), OnOffType.OFF);
+
+        verify(handler).updateChannel(CHANNEL_GROUP_CAMERA + "#" + CHANNEL_CAMERA_RTSP, OnOffType.ON, true);
+        verify(api, never()).setCameraConfig(any());
+    }
+
+    @Test
     public void liveViewUrlIsNotLogged() throws Exception {
         ShellyCameraHandler handler = createHandler();
         StringType url = new StringType("/shelly/camera/token/0");

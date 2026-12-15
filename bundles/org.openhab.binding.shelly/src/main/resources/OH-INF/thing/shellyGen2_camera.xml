@@ -206,6 +206,16 @@
 		</tags>
 	</channel-type>
 
+	<channel-type id="cameraOnvifEnabled" advanced="true">
+		<item-type>Switch</item-type>
+		<label>ONVIF</label>
+		<description>ON: video clients can find and use the camera by ONVIF, this also enables the RTSP video streams</description>
+		<tags>
+			<point>Switch</point>
+			<property>Enabled</property>
+		</tags>
+	</channel-type>
+
 	<channel-type id="cameraSnapshot">
 		<item-type>Image</item-type>
 		<label>Snapshot</label>

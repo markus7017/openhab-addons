@@ -352,6 +352,7 @@ public class ShellyBindingConstants {
     public static final String CHANNEL_CAMERA_MOTION_SENSITIVITY = "motionSensitivity";
     public static final String CHANNEL_CAMERA_RECORD_ON_MOTION = "recordOnMotion";
     public static final String CHANNEL_CAMERA_RTSP = "rtspEnabled";
+    public static final String CHANNEL_CAMERA_ONVIF = "onvifEnabled";
     public static final String CHANNEL_CAMERA_SNAPSHOT = "snapshot";
     public static final String CHANNEL_CAMERA_WEBRTC_MAIN = "webrtcUrlMain";
     public static final String CHANNEL_CAMERA_WEBRTC_SUB = "webrtcUrlSub";

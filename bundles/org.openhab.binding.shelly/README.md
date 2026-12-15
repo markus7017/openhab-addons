@@ -1970,6 +1970,7 @@ Channels are only created for settings the device reports.
 |         | motionSensitivity  | String   | r/w       | Motion detection sensitivity: `low`, `medium` or `high`                         |
 |         | recordOnMotion     | Switch   | r/w       | ON: A recording is started when motion is detected                              |
 |         | rtspEnabled        | Switch   | r/w       | ON: RTSP video streams are enabled                                              |
+|         | onvifEnabled       | Switch   | r/w       | ON: Video clients can use the camera by ONVIF, also enables RTSP                |
 |         | snapshot           | Image    | yes       | Latest camera image, updated on motion and on a `REFRESH` command               |
 |         | takeSnapshot       | Switch   | no        | ON: Fetch a new image into `snapshot`, switches back to OFF automatically       |
 |         | webrtcUrlMain      | String   | yes       | URL for the live view in the Main UI video widget, high resolution stream       |
@@ -1985,6 +1986,8 @@ Channels are only created for settings the device reports.
 |         | storageFree        | Number   | yes       | Free space on the microSD card or NFS share, 0 when not mounted                 |
 
 RTSP streaming is disabled by default, switch on `rtspEnabled` to use the streams.
+ONVIF clients get the RTSP streams: `onvifEnabled` ON also switches on `rtspEnabled`, which can't be switched OFF while ONVIF is enabled.
+Without device authentication, everyone in the network can open the streams.
 The Thing properties `rtspStreamMain` (`rtsp://<device ip>/stream/0`) and `rtspStreamSub` (`rtsp://<device ip>/stream/1`, lower resolution) contain the stream URLs.
 The URLs never include credentials, so the device password doesn't end up in a Thing property.
 If device authentication is enabled, configure user `admin` and the device password in your video client.
@@ -1994,6 +1997,8 @@ For them, set up the additional ONVIF account for video clients in the device se
 The `storage*` channels report the microSD card (or the NFS share configured in the Shelly app), they are refreshed with every poll cycle.
 `diagnostics#totalFS` and `freeFS` refer to the device's internal filesystem, which the camera reports as 0.
 A changed camera configuration (e.g. in the Shelly app) is read again after the device reports it.
+Settings that are usually set once are not mapped to channels: image settings (brightness, contrast, flip/mirror, anti-flicker), on-screen display, stream resolution and bitrate, day/night switch thresholds, and the ONVIF account for video clients.
+Configure them in the Shelly app or the device web UI.
 
 `snapshot` and `lastEventImage` are fetched from the device when motion is detected.
 Switch `takeSnapshot` to ON (or send `REFRESH` to `snapshot`) to fetch a new image on demand.
