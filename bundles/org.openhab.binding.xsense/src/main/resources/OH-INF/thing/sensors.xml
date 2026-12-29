@@ -15,6 +15,7 @@
 
 		<channel-groups>
 			<channel-group id="info" typeId="info"/>
+			<channel-group id="control" typeId="control"/>
 		</channel-groups>
 
 		<representation-property>serialNumber</representation-property>
@@ -33,6 +34,7 @@
 
 		<channel-groups>
 			<channel-group id="info" typeId="info"/>
+			<channel-group id="control" typeId="control"/>
 		</channel-groups>
 
 		<representation-property>serialNumber</representation-property>
@@ -51,6 +53,7 @@
 
 		<channel-groups>
 			<channel-group id="info" typeId="info"/>
+			<channel-group id="control" typeId="control"/>
 		</channel-groups>
 
 		<representation-property>serialNumber</representation-property>
@@ -69,6 +72,7 @@
 
 		<channel-groups>
 			<channel-group id="info" typeId="info"/>
+			<channel-group id="control" typeId="control"/>
 		</channel-groups>
 
 		<representation-property>serialNumber</representation-property>
@@ -87,6 +91,7 @@
 
 		<channel-groups>
 			<channel-group id="info" typeId="info"/>
+			<channel-group id="control" typeId="control"/>
 		</channel-groups>
 
 		<representation-property>serialNumber</representation-property>
@@ -124,6 +129,7 @@
 
 		<channel-groups>
 			<channel-group id="info" typeId="info"/>
+			<channel-group id="control" typeId="control"/>
 		</channel-groups>
 
 		<representation-property>serialNumber</representation-property>
@@ -142,6 +148,7 @@
 
 		<channel-groups>
 			<channel-group id="info" typeId="info"/>
+			<channel-group id="control" typeId="control"/>
 		</channel-groups>
 
 		<representation-property>serialNumber</representation-property>
@@ -160,6 +167,7 @@
 
 		<channel-groups>
 			<channel-group id="info" typeId="info"/>
+			<channel-group id="control" typeId="control"/>
 		</channel-groups>
 
 		<representation-property>serialNumber</representation-property>

@@ -15,6 +15,7 @@
 
 		<channel-groups>
 			<channel-group id="info" typeId="info"/>
+			<channel-group id="control" typeId="home-control"/>
 		</channel-groups>
 
 		<representation-property>houseId</representation-property>

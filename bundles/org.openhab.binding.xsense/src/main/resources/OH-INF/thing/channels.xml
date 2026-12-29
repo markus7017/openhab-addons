@@ -13,6 +13,22 @@
 		</channels>
 	</channel-group-type>
 
+	<channel-group-type id="control">
+		<label>Control</label>
+		<description>Device control functions.</description>
+		<channels>
+			<channel id="mute" typeId="mute"/>
+		</channels>
+	</channel-group-type>
+
+	<channel-group-type id="home-control">
+		<label>Control</label>
+		<description>Control functions for the whole home.</description>
+		<channels>
+			<channel id="muteAll" typeId="mute-all"/>
+		</channels>
+	</channel-group-type>
+
 	<channel-group-type id="security">
 		<label>Security</label>
 		<description>Security mode of the base station.</description>
@@ -28,6 +44,26 @@
 		<description>JSON describing where this thing belongs in the account/home/station/device hierarchy, e.g.
 			{"account":"a03c377df2","home":{"id":"h1","name":"Home"},"station":{"sn":"SN1","name":"Hall"}}.</description>
 		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="mute">
+		<item-type>Switch</item-type>
+		<label>Mute Alarm</label>
+		<description>Mutes an active alarm of the detector.</description>
+		<category>SoundVolume</category>
+		<tags>
+			<tag>Switch</tag>
+		</tags>
+	</channel-type>
+
+	<channel-type id="mute-all">
+		<item-type>Switch</item-type>
+		<label>Mute All Alarms</label>
+		<description>Mutes an active alarm on every device below this home.</description>
+		<category>SoundVolume</category>
+		<tags>
+			<tag>Switch</tag>
+		</tags>
 	</channel-type>
 
 	<channel-type id="safe-mode">
