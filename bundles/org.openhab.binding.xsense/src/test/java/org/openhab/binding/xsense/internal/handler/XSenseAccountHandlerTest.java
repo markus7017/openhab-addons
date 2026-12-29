@@ -15,6 +15,7 @@ package org.openhab.binding.xsense.internal.handler;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
+import static org.openhab.binding.xsense.internal.api.CloudResponses.*;
 
 import java.util.List;
 import java.util.Map;
@@ -48,17 +49,6 @@ import org.openhab.core.thing.binding.builder.BridgeBuilder;
 public class XSenseAccountHandlerTest {
 
     private static final long TIMEOUT_MS = 10000;
-    private static final String CLIENT_INFO = """
-            {"reCode":200,"reData":{"clientId":"cid","clientSecret":"AAECA215c2VjcmV0/w==",
-             "cgtRegion":"us-east-1","userPoolId":"us-east-1_pool"}}
-            """;
-    private static final String CHALLENGE = """
-            {"ChallengeName":"PASSWORD_VERIFIER","ChallengeParameters":{"USERNAME":"user-id","USER_ID_FOR_SRP":"user-id",
-             "SALT":"a1b2c3d4e5f6","SRP_B":"%s","SECRET_BLOCK":"c2VjcmV0LWJsb2Nr"}}
-            """;
-    private static final String TOKENS = """
-            {"AuthenticationResult":{"AccessToken":"token","RefreshToken":"refresh","ExpiresIn":3600}}
-            """;
 
     private final HttpClient httpClient = mock(HttpClient.class);
     private final Request request = mock(Request.class, RETURNS_SELF);
@@ -90,10 +80,6 @@ public class XSenseAccountHandlerTest {
         return response;
     }
 
-    private static String houses(String json) {
-        return "{\"reCode\":200,\"reData\":" + json + "}";
-    }
-
     private boolean reached(ThingStatus status, ThingStatusDetail detail) {
         return statuses.stream().anyMatch(info -> info.getStatus() == status && info.getStatusDetail() == detail);
     }
@@ -108,8 +94,8 @@ public class XSenseAccountHandlerTest {
 
     @Test
     public void malformedChallengeIsACommunicationErrorNotAConfigurationError() throws Exception {
-        ContentResponse clientInfo = response(CLIENT_INFO);
-        ContentResponse challenge = response(CHALLENGE.formatted("not-hex"));
+        ContentResponse clientInfo = response(CLIENT_INFO_OK);
+        ContentResponse challenge = response(CHALLENGE_OK.replace(SRP_B, "not-hex"));
         when(request.send()).thenReturn(clientInfo, challenge);
 
         handler.initialize();
@@ -120,11 +106,11 @@ public class XSenseAccountHandlerTest {
 
     @Test
     public void pollingContinuesAfterAnUnexpectedInventory() throws Exception {
-        ContentResponse clientInfo = response(CLIENT_INFO);
-        ContentResponse challenge = response(CHALLENGE.formatted("5a7b9c1d3e5f7a9b"));
-        ContentResponse tokens = response(TOKENS);
-        ContentResponse unexpected = response(houses("[null]"));
-        ContentResponse valid = response(houses("[]"));
+        ContentResponse clientInfo = response(CLIENT_INFO_OK);
+        ContentResponse challenge = response(CHALLENGE_OK);
+        ContentResponse tokens = response(authenticationResult("token", "refresh", "3600"));
+        ContentResponse unexpected = response(apiResponse("[null]"));
+        ContentResponse valid = response(apiResponse("[]"));
         when(request.send()).thenReturn(clientInfo, challenge, tokens, unexpected, valid);
 
         handler.initialize();

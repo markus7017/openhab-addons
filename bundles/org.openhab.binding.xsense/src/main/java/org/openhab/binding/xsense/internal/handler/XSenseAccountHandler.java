@@ -251,22 +251,7 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
             updateStatus(ThingStatusDetail.COMMUNICATION_ERROR,
                     "@text/offline.communication-error [\"" + statusArg(e) + "\"]");
             scheduleReconnect();
-        } catch (RuntimeException e) {
-            // Must not escape, the bridge would stay UNKNOWN without another login attempt
-            handleUnexpectedError(e);
-            if (!disposed) {
-                scheduleReconnect();
-            }
         }
-    }
-
-    private void handleUnexpectedError(RuntimeException e) {
-        if (disposed) {
-            return;
-        }
-        logger.warn("{}: unexpected error while processing cloud data, please report it", logId(), e);
-        updateStatus(ThingStatusDetail.COMMUNICATION_ERROR,
-                "@text/offline.communication-error [\"" + e.getClass().getSimpleName() + "\"]");
     }
 
     private void startPolling() {
@@ -348,9 +333,6 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
                 updateStatus(ThingStatusDetail.COMMUNICATION_ERROR,
                         "@text/offline.communication-error [\"" + statusArg(e) + "\"]");
             }
-        } catch (RuntimeException e) {
-            // Must not escape, it would silently cancel the periodic poll job
-            handleUnexpectedError(e);
         }
     }
 
