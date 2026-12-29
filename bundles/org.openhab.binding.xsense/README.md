@@ -117,11 +117,10 @@ Bridge xsense:account:myaccount "My X-Sense Account" [ email="user@example.com",
 
 ## Channels
 
-All things except the `account` bridge provide the following channel:
-
-| Channel     | Type   | Read/Write | Description                                                                                  | Advanced |
-|-------------|--------|------------|----------------------------------------------------------------------------------------------|----------|
-| `info#path` | String | R          | JSON describing the position of the thing in the account → home → station → sensor hierarchy | yes      |
+| Channel             | Thing Types          | Type   | Read/Write | Description                                                                                  | Advanced |
+|---------------------|----------------------|--------|------------|----------------------------------------------------------------------------------------------|----------|
+| `info#path`         | all except `account` | String | R          | JSON describing the position of the thing in the account → home → station → sensor hierarchy | yes      |
+| `security#safeMode` | `station`            | String | R/W        | Security mode of the base station: `Disarmed`, `Home` or `Away` (see below)                  | no       |
 
 Example value of a sensor's `info#path` channel:
 
@@ -131,3 +130,27 @@ Example value of a sensor's `info#path` channel:
 
 The `account` value is the id of the `account` thing, not the email address.
 The thing status reflects the inventory: a home, base station or sensor that is removed in the X-Sense app goes `OFFLINE (GONE)`, and a base station that lost its cloud connection goes `OFFLINE (COMMUNICATION_ERROR)`.
+
+### Arming and Disarming
+
+The `station` thing provides the writable channel `security#safeMode` with three modes matching the X-Sense app:
+
+| Mode     | Meaning                                                   |
+|----------|-----------------------------------------------------------|
+| Disarmed | Security sensors do not trigger the alarm                 |
+| Home     | Perimeter protection (e.g. door/window sensors) is active |
+| Away     | Full protection including motion sensors is active        |
+
+Sending one of these values (case-insensitive) to the channel arms or disarms the base station via the X-Sense cloud.
+The channel is not updated optimistically: the new mode is confirmed by the next inventory poll, which the binding triggers right after sending the command.
+If the cloud rejects the request, a warning is logged and the previous mode remains — the command path uses the same cloud interface as the X-Sense app but is still considered experimental, so please report failures.
+
+Example item and rule:
+
+```java
+String Station_SafeMode "Security Mode" { channel="xsense:station:myaccount:h1a2b3:sbs50:security#safeMode" }
+```
+
+```javascript
+items.getItem("Station_SafeMode").sendCommand("Away");
+```
