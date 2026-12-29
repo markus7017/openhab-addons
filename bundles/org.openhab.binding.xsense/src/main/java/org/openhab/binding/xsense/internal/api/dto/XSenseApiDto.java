@@ -61,6 +61,18 @@ public class XSenseApiDto {
     }
 
     /**
+     * Response of bizCode 101003: temporary AWS credentials for AWS IoT access (shadow REST calls
+     * and the upcoming MQTT live-update phase).
+     */
+    public static class AwsCredentials {
+        public @Nullable String accessKeyId;
+        public @Nullable String secretAccessKey;
+        public @Nullable String sessionToken;
+        /** Expiration timestamp of the credentials, "yyyy-MM-dd HH:mm:ss" plus zone offset. */
+        public @Nullable String expiration;
+    }
+
+    /**
      * Element of the bizCode 102007 response: a house (home) registered in the X-Sense account.
      */
     public static class House {
@@ -98,7 +110,7 @@ public class XSenseApiDto {
         /** Station model code, e.g. "SBS50". */
         public @Nullable String category;
         public @Nullable String roomId;
-        /** Security mode of the station: "Disarmed", "Home" or "Away". */
+        /** Security mode of the station: "Disarmed", "Home" or "Away" (see XSenseSafeMode). */
         public @Nullable String safeMode;
         /** Online state of the station: 1 = online, other values (or null) = offline/unknown. */
         public @Nullable Integer onLine;

@@ -19,6 +19,7 @@ import java.util.List;
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.Test;
 import org.openhab.binding.xsense.internal.api.dto.XSenseApiDto.ApiResponse;
+import org.openhab.binding.xsense.internal.api.dto.XSenseApiDto.AwsCredentials;
 import org.openhab.binding.xsense.internal.api.dto.XSenseApiDto.ClientInfo;
 import org.openhab.binding.xsense.internal.api.dto.XSenseApiDto.Device;
 import org.openhab.binding.xsense.internal.api.dto.XSenseApiDto.House;
@@ -157,5 +158,29 @@ public class XSenseApiDtoTest {
         List<Station> stations = stationList.stations;
         assertNotNull(stations);
         assertNull(stations.get(0).safeMode);
+    }
+
+    @Test
+    public void parseAwsCredentials() {
+        String json = """
+                {"accessKeyId":"ASIAEXAMPLE","secretAccessKey":"secret/key","sessionToken":"token==",
+                 "expiration":"2026-07-12 10:15:00+00:00"}
+                """;
+        AwsCredentials credentials = gson.fromJson(json, AwsCredentials.class);
+        assertNotNull(credentials);
+        assertEquals("ASIAEXAMPLE", credentials.accessKeyId);
+        assertEquals("secret/key", credentials.secretAccessKey);
+        assertEquals("token==", credentials.sessionToken);
+        assertEquals("2026-07-12 10:15:00+00:00", credentials.expiration);
+    }
+
+    @Test
+    public void parseIncompleteAwsCredentials() {
+        AwsCredentials credentials = gson.fromJson("{\"accessKeyId\":\"ASIAEXAMPLE\"}", AwsCredentials.class);
+        assertNotNull(credentials);
+        assertEquals("ASIAEXAMPLE", credentials.accessKeyId);
+        assertNull(credentials.secretAccessKey);
+        assertNull(credentials.sessionToken);
+        assertNull(credentials.expiration);
     }
 }

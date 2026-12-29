@@ -13,6 +13,14 @@
 		</channels>
 	</channel-group-type>
 
+	<channel-group-type id="security">
+		<label>Security</label>
+		<description>Security mode of the base station.</description>
+		<channels>
+			<channel id="safeMode" typeId="safe-mode"/>
+		</channels>
+	</channel-group-type>
+
 	<!-- Channel Types -->
 	<channel-type id="path" advanced="true">
 		<item-type>String</item-type>
@@ -20,6 +28,23 @@
 		<description>JSON describing where this thing belongs in the account/home/station/device hierarchy, e.g.
 			{"account":"a03c377df2","home":{"id":"h1","name":"Home"},"station":{"sn":"SN1","name":"Hall"}}.</description>
 		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="safe-mode">
+		<item-type>String</item-type>
+		<label>Security Mode</label>
+		<description>Arms or disarms the base station (Disarmed, Home, Away).</description>
+		<tags>
+			<tag>Control</tag>
+			<tag>Mode</tag>
+		</tags>
+		<state>
+			<options>
+				<option value="Disarmed">Disarmed</option>
+				<option value="Home">Home</option>
+				<option value="Away">Away</option>
+			</options>
+		</state>
 	</channel-type>
 
 </thing:thing-descriptions>
