@@ -80,6 +80,9 @@ public class XSenseApiClient {
 
     private static final int REQUEST_TIMEOUT_SEC = 15;
     private static final long TOKEN_EXPIRY_MARGIN_SEC = 60;
+    private static final long TOKEN_VALIDITY_DEFAULT_SEC = 3600;
+    // Cognito limits the validity of access tokens to one day
+    private static final long TOKEN_VALIDITY_MAX_SEC = 86400;
 
     private final Logger logger = LoggerFactory.getLogger(XSenseApiClient.class);
     private final HttpClient httpClient;
@@ -324,19 +327,39 @@ public class XSenseApiClient {
         }
     }
 
+    /**
+     * Takes over a new session. The result is validated completely before the first field is
+     * assigned, so a malformed response leaves the previous session untouched. It is not reported as
+     * authentication failure: the credentials were accepted, so a later retry can succeed.
+     */
     private void parseAuthenticationResult(JsonObject result) throws XSenseApiException {
         JsonElement token = result.get("AccessToken");
-        if (token == null || !token.isJsonPrimitive()) {
-            throw new XSenseApiException("Cognito response misses AccessToken", true);
+        if (token == null || !token.isJsonPrimitive() || token.getAsString().isBlank()) {
+            throw new XSenseApiException("Cognito response misses AccessToken");
         }
+        long validity = tokenValidity(result.get("ExpiresIn"));
         accessToken = token.getAsString();
         JsonElement refresh = result.get("RefreshToken");
         if (refresh != null && refresh.isJsonPrimitive()) {
             refreshToken = refresh.getAsString();
         }
-        JsonElement expiresIn = result.get("ExpiresIn");
-        long expirySeconds = expiresIn != null && expiresIn.isJsonPrimitive() ? expiresIn.getAsLong() : 3600;
-        accessTokenExpiry = Instant.now().plusSeconds(expirySeconds);
+        accessTokenExpiry = Instant.now().plusSeconds(validity);
+    }
+
+    private static long tokenValidity(@Nullable JsonElement expiresIn) throws XSenseApiException {
+        if (expiresIn == null || !expiresIn.isJsonPrimitive()) {
+            return TOKEN_VALIDITY_DEFAULT_SEC;
+        }
+        long seconds;
+        try {
+            seconds = expiresIn.getAsLong();
+        } catch (NumberFormatException e) {
+            throw new XSenseApiException("Cognito response contains an invalid ExpiresIn", e);
+        }
+        if (seconds <= 0 || seconds > TOKEN_VALIDITY_MAX_SEC) {
+            throw new XSenseApiException("Cognito response contains an ExpiresIn out of range: " + seconds);
+        }
+        return seconds;
     }
 
     private JsonObject cognitoCall(String target, JsonObject request) throws XSenseApiException {
@@ -368,7 +391,9 @@ public class XSenseApiClient {
         try {
             var request = httpClient.newRequest(url).method(HttpMethod.POST)
                     .body(new StringRequestContent(contentType, body, StandardCharsets.UTF_8))
-                    .timeout(REQUEST_TIMEOUT_SEC, TimeUnit.SECONDS);
+                    .timeout(REQUEST_TIMEOUT_SEC, TimeUnit.SECONDS)
+                    // The requests carry credentials, which must not be forwarded to another location
+                    .followRedirects(false);
             if (authToken != null) {
                 request.headers(h -> h.put(HttpHeader.AUTHORIZATION, authToken));
             }
@@ -377,7 +402,7 @@ public class XSenseApiClient {
             }
             ContentResponse response = request.send();
             String content = response.getContentAsString();
-            if (response.getStatus() >= 400 && !isCognitoError(content)) {
+            if (response.getStatus() >= 300 && !isCognitoError(content)) {
                 throw new XSenseApiException("HTTP " + response.getStatus() + " from " + url);
             }
             return content;

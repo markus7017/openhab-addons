@@ -27,6 +27,8 @@ import org.eclipse.jetty.client.HttpClient;
 import org.eclipse.jetty.client.Request;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 @NonNullByDefault
 public class XSenseApiClientTest {
@@ -35,6 +37,11 @@ public class XSenseApiClientTest {
     private static final String CLIENT_INFO_OK = """
             {"reCode":200,"reData":{"clientId":"cid","clientSecret":"AAECA215c2VjcmV0/w==",
              "cgtRegion":"us-east-1","userPoolId":"us-east-1_pool"}}
+            """;
+
+    private static final String CHALLENGE_OK = """
+            {"ChallengeName":"PASSWORD_VERIFIER","ChallengeParameters":{"USERNAME":"user-id","USER_ID_FOR_SRP":"user-id",
+             "SALT":"a1b2c3d4e5f6","SRP_B":"5a7b9c1d3e5f7a9b","SECRET_BLOCK":"c2VjcmV0LWJsb2Nr"}}
             """;
 
     private final HttpClient httpClient = mock(HttpClient.class);
@@ -51,6 +58,11 @@ public class XSenseApiClientTest {
         when(response.getStatus()).thenReturn(status);
         when(response.getContentAsString()).thenReturn(content);
         return response;
+    }
+
+    private static String authenticationResult(String accessToken, String refreshToken, String expiresInJson) {
+        return "{\"AuthenticationResult\":{\"AccessToken\":\"%s\",\"RefreshToken\":\"%s\",\"ExpiresIn\":%s}}"
+                .formatted(accessToken, refreshToken, expiresInJson);
     }
 
     private XSenseApiException loginFailure() {
@@ -133,6 +145,63 @@ public class XSenseApiClientTest {
         XSenseApiException e = assertThrows(XSenseApiException.class, client::getHouses);
         assertTrue(e.isAuthenticationFailure());
         verify(request, never()).send();
+    }
+
+    /**
+     * Malformed authentication results must fail with a controlled error instead of an unchecked
+     * exception, and must not be reported as wrong credentials.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = { //
+            "{\"ExpiresIn\":3600}", //
+            "{\"AccessToken\":null,\"ExpiresIn\":3600}", //
+            "{\"AccessToken\":\"\",\"ExpiresIn\":3600}", //
+            "{\"AccessToken\":\"token\",\"ExpiresIn\":\"soon\"}", //
+            "{\"AccessToken\":\"token\",\"ExpiresIn\":true}", //
+            "{\"AccessToken\":\"token\",\"ExpiresIn\":0}", //
+            "{\"AccessToken\":\"token\",\"ExpiresIn\":-1}", //
+            "{\"AccessToken\":\"token\",\"ExpiresIn\":9223372036854775807}" })
+    public void malformedAuthenticationResultFailsLogin(String authenticationResult) throws Exception {
+        ContentResponse clientInfo = response(200, CLIENT_INFO_OK);
+        ContentResponse challenge = response(200, CHALLENGE_OK);
+        ContentResponse result = response(200, "{\"AuthenticationResult\":" + authenticationResult + "}");
+        when(request.send()).thenReturn(clientInfo, challenge, result);
+
+        assertFalse(loginFailure().isAuthenticationFailure());
+        assertFalse(client.isLoggedIn());
+    }
+
+    @Test
+    public void failedTokenRefreshKeepsSessionAndNextCallRecovers() throws Exception {
+        ContentResponse clientInfo = response(200, CLIENT_INFO_OK);
+        ContentResponse challenge = response(200, CHALLENGE_OK);
+        // Within the expiry margin right away, so the next API call has to refresh the token
+        ContentResponse expiringToken = response(200, authenticationResult("token-1", "refresh-1", "60"));
+        ContentResponse invalidRefresh = response(200, authenticationResult("token-2", "refresh-2", "\"soon\""));
+        ContentResponse validRefresh = response(200, authenticationResult("token-3", "refresh-3", "3600"));
+        ContentResponse houses = response(200, "{\"reCode\":200,\"reData\":[{\"houseId\":\"h1\"}]}");
+        when(request.send()).thenReturn(clientInfo, challenge, expiringToken, //
+                invalidRefresh, challenge, invalidRefresh, // refresh and the fallback login both fail
+                validRefresh, houses);
+        client.login("user@example.com", "pw");
+
+        XSenseApiException e = assertThrows(XSenseApiException.class, client::getHouses);
+        assertFalse(e.isAuthenticationFailure());
+        assertTrue(client.isLoggedIn());
+
+        assertEquals(1, client.getHouses().size());
+        // 3 requests for the login, 3 for the failed refresh, 2 for the successful refresh and the API call
+        verify(request, times(8)).send();
+    }
+
+    @Test
+    public void redirectIsAnErrorAndNotFollowed() throws Exception {
+        ContentResponse redirect = response(302, "");
+        when(request.send()).thenReturn(redirect);
+
+        assertFalse(loginFailure().isAuthenticationFailure());
+        verify(request).followRedirects(false);
+        verify(request, times(1)).send();
     }
 
     @Test
