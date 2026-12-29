@@ -171,3 +171,9 @@ Example item:
 ```java
 Switch Home_MuteAll "Mute All Alarms" { channel="xsense:home:myaccount:h1a2b3:control#muteAll" }
 ```
+
+## X-Sense Manager
+
+The binding provides a built-in status page at `http://<openhab-ip>:8080/xsense/manager` (also available via HTTPS on port 8443).
+It shows the full account → home → station → device tree with thing status, core configuration (credentials masked) and the unique id of every entity.
+Per account the page offers two actions: **Rescan** (refresh inventory and discovery results) and **Reconnect** (force a new cloud login).
