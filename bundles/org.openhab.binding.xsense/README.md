@@ -2,6 +2,7 @@
 
 This binding integrates [X-Sense](https://www.x-sense.com) home safety devices into openHAB: smoke detectors, carbon monoxide (CO) detectors, heat alarms, water leak sensors, thermo-hygrometers and security accessories (alarm listeners, driveway and mailbox alarms, door/window and motion sensors, strobe lights and keypads).
 Sensors are connected through the X-Sense SBS50 Base Station, which links the battery powered sensors via a proprietary RF protocol and connects to the network via 2.4 GHz Wi-Fi.
+The base station can be armed and disarmed through the binding (see [Arming and Disarming](#arming-and-disarming)).
 
 ## Scope and Cloud Usage
 
@@ -117,10 +118,12 @@ Bridge xsense:account:myaccount "My X-Sense Account" [ email="user@example.com",
 
 ## Channels
 
-| Channel             | Thing Types          | Type   | Read/Write | Description                                                                                  | Advanced |
-|---------------------|----------------------|--------|------------|----------------------------------------------------------------------------------------------|----------|
-| `info#path`         | all except `account` | String | R          | JSON describing the position of the thing in the account → home → station → sensor hierarchy | yes      |
-| `security#safeMode` | `station`            | String | R/W        | Security mode of the base station: `Disarmed`, `Home` or `Away` (see below)                  | no       |
+| Channel             | Thing Types                                                                  | Type   | Read/Write | Description                                                                                  | Advanced |
+|---------------------|------------------------------------------------------------------------------|--------|------------|----------------------------------------------------------------------------------------------|----------|
+| `info#path`         | all except `account`                                                         | String | R          | JSON describing the position of the thing in the account → home → station → sensor hierarchy | yes      |
+| `security#safeMode` | `station`                                                                    | String | R/W        | Security mode of the base station: `Disarmed`, `Home` or `Away` (see below)                  | no       |
+| `control#mute`      | `smoke`, `co`, `smokeco`, `heat`, `water`, `listener`, `driveway`, `mailbox` | Switch | W          | Mutes an active alarm of the device (momentary, see below)                                   | no       |
+| `control#muteAll`   | `home`                                                                       | Switch | W          | Mutes an active alarm on every device below the home (momentary, see below)                  | no       |
 
 Example value of a sensor's `info#path` channel:
 
@@ -153,4 +156,18 @@ String Station_SafeMode "Security Mode" { channel="xsense:station:myaccount:h1a2
 
 ```javascript
 items.getItem("Station_SafeMode").sendCommand("Away");
+```
+
+### Muting Alarms
+
+Every sensor thing that supports it provides the writable channel `control#mute`; sending `ON` mutes an active alarm on that device via the X-Sense cloud.
+The `home` thing additionally provides `control#muteAll`: sending `ON` cascades a mute request to every mute-capable device below that home (all stations and their sensors).
+Devices without a mute mechanism (door/window sensors, motion sensors, keypads, thermo-hygrometers) are silently skipped.
+Both channels are momentary: since there is no cloud readback state for "muted", the channel bounces back to `OFF` immediately after the command is sent rather than latching `ON`.
+As with arming/disarming, a failed request only logs a warning; the command path mirrors the X-Sense app but is still considered experimental, so please report failures.
+
+Example item:
+
+```java
+Switch Home_MuteAll "Mute All Alarms" { channel="xsense:home:myaccount:h1a2b3:control#muteAll" }
 ```
