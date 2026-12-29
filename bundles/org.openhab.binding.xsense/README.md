@@ -1,6 +1,6 @@
 # X-Sense Binding
 
-This binding integrates [X-Sense](https://www.x-sense.com) home safety devices into openHAB: smoke detectors, carbon monoxide (CO) detectors, heat alarms, water leak sensors and thermo-hygrometers.
+This binding integrates [X-Sense](https://www.x-sense.com) home safety devices into openHAB: smoke detectors, carbon monoxide (CO) detectors, heat alarms, water leak sensors, thermo-hygrometers and security accessories (alarm listeners, driveway and mailbox alarms, door/window and motion sensors, strobe lights and keypads).
 Sensors are connected through the X-Sense SBS50 Base Station, which links the battery powered sensors via a proprietary RF protocol and connects to the network via 2.4 GHz Wi-Fi.
 
 ## Scope and Cloud Usage
@@ -8,7 +8,7 @@ Sensors are connected through the X-Sense SBS50 Base Station, which links the ba
 The X-Sense system does not provide a documented local API.
 Communication is therefore performed through the X-Sense cloud services using the credentials of your X-Sense account.
 The binding polls the device inventory via the cloud REST API: homes, base stations and sensors, their names, models, rooms and the online state of the base stations.
-Alarm states and sensor values (smoke/CO/heat/water alarm, CO level, temperature, humidity, battery, signal strength) are not part of this inventory; they will be added together with the cloud's real-time (MQTT) interface in a follow-up release.
+Alarm states and sensor values (smoke/CO/heat/water alarm, CO level, temperature, humidity, door/motion state, battery, signal strength) are not part of this inventory; they will be added together with the cloud's real-time (MQTT) interface in a follow-up release.
 All cloud communication uses HTTPS.
 A future version may add local communication once a local API becomes available.
 
@@ -48,6 +48,13 @@ Account things inherit this value unless they configure their own interval.
 | xsense:heat        | Thing  | Heat detector (e.g. XH02-M)                        |
 | xsense:water       | Thing  | Water leak detector (e.g. SWS51, SWS54)            |
 | xsense:thermohygro | Thing  | Thermo-hygrometer (e.g. STH51, STH0A, STH0B)       |
+| xsense:listener    | Thing  | Alarm listener (SAL51, SAL100)                     |
+| xsense:driveway    | Thing  | Driveway alarm (SDA51)                             |
+| xsense:mailbox     | Thing  | Mailbox alarm (SMA51, SMA11)                       |
+| xsense:door        | Thing  | Door/window sensor (SDS0A, SES01)                  |
+| xsense:motion      | Thing  | Motion sensor (SMS0A)                              |
+| xsense:strobe      | Thing  | Strobe light (SSL51)                               |
+| xsense:keypad      | Thing  | Security keypad (SKP0A)                            |
 
 ## Discovery
 
@@ -84,7 +91,7 @@ Unsupported device models are logged on debug level, please report them so suppo
 
 ### Sensor Thing Configuration
 
-All sensor things (`smoke`, `co`, `smokeco`, `heat`, `water`, `thermohygro`) share the same configuration:
+All sensor things (`smoke`, `co`, `smokeco`, `heat`, `water`, `thermohygro`, `listener`, `driveway`, `mailbox`, `door`, `motion`, `strobe`, `keypad`) share the same configuration:
 
 | Name     | Type | Description                 | Default | Required | Advanced |
 |----------|------|-----------------------------|---------|----------|----------|
@@ -101,6 +108,8 @@ Bridge xsense:account:myaccount "My X-Sense Account" [ email="user@example.com",
         Bridge station sbs50 "Hallway Base Station" [ stationSn="SBS50-1234" ] {
             Thing smoke kitchen "Kitchen Smoke Detector" [ deviceSn="DEV567" ]
             Thing thermohygro living "Living Room Sensor" [ deviceSn="DEV890" ]
+            Thing door frontdoor "Front Door Sensor" [ deviceSn="DEV123" ]
+            Thing keypad entry "Entry Keypad" [ deviceSn="DEV456" ]
         }
     }
 }
