@@ -217,6 +217,17 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
     }
 
     /**
+     * Forces a new cloud login in the background (X-Sense Manager action), replacing a pending
+     * backoff reconnect.
+     */
+    public void reconnect() {
+        if (!disposed) {
+            stopJob(reconnectJob);
+            scheduler.execute(this::connect);
+        }
+    }
+
+    /**
      * Runs an inventory refresh synchronously on the calling thread and returns once it completes.
      * Used by the discovery service's manual scan, which otherwise runs {@link #requestRefresh()}
      * asynchronously and would publish results from the stale inventory before the new poll
