@@ -19,10 +19,12 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Map;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
+import org.openhab.binding.xsense.internal.api.XSenseDtoUtil;
 import org.openhab.binding.xsense.internal.handler.XSenseAccountHandler;
 import org.openhab.binding.xsense.internal.manager.XSenseManagerPage.Row;
 import org.openhab.core.thing.Bridge;
@@ -132,33 +134,23 @@ public class XSenseManagerServlet extends HttpServlet {
 
     private List<Row> buildRows() {
         List<Row> rows = new ArrayList<>();
-        List<Thing> accounts = new ArrayList<>();
-        for (Thing thing : thingRegistry.getAll()) {
-            if (THING_TYPE_ACCOUNT.equals(thing.getThingTypeUID())) {
-                accounts.add(thing);
-            }
-        }
-        accounts.sort(Comparator.comparing(thing -> thing.getUID().getAsString()));
-        for (Thing account : accounts) {
-            rows.add(toRow(account, 0, true));
-            addChildren(rows, account, 1);
-        }
+        addRows(rows, thingRegistry.stream().filter(thing -> THING_TYPE_ACCOUNT.equals(thing.getThingTypeUID())), 0);
         return rows;
     }
 
-    private void addChildren(List<Row> rows, Thing parent, int level) {
-        if (!(parent instanceof Bridge bridge)) {
-            return;
-        }
-        List<Thing> children = new ArrayList<>(bridge.getThings());
-        children.sort(Comparator.comparing(thing -> thing.getUID().getAsString()));
-        for (Thing child : children) {
-            rows.add(toRow(child, level, false));
-            addChildren(rows, child, level + 1);
-        }
+    /**
+     * Adds the things sorted by UID, each followed by its children.
+     */
+    private void addRows(List<Row> rows, Stream<Thing> things, int level) {
+        things.sorted(Comparator.comparing(thing -> thing.getUID().getAsString())).forEach(thing -> {
+            rows.add(toRow(thing, level));
+            if (thing instanceof Bridge bridge) {
+                addRows(rows, bridge.getThings().stream(), level + 1);
+            }
+        });
     }
 
-    private Row toRow(Thing thing, int level, boolean accountActions) {
+    private Row toRow(Thing thing, int level) {
         ThingStatusInfo statusInfo = thing.getStatusInfo();
         String detail = statusInfo.getDescription();
         if (detail == null) {
@@ -168,28 +160,18 @@ public class XSenseManagerServlet extends HttpServlet {
         String uniqueId = thing.getProperties().getOrDefault(PROPERTY_UNIQUE_ID, "");
         return new Row(level, thing.getUID().getAsString(), thing.getThingTypeUID().getId(),
                 label != null ? label : thing.getUID().getId(), thing.getStatus().name(), detail, configSummary(thing),
-                uniqueId, accountActions);
+                uniqueId, level == 0);
     }
 
     /**
      * Builds a compact configuration summary; credentials are masked, passwords never shown.
      */
-    private String configSummary(Thing thing) {
-        StringBuilder summary = new StringBuilder();
-        for (Map.Entry<String, Object> entry : thing.getConfiguration().getProperties().entrySet()) {
-            String key = entry.getKey();
-            if ("password".equals(key)) {
-                continue;
-            }
-            String value = entry.getValue().toString();
-            if ("email".equals(key)) {
-                value = XSenseManagerPage.maskEmail(value);
-            }
-            if (summary.length() > 0) {
-                summary.append(", ");
-            }
-            summary.append(key).append("=").append(value);
-        }
-        return summary.toString();
+    private static String configSummary(Thing thing) {
+        return thing.getConfiguration().getProperties().entrySet().stream()
+                .filter(entry -> !"password".equals(entry.getKey())).map(entry -> {
+                    String value = entry.getValue().toString();
+                    return entry.getKey() + "="
+                            + ("email".equals(entry.getKey()) ? XSenseDtoUtil.maskEmail(value) : value);
+                }).collect(Collectors.joining(", "));
     }
 }

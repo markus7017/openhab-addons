@@ -15,7 +15,6 @@ package org.openhab.binding.xsense.internal.manager;
 import java.util.List;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
-import org.openhab.binding.xsense.internal.api.XSenseDtoUtil;
 
 /**
  * The {@link XSenseManagerPage} renders the X-Sense Manager HTML page from a prepared row model.
@@ -37,44 +36,17 @@ public class XSenseManagerPage {
             + "fill='%23fff'/%3E%3C/svg%3E";
 
     /**
-     * One row of the manager table; level controls the tree indentation (0 = account).
+     * One row of the manager table.
+     *
+     * @param level tree indentation depth: 0 = account, 1 = home, 2 = station, 3 = sensor
+     * @param type thing type id, e.g. "account" or "smoke"
+     * @param status thing status name, e.g. "ONLINE"; drives the status badge CSS class
+     * @param statusDetail status detail text, e.g. an offline reason; empty when not applicable
+     * @param config pre-formatted, credential-masked configuration summary
+     * @param accountActions whether to render the rescan/reconnect action buttons (account rows only)
      */
-    public static class Row {
-        /** Tree indentation depth: 0 = account, 1 = home, 2 = station, 3 = sensor. */
-        public final int level;
-        public final String uid;
-        /** Thing type id, e.g. "account" or "smoke". */
-        public final String type;
-        public final String label;
-        /** Thing status name, e.g. "ONLINE"; drives the status badge CSS class. */
-        public final String status;
-        /** Status detail text, e.g. an offline reason; empty when not applicable. */
-        public final String statusDetail;
-        /** Pre-formatted, credential-masked configuration summary. */
-        public final String config;
-        public final String uniqueId;
-        /** Whether to render the rescan/reconnect action buttons (account rows only). */
-        public final boolean accountActions;
-
-        public Row(int level, String uid, String type, String label, String status, String statusDetail, String config,
-                String uniqueId, boolean accountActions) {
-            this.level = level;
-            this.uid = uid;
-            this.type = type;
-            this.label = label;
-            this.status = status;
-            this.statusDetail = statusDetail;
-            this.config = config;
-            this.uniqueId = uniqueId;
-            this.accountActions = accountActions;
-        }
-    }
-
-    /**
-     * Masks an email address for display: first character + *** + domain.
-     */
-    public static String maskEmail(String email) {
-        return XSenseDtoUtil.maskEmail(email);
+    public record Row(int level, String uid, String type, String label, String status, String statusDetail,
+            String config, String uniqueId, boolean accountActions) {
     }
 
     /**
@@ -129,24 +101,18 @@ public class XSenseManagerPage {
                         """
                         .replace("%LOGO%", LOGO_URL));
         for (Row row : rows) {
-            html.append("<tr><td class=\"lvl").append(row.level).append("\"><b>").append(escape(row.label))
-                    .append("</b><br><span class=\"uid\">").append(escape(row.uid)).append("</span></td><td>")
-                    .append(escape(row.type)).append("</td><td><span class=\"status ").append(escape(row.status))
-                    .append("\">").append(escape(row.status)).append("</span>");
-            if (!row.statusDetail.isBlank()) {
-                html.append("<br><span class=\"cfg\">").append(escape(row.statusDetail)).append("</span>");
+            html.append("<tr><td class=\"lvl").append(row.level()).append("\"><b>").append(escape(row.label()))
+                    .append("</b><br><span class=\"uid\">").append(escape(row.uid())).append("</span></td><td>")
+                    .append(escape(row.type())).append("</td><td><span class=\"status ").append(escape(row.status()))
+                    .append("\">").append(escape(row.status())).append("</span>");
+            if (!row.statusDetail().isBlank()) {
+                html.append("<br><span class=\"cfg\">").append(escape(row.statusDetail())).append("</span>");
             }
-            html.append("</td><td class=\"cfg\">").append(escape(row.config)).append("</td><td class=\"cfg\">")
-                    .append(escape(row.uniqueId)).append("</td><td>");
-            if (row.accountActions) {
-                html.append("<form method=\"post\" action=\"").append(escape(servletUri))
-                        .append("\"><input type=\"hidden\" name=\"action\" value=\"rescan\">")
-                        .append("<input type=\"hidden\" name=\"uid\" value=\"").append(escape(row.uid))
-                        .append("\"><button>Rescan</button></form>");
-                html.append("<form method=\"post\" action=\"").append(escape(servletUri))
-                        .append("\"><input type=\"hidden\" name=\"action\" value=\"reconnect\">")
-                        .append("<input type=\"hidden\" name=\"uid\" value=\"").append(escape(row.uid))
-                        .append("\"><button>Reconnect</button></form>");
+            html.append("</td><td class=\"cfg\">").append(escape(row.config())).append("</td><td class=\"cfg\">")
+                    .append(escape(row.uniqueId())).append("</td><td>");
+            if (row.accountActions()) {
+                appendActionForm(html, servletUri, row, "rescan", "Rescan");
+                appendActionForm(html, servletUri, row, "reconnect", "Reconnect");
             }
             html.append("</td></tr>\n");
         }
@@ -154,10 +120,17 @@ public class XSenseManagerPage {
                 """
                         </table>
                         </main>
-                        <footer>openHAB X-Sense Binding &mdash; read-only overview with account actions. Live states follow with MQTT support. <a href="/settings/things/">Open Things in Main UI</a></footer>
+                        <footer>openHAB X-Sense Binding &mdash; read-only overview with account actions. <a href="/settings/things/">Open Things in Main UI</a></footer>
                         </body>
                         </html>
                         """);
         return html.toString();
+    }
+
+    private static void appendActionForm(StringBuilder html, String servletUri, Row row, String action, String label) {
+        html.append("<form method=\"post\" action=\"").append(escape(servletUri))
+                .append("\"><input type=\"hidden\" name=\"action\" value=\"").append(action)
+                .append("\"><input type=\"hidden\" name=\"uid\" value=\"").append(escape(row.uid()))
+                .append("\"><button>").append(label).append("</button></form>");
     }
 }

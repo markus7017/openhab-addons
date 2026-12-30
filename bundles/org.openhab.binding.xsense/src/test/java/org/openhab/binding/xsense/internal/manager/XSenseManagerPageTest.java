@@ -29,13 +29,6 @@ import org.openhab.binding.xsense.internal.manager.XSenseManagerPage.Row;
 public class XSenseManagerPageTest {
 
     @Test
-    public void maskEmailHidesLocalPart() {
-        assertEquals("u***@example.com", XSenseManagerPage.maskEmail("user@example.com"));
-        assertEquals("***", XSenseManagerPage.maskEmail("u@x"));
-        assertEquals("***", XSenseManagerPage.maskEmail("invalid"));
-    }
-
-    @Test
     public void escapeHandlesHtmlSpecialCharacters() {
         assertEquals("&lt;b&gt;&amp;&quot;", XSenseManagerPage.escape("<b>&\""));
     }
