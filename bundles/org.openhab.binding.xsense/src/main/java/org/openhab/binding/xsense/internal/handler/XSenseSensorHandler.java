@@ -18,10 +18,13 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Function;
 
+import org.eclipse.jdt.annotation.NonNull;
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.xsense.internal.api.dto.XSenseApiDto.Device;
+import org.openhab.binding.xsense.internal.api.dto.XSenseDeviceState;
 import org.openhab.binding.xsense.internal.config.XSenseDeviceConfiguration;
 import org.openhab.binding.xsense.internal.mqtt.XSenseLocalState;
 import org.openhab.core.library.types.OnOffType;
@@ -33,6 +36,7 @@ import org.openhab.core.thing.Thing;
 import org.openhab.core.thing.ThingStatus;
 import org.openhab.core.thing.ThingStatusDetail;
 import org.openhab.core.thing.ThingStatusInfo;
+import org.openhab.core.thing.ThingTypeUID;
 import org.openhab.core.thing.binding.BaseThingHandler;
 import org.openhab.core.types.Command;
 import org.openhab.core.types.RefreshType;
@@ -41,23 +45,32 @@ import org.openhab.core.types.UnDefType;
 
 /**
  * The {@link XSenseSensorHandler} represents a sensor attached to an X-Sense base station (smoke
- * or water leak detector). It maintains the thing status and properties from the cloud inventory.
+ * or water leak detector). It maintains the thing status and properties from the cloud inventory
+ * and the alarm channels from the live state reported by the station.
  * A smoke detector is also updated from the local MQTT broker.
  *
  * @author Markus Michels - Initial contribution
+ * @author Andreas Rothstein - Live states
  */
 @NonNullByDefault
 public class XSenseSensorHandler extends BaseThingHandler {
+
+    // Channels updated from the live state; thing types not listed here have none
+    private static final Map<ThingTypeUID, Map<String, Function<XSenseDeviceState, State>>> LIVE_CHANNELS = Map.of(
+            THING_TYPE_SMOKE, Map.of(CHANNEL_ALARM_SMOKE, XSenseSensorHandler::alarm), //
+            THING_TYPE_WATER, Map.of(CHANNEL_ALARM_WATER, XSenseSensorHandler::alarm));
 
     // Written in initialize(), read via getDeviceSn() from the station handler's update path
     private volatile XSenseDeviceConfiguration config = new XSenseDeviceConfiguration();
     private final XSenseChannelState channelState = new XSenseChannelState();
     private final XSenseChannelLabeler labeler = new XSenseChannelLabeler();
+    // Kept until the station reports the sensor as online again, not every report contains the online flag
+    private volatile boolean disconnected;
     // Inventory, local state and bridge status arrive on different threads and all decide on the status
     private final Object statusLock = new Object();
     // Guarded by statusLock
     private XSenseLocalState localState = XSenseLocalState.UNKNOWN;
-    // Guarded by statusLock. ONLINE according to the last inventory, null without
+    // Guarded by statusLock. ONLINE, UNKNOWN or OFFLINE (disconnected) according to the last inventory, null without
     private @Nullable ThingStatus inventoryStatus;
 
     public XSenseSensorHandler(Thing thing) {
@@ -71,8 +84,10 @@ public class XSenseSensorHandler extends BaseThingHandler {
             updateStatusWithoutInventory(ThingStatusDetail.CONFIGURATION_ERROR, "@text/offline.config-error-device-sn");
             return;
         }
+        disconnected = false;
         Bridge bridge = getBridge();
         if (bridge != null && bridge.getStatus() == ThingStatus.OFFLINE) {
+            clearLiveChannels();
             updateStatusWithoutInventory(ThingStatusDetail.BRIDGE_OFFLINE, null);
         } else {
             synchronized (statusLock) {
@@ -115,6 +130,7 @@ public class XSenseSensorHandler extends BaseThingHandler {
                 requestRefresh();
             }
         } else {
+            clearLiveChannels();
             updateStatusWithoutInventory(ThingStatusDetail.BRIDGE_OFFLINE, null);
         }
     }
@@ -124,15 +140,16 @@ public class XSenseSensorHandler extends BaseThingHandler {
     }
 
     /**
-     * Applies the current inventory data to this thing: status, properties and path channel. This
-     * is the single state-application entry point for the sensor level, called by the station
-     * handler after each inventory poll.
+     * Applies the current inventory data and live state to this thing: status, properties and
+     * channels. This is the single state-application entry point for the sensor level, called by
+     * the station handler after each inventory poll.
      *
      * @param device the device data, or null when the device is no longer attached to the station
      * @param stationPath the hierarchy path of the station this sensor belongs to
      */
     public void updateFromInventory(@Nullable Device device, XSensePath stationPath) {
         if (device == null) {
+            clearLiveChannels();
             updateStatusWithoutInventory(ThingStatusDetail.GONE, "@text/offline.device-not-found");
             return;
         }
@@ -140,7 +157,53 @@ public class XSenseSensorHandler extends BaseThingHandler {
         updateProperties(device, path);
         applyChannelLabels(device.deviceName);
         updateChannel(CHANNEL_PATH, new StringType(path.toJson()));
-        updateInventoryStatus(ThingStatus.ONLINE);
+        applyLiveState(device.state);
+    }
+
+    /**
+     * Updates the live channels and the status. Without a current report the channels are UNDEF, so
+     * an outdated "no alarm" is never shown.
+     */
+    private void applyLiveState(@Nullable XSenseDeviceState state) {
+        Boolean online = state != null ? state.online() : null;
+        if (online != null) {
+            disconnected = !online;
+        }
+        if (disconnected) {
+            // The station keeps the last values of a disconnected sensor
+            clearLiveChannels();
+            updateInventoryStatus(ThingStatus.OFFLINE);
+            return;
+        }
+        boolean hasLiveChannels = updateLiveChannels(state != null ? state : XSenseDeviceState.EMPTY);
+        updateInventoryStatus(state != null || !hasLiveChannels ? ThingStatus.ONLINE : ThingStatus.UNKNOWN);
+    }
+
+    private void clearLiveChannels() {
+        updateLiveChannels(XSenseDeviceState.EMPTY);
+    }
+
+    /**
+     * Updates the live channels of this thing type and returns whether it has any.
+     */
+    private boolean updateLiveChannels(XSenseDeviceState state) {
+        Map<String, Function<XSenseDeviceState, State>> channels = LIVE_CHANNELS.get(getThing().getThingTypeUID());
+        if (channels == null) {
+            return false;
+        }
+        channels.forEach((channelId, value) -> updateChannel(channelId, value.apply(state)));
+        return true;
+    }
+
+    /**
+     * Converts a reported value, a missing one is UNDEF.
+     */
+    private static <@NonNull T> State toState(@Nullable T value, Function<T, State> converter) {
+        return value == null ? UnDefType.UNDEF : converter.apply(value);
+    }
+
+    private static State alarm(XSenseDeviceState state) {
+        return toState(state.alarm(), OnOffType::from);
     }
 
     boolean isSmokeDetector() {

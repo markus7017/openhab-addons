@@ -29,6 +29,7 @@ import org.openhab.core.thing.Bridge;
 import org.openhab.core.thing.Thing;
 import org.openhab.core.thing.ThingStatus;
 import org.openhab.core.thing.ThingStatusDetail;
+import org.openhab.core.thing.binding.ThingHandler;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -115,6 +116,13 @@ public class XSenseStationHandler extends XSenseBridgeHandler {
             // The sensors follow with BRIDGE_OFFLINE; their inventory data is stale while the
             // station is disconnected, so they must not be set ONLINE again below.
             updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, "@text/offline.station-offline");
+            // Sensors initialized while the station was already offline didn't get a status change
+            for (Thing thing : getThing().getThings()) {
+                ThingHandler handler = thing.getHandler();
+                if (handler instanceof XSenseSensorHandler sensorHandler) {
+                    sensorHandler.bridgeStatusChanged(getThing().getStatusInfo());
+                }
+            }
         }
     }
 

@@ -34,6 +34,7 @@
 
 		<channel-groups>
 			<channel-group id="info" typeId="info"/>
+			<channel-group id="alarm" typeId="alarm-water"/>
 		</channel-groups>
 
 		<representation-property>serialNumber</representation-property>
