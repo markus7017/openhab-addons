@@ -2,6 +2,7 @@
 
 This binding integrates [X-Sense](https://www.x-sense.com) home safety devices into openHAB: smoke detectors, carbon monoxide (CO) detectors, heat alarms, water leak sensors and security accessories (alarm listeners, driveway and mailbox alarms, door/window and motion sensors, strobe lights and keypads), with thermo-hygrometers planned for a follow-up release.
 Sensors are connected through the X-Sense SBS50 Base Station, which links the battery powered sensors via a proprietary RF protocol and connects to the network via 2.4 GHz Wi-Fi.
+The binding can also mute alarms.
 
 ## Scope and Cloud Usage
 
@@ -210,6 +211,8 @@ These channels depend on the thing type, where "sensors with states" are `smoke`
 | `sensor#contact`    | `door`                | Contact              | R          | `OPEN` if the door or window is open                                     |
 | `sensor#motion`     | `motion`              | Switch               | R          | `ON` while motion is detected                                            |
 | `sensor#armed`      | `keypad`              | Switch               | R          | `ON` if the keypad reports the security system as armed                  |
+| `control#mute`      | sensors with an alarm | Switch               | W          | Mutes an active alarm, see [Muting Alarms](#muting-alarms)               |
+| `control#muteAll`   | `home`                | Switch               | W          | Mutes the active alarms of all sensors in the home                       |
 
 ### Sensor States
 
@@ -231,4 +234,15 @@ Example items:
 Switch               Kitchen_Smoke   "Smoke Alarm Kitchen"     { channel="xsense:smoke:myaccount:h1a2b3:sbs50:kitchen:alarm#smoke" }
 Number               Kitchen_Battery "Battery Kitchen [%d %%]" { channel="xsense:smoke:myaccount:h1a2b3:sbs50:kitchen:device#battery" }
 Number:Dimensionless Garage_CO       "CO Garage [%.0f ppm]"    { channel="xsense:co:myaccount:h1a2b3:sbs50:garage:alarm#coPpm", unit="ppm" }
+```
+
+### Muting Alarms
+
+Send `ON` to `control#mute` to mute the active alarm of a `smoke`, `co`, `smokeco`, `heat`, `water`, `listener`, `driveway` or `mailbox` thing, or to `control#muteAll` of the `home` thing to mute all of them.
+The SWS0A water leak detector can't be muted remotely, the X-Sense app doesn't offer it either.
+The cloud does not report whether an alarm is muted, so both channels return to `OFF` immediately.
+If the command fails, a warning is logged.
+
+```java
+Switch Home_MuteAll "Mute All Alarms" { channel="xsense:home:myaccount:h1a2b3:control#muteAll" }
 ```

@@ -21,7 +21,9 @@ import java.util.Map;
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.xsense.internal.XSenseBindingConstants;
+import org.openhab.binding.xsense.internal.api.XSenseApiException;
 import org.openhab.binding.xsense.internal.api.dto.XSenseApiDto.Device;
+import org.openhab.binding.xsense.internal.api.dto.XSenseApiDto.House;
 import org.openhab.binding.xsense.internal.api.dto.XSenseApiDto.Station;
 import org.openhab.binding.xsense.internal.config.XSenseStationConfiguration;
 import org.openhab.core.library.types.StringType;
@@ -56,6 +58,60 @@ public class XSenseStationHandler extends XSenseBridgeHandler {
     protected @Nullable String readConfiguration() {
         config = getConfigAs(XSenseStationConfiguration.class);
         return config.stationSn.isBlank() ? "@text/offline.config-error-station-sn" : null;
+    }
+
+    /**
+     * A request to the cloud that needs the account and the house of this station.
+     */
+    private interface CloudCommand {
+        void send(XSenseAccountHandler accountHandler, House house) throws XSenseApiException;
+    }
+
+    /**
+     * Sends a command to the cloud. Channels are not updated optimistically and a failure only logs
+     * a warning so the thing stays usable.
+     */
+    private void sendCommand(String action, CloudCommand command) {
+        XSenseHomeHandler homeHandler = getBridge() instanceof Bridge bridge
+                && bridge.getHandler() instanceof XSenseHomeHandler handler ? handler : null;
+        XSenseAccountHandler accountHandler = homeHandler != null ? homeHandler.getAccountHandler() : null;
+        House house = homeHandler != null ? homeHandler.getHouse() : null;
+        if (accountHandler == null || house == null) {
+            logger.warn("xsense-{}: {} failed: account or home data not available", config.stationSn, action);
+            return;
+        }
+        try {
+            command.send(accountHandler, house);
+        } catch (XSenseApiException e) {
+            logger.warn("xsense-{}: {} failed: {}", config.stationSn, action, e.getMessage());
+        }
+    }
+
+    /**
+     * Mutes an active alarm on one device attached to this station.
+     *
+     * @param deviceSn serial number of the device to mute
+     * @param deviceModel device type/model code of the device, or null if not (yet) known
+     */
+    void muteDevice(String deviceSn, @Nullable String deviceModel) {
+        if (deviceModel == null) {
+            logger.warn("xsense-{}: cannot mute {}, device model not known", config.stationSn, deviceSn);
+            return;
+        }
+        sendCommand("muting " + deviceSn,
+                (accountHandler, house) -> accountHandler.muteDevice(house, config.stationSn, deviceModel, deviceSn));
+    }
+
+    /**
+     * Cascades a mute-all request to every mute-capable device attached to this station.
+     */
+    void muteAllDevices() {
+        for (Thing thing : getThing().getThings()) {
+            ThingHandler handler = thing.getHandler();
+            if (handler instanceof XSenseSensorHandler sensorHandler) {
+                sensorHandler.muteIfSupported();
+            }
+        }
     }
 
     public String getStationSn() {

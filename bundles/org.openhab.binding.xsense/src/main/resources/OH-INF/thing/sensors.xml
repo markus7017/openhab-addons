@@ -17,6 +17,7 @@
 			<channel-group id="info" typeId="info"/>
 			<channel-group id="device" typeId="device"/>
 			<channel-group id="alarm" typeId="alarm-smoke"/>
+			<channel-group id="control" typeId="control"/>
 		</channel-groups>
 
 		<representation-property>serialNumber</representation-property>
@@ -37,6 +38,7 @@
 			<channel-group id="info" typeId="info"/>
 			<channel-group id="device" typeId="device"/>
 			<channel-group id="alarm" typeId="alarm-co"/>
+			<channel-group id="control" typeId="control"/>
 		</channel-groups>
 
 		<representation-property>serialNumber</representation-property>
@@ -57,6 +59,7 @@
 			<channel-group id="info" typeId="info"/>
 			<channel-group id="device" typeId="device"/>
 			<channel-group id="alarm" typeId="alarm-smokeco"/>
+			<channel-group id="control" typeId="control"/>
 		</channel-groups>
 
 		<representation-property>serialNumber</representation-property>
@@ -77,6 +80,7 @@
 			<channel-group id="info" typeId="info"/>
 			<channel-group id="device" typeId="device"/>
 			<channel-group id="alarm" typeId="alarm-heat"/>
+			<channel-group id="control" typeId="control"/>
 		</channel-groups>
 
 		<representation-property>serialNumber</representation-property>
@@ -97,6 +101,7 @@
 			<channel-group id="info" typeId="info"/>
 			<channel-group id="device" typeId="device"/>
 			<channel-group id="alarm" typeId="alarm-water"/>
+			<channel-group id="control" typeId="control"/>
 		</channel-groups>
 
 		<representation-property>serialNumber</representation-property>
@@ -118,6 +123,7 @@
 			<channel-group id="info" typeId="info"/>
 			<channel-group id="device" typeId="device"/>
 			<channel-group id="alarm" typeId="alarm-listener"/>
+			<channel-group id="control" typeId="control"/>
 		</channel-groups>
 
 		<representation-property>serialNumber</representation-property>
@@ -138,6 +144,7 @@
 			<channel-group id="info" typeId="info"/>
 			<channel-group id="device" typeId="device"/>
 			<channel-group id="alarm" typeId="alarm-driveway"/>
+			<channel-group id="control" typeId="control"/>
 		</channel-groups>
 
 		<representation-property>serialNumber</representation-property>
@@ -158,6 +165,7 @@
 			<channel-group id="info" typeId="info"/>
 			<channel-group id="device" typeId="device"/>
 			<channel-group id="alarm" typeId="alarm-mailbox"/>
+			<channel-group id="control" typeId="control"/>
 		</channel-groups>
 
 		<representation-property>serialNumber</representation-property>

@@ -342,6 +342,19 @@ public class XSenseApiClientTest {
     }
 
     @Test
+    public void shadowUpdateFailureDoesNotExposeTheResponse() throws Exception {
+        ContentResponse rejected = response(403, "x-amz-security-token:session-token");
+        ContentResponse credentials = response(200, AWS_CREDENTIALS_OK);
+        loginAndReceiveShadow(rejected, credentials, rejected);
+
+        XSenseApiException e = assertThrows(XSenseApiException.class,
+                () -> client.updateStationShadow("eu-central-1", "SBS50sn", "2nd_appmode", "{}"));
+        assertFalse(String.valueOf(e.getMessage()).contains("session-token"));
+        verify(httpClient, times(2))
+                .newRequest("https://eu-central-1.x-sense-iot.com/things/SBS50sn/shadow?name=2nd_appmode");
+    }
+
+    @Test
     public void incompleteAwsCredentialsAreRejected() throws Exception {
         loginAndReceive(apiResponse("{\"accessKeyId\":\"key-id\"}"));
 

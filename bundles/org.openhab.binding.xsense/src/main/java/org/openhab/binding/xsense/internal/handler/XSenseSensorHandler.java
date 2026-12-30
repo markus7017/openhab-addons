@@ -23,6 +23,7 @@ import java.util.function.Function;
 import org.eclipse.jdt.annotation.NonNull;
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
+import org.openhab.binding.xsense.internal.api.XSenseShadowRequests;
 import org.openhab.binding.xsense.internal.api.dto.XSenseApiDto.Device;
 import org.openhab.binding.xsense.internal.api.dto.XSenseDeviceState;
 import org.openhab.binding.xsense.internal.config.XSenseDeviceConfiguration;
@@ -46,6 +47,8 @@ import org.openhab.core.types.Command;
 import org.openhab.core.types.RefreshType;
 import org.openhab.core.types.State;
 import org.openhab.core.types.UnDefType;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * The {@link XSenseSensorHandler} represents a sensor attached to an X-Sense base station (smoke,
@@ -93,6 +96,8 @@ public class XSenseSensorHandler extends BaseThingHandler {
                     level -> new DecimalType(Math.round(level * 100f / XSenseDeviceState.MAX_LEVEL))),
             CHANNEL_LOW_BATTERY, state -> toState(state.battery(), level -> OnOffType.from(level <= LOW_BATTERY_LEVEL)),
             CHANNEL_SIGNAL, state -> toState(state.signal(), DecimalType::new));
+
+    private final Logger logger = LoggerFactory.getLogger(XSenseSensorHandler.class);
 
     // Written in initialize(), read via getDeviceSn() from the station handler's update path
     private volatile XSenseDeviceConfiguration config = new XSenseDeviceConfiguration();
@@ -146,6 +151,37 @@ public class XSenseSensorHandler extends BaseThingHandler {
         if (command instanceof RefreshType) {
             channelState.invalidate(channelUID.getId());
             requestRefresh();
+            return;
+        }
+        if (CHANNEL_MUTE.equals(channelUID.getId()) && command == OnOffType.ON) {
+            scheduler.execute(this::sendMute);
+            // Momentary action: there is no cloud readback state, so bounce the switch back to
+            // OFF immediately rather than latching it on.
+            updateState(channelUID, OnOffType.OFF);
+        }
+    }
+
+    /**
+     * Mutes an active alarm on this device via the station handler. A failure only logs a warning
+     * so the thing stays usable.
+     */
+    private void sendMute() {
+        Bridge bridge = getBridge();
+        if (bridge != null && bridge.getHandler() instanceof XSenseStationHandler stationHandler) {
+            stationHandler.muteDevice(config.deviceSn, getThing().getProperties().get(Thing.PROPERTY_MODEL_ID));
+        } else {
+            logger.warn("xsense-{}: cannot mute, station not available", config.deviceSn);
+        }
+    }
+
+    /**
+     * Mutes this device if it has a mute channel and its model can be muted, used by the home-level mute-all cascade.
+     * Other devices (e.g. door, motion, keypad, thermo-hygro, SWS0A) are silently skipped.
+     */
+    void muteIfSupported() {
+        if (getThing().getChannel(CHANNEL_MUTE) != null
+                && XSenseShadowRequests.supportsMute(getThing().getProperties().get(Thing.PROPERTY_MODEL_ID))) {
+            sendMute();
         }
     }
 
