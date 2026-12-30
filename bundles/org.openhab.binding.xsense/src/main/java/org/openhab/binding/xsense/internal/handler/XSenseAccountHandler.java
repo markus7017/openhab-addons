@@ -28,6 +28,7 @@ import org.eclipse.jetty.client.HttpClient;
 import org.openhab.binding.xsense.internal.XSenseBindingConstants;
 import org.openhab.binding.xsense.internal.api.XSenseApiClient;
 import org.openhab.binding.xsense.internal.api.XSenseApiException;
+import org.openhab.binding.xsense.internal.api.XSenseDtoUtil;
 import org.openhab.binding.xsense.internal.api.XSenseSafeMode;
 import org.openhab.binding.xsense.internal.api.XSenseShadowRequests;
 import org.openhab.binding.xsense.internal.api.XSenseStationShadow;
@@ -220,8 +221,8 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
     }
 
     /**
-     * Triggers an inventory refresh in the background, e.g. on child initialization. Fire-and-forget:
-     * callers that need the refreshed inventory before continuing must use {@link #pollNow()} instead.
+     * Triggers an inventory refresh in the background, e.g. on child initialization or for a
+     * discovery scan. The {@link CloudDataListener} is notified when the refresh was successful.
      */
     public void requestRefresh() {
         if (refreshQueued.compareAndSet(false, true)) {
@@ -238,16 +239,6 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
             stopJob(reconnectJob, false);
             scheduler.execute(this::connect);
         }
-    }
-
-    /**
-     * Runs an inventory refresh synchronously on the calling thread and returns once it completes.
-     * Used by the discovery service's manual scan, which otherwise runs {@link #requestRefresh()}
-     * asynchronously and would publish results from the stale inventory before the new poll
-     * finishes.
-     */
-    public void pollNow() {
-        poll();
     }
 
     /**
@@ -489,12 +480,11 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
     }
 
     /**
-     * Returns the exception message for use as a quoted status description argument; double quotes
-     * would terminate the argument early.
+     * Returns the exception message for use as a status description argument.
      */
     private static String statusArg(XSenseApiException e) {
         String message = e.getMessage();
-        return message != null ? message.replace('"', '\'') : "";
+        return message != null ? XSenseDtoUtil.toTextArgument(message) : "";
     }
 
     /**
