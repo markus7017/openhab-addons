@@ -28,6 +28,7 @@ import org.openhab.binding.xsense.internal.api.dto.XSenseApiDto.Device;
 import org.openhab.binding.xsense.internal.api.dto.XSenseApiDto.Station;
 import org.openhab.binding.xsense.internal.api.dto.XSenseDeviceState;
 import org.openhab.core.config.core.Configuration;
+import org.openhab.core.library.types.DecimalType;
 import org.openhab.core.library.types.OnOffType;
 import org.openhab.core.thing.Bridge;
 import org.openhab.core.thing.ChannelUID;
@@ -100,11 +101,13 @@ public class XSenseSensorHandlerTest {
         XSenseSensorHandler handler = handler(THING_TYPE_SMOKE);
 
         handler.updateFromInventory(device(ALARM), PATH);
-        assertLiveStates(Map.of(CHANNEL_ALARM_SMOKE, OnOffType.ON));
+        assertLiveStates(Map.of(CHANNEL_ALARM_SMOKE, OnOffType.ON, CHANNEL_BATTERY, new DecimalType(33),
+                CHANNEL_LOW_BATTERY, OnOffType.ON, CHANNEL_SIGNAL, DecimalType.ZERO));
         assertStatus(handler, ThingStatus.ONLINE, ThingStatusDetail.NONE);
 
         handler.updateFromInventory(device(QUIET), PATH);
-        assertLiveStates(Map.of(CHANNEL_ALARM_SMOKE, OnOffType.OFF));
+        assertLiveStates(Map.of(CHANNEL_ALARM_SMOKE, OnOffType.OFF, CHANNEL_BATTERY, new DecimalType(100),
+                CHANNEL_LOW_BATTERY, OnOffType.OFF, CHANNEL_SIGNAL, new DecimalType(2)));
     }
 
     @Test
@@ -115,12 +118,17 @@ public class XSenseSensorHandlerTest {
             states.clear();
             handler(thingType).updateFromInventory(device(ALARM), PATH);
 
-            assertLiveStates(channels);
+            Map<String, State> all = new HashMap<>(channels);
+            all.put(CHANNEL_BATTERY, new DecimalType(33));
+            all.put(CHANNEL_LOW_BATTERY, OnOffType.ON);
+            all.put(CHANNEL_SIGNAL, DecimalType.ZERO);
+            assertLiveStates(all);
         });
     }
 
     private void assertUndefined() {
-        assertLiveStates(Map.of(CHANNEL_ALARM_SMOKE, UnDefType.UNDEF));
+        assertLiveStates(Map.of(CHANNEL_ALARM_SMOKE, UnDefType.UNDEF, CHANNEL_BATTERY, UnDefType.UNDEF,
+                CHANNEL_LOW_BATTERY, UnDefType.UNDEF, CHANNEL_SIGNAL, UnDefType.UNDEF));
     }
 
     @Test

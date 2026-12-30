@@ -73,6 +73,9 @@ public class XSenseBindingConstants {
 
     // Channels
     public static final String CHANNEL_PATH = "info#path";
+    public static final String CHANNEL_BATTERY = "device#battery";
+    public static final String CHANNEL_LOW_BATTERY = "device#lowBattery";
+    public static final String CHANNEL_SIGNAL = "device#signal";
     public static final String CHANNEL_ALARM_SMOKE = "alarm#smoke";
     public static final String CHANNEL_ALARM_WATER = "alarm#water";
 
