@@ -109,6 +109,24 @@
 		<config-description-ref uri="thing-type:xsense:sensor"/>
 	</thing-type>
 
+	<thing-type id="thermohygro">
+		<supported-bridge-type-refs>
+			<bridge-type-ref id="station"/>
+		</supported-bridge-type-refs>
+
+		<label>X-Sense Thermo-Hygrometer</label>
+		<description>X-Sense temperature and humidity sensor (e.g. STH51).</description>
+		<semantic-equipment-tag>Sensor</semantic-equipment-tag>
+
+		<channel-groups>
+			<channel-group id="info" typeId="info"/>
+		</channel-groups>
+
+		<representation-property>serialNumber</representation-property>
+
+		<config-description-ref uri="thing-type:xsense:sensor"/>
+	</thing-type>
+
 	<thing-type id="listener">
 		<supported-bridge-type-refs>
 			<bridge-type-ref id="station"/>

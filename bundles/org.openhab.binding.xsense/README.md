@@ -1,6 +1,6 @@
 # X-Sense Binding
 
-This binding integrates [X-Sense](https://www.x-sense.com) home safety devices into openHAB: smoke detectors, carbon monoxide (CO) detectors, heat alarms, water leak sensors and security accessories (alarm listeners, driveway and mailbox alarms, door/window and motion sensors, strobe lights and keypads), with thermo-hygrometers planned for a follow-up release.
+This binding integrates [X-Sense](https://www.x-sense.com) home safety devices into openHAB: smoke detectors, carbon monoxide (CO) detectors, heat alarms, water leak sensors, thermo-hygrometers and security accessories (alarm listeners, driveway and mailbox alarms, door/window and motion sensors, strobe lights and keypads).
 Sensors are connected through the X-Sense SBS50 Base Station, which links the battery powered sensors via a proprietary RF protocol and connects to the network via 2.4 GHz Wi-Fi.
 The binding can also arm and disarm the base station and mute alarms.
 
@@ -120,25 +120,24 @@ binding.xsense:mqttPassword=secret
 
 ## Supported Things
 
-| Thing Type UID  | Type   | Description                                                                |
-|-----------------|--------|----------------------------------------------------------------------------|
-| xsense:account  | Bridge | Represents your X-Sense account (cloud connection)                         |
-| xsense:home     | Bridge | A home (house) registered in the account                                   |
-| xsense:station  | Bridge | X-Sense SBS50 Base Station                                                 |
-| xsense:smoke    | Thing  | Smoke detector (e.g. XS01-M, XS0B-MR, XS0D-MR, XS0F-PMA, SD11-MR, SD19-MN) |
-| xsense:co       | Thing  | Carbon monoxide detector (e.g. XC01-M, XC0C-MR, XC0M-MR)                   |
-| xsense:smokeco  | Thing  | Combined smoke/CO detector (e.g. SC07-MR, XP0A-MR, SC01-MR, XP0H-MR)       |
-| xsense:heat     | Thing  | Heat detector (e.g. XH02-M)                                                |
-| xsense:water    | Thing  | Water leak detector (e.g. SWS51, SWS54, SWS0A)                             |
-| xsense:listener | Thing  | Alarm listener (SAL51, SAL100)                                             |
-| xsense:driveway | Thing  | Driveway alarm (SDA51)                                                     |
-| xsense:mailbox  | Thing  | Mailbox alarm (SMA51, SMA11, SMA0A)                                        |
-| xsense:door     | Thing  | Door/window sensor (SDS0A, SES01)                                          |
-| xsense:motion   | Thing  | Motion sensor (SMS0A)                                                      |
-| xsense:strobe   | Thing  | Strobe light (SSL51)                                                       |
-| xsense:keypad   | Thing  | Security keypad (SKP0A, SKP01)                                             |
-
-Additional sensor types (thermo-hygrometer) are recognized by the cloud API but not yet exposed as things.
+| Thing Type UID     | Type   | Description                                                                |
+|--------------------|--------|----------------------------------------------------------------------------|
+| xsense:account     | Bridge | Represents your X-Sense account (cloud connection)                         |
+| xsense:home        | Bridge | A home (house) registered in the account                                   |
+| xsense:station     | Bridge | X-Sense SBS50 Base Station                                                 |
+| xsense:smoke       | Thing  | Smoke detector (e.g. XS01-M, XS0B-MR, XS0D-MR, XS0F-PMA, SD11-MR, SD19-MN) |
+| xsense:co          | Thing  | Carbon monoxide detector (e.g. XC01-M, XC0C-MR, XC0M-MR)                   |
+| xsense:smokeco     | Thing  | Combined smoke/CO detector (e.g. SC07-MR, XP0A-MR, SC01-MR, XP0H-MR)       |
+| xsense:heat        | Thing  | Heat detector (e.g. XH02-M)                                                |
+| xsense:water       | Thing  | Water leak detector (e.g. SWS51, SWS54, SWS0A)                             |
+| xsense:thermohygro | Thing  | Thermo-hygrometer (e.g. STH51, STH0A, STH0B)                               |
+| xsense:listener    | Thing  | Alarm listener (SAL51, SAL100)                                             |
+| xsense:driveway    | Thing  | Driveway alarm (SDA51)                                                     |
+| xsense:mailbox     | Thing  | Mailbox alarm (SMA51, SMA11, SMA0A)                                        |
+| xsense:door        | Thing  | Door/window sensor (SDS0A, SES01)                                          |
+| xsense:motion      | Thing  | Motion sensor (SMS0A)                                                      |
+| xsense:strobe      | Thing  | Strobe light (SSL51)                                                       |
+| xsense:keypad      | Thing  | Security keypad (SKP0A, SKP01)                                             |
 
 ## Discovery
 
@@ -168,7 +167,7 @@ Bridge xsense:account:myaccount "My X-Sense Account" [ email="user@example.com",
     Bridge home h1a2b3 "My Home" [ houseId="h1a2b3" ] {
         Bridge station sbs50 "Hallway Base Station" [ stationSn="12345678" ] {
             Thing smoke kitchen "Kitchen Smoke Detector" [ deviceSn="DEV567" ]
-            Thing water basement "Basement Water Sensor" [ deviceSn="DEV890" ]
+            Thing thermohygro living "Living Room Sensor" [ deviceSn="DEV890" ]
             Thing door frontdoor "Front Door Sensor" [ deviceSn="DEV123" ]
             Thing keypad entry "Entry Keypad" [ deviceSn="DEV456" ]
         }
