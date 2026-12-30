@@ -227,7 +227,8 @@ public class XSenseLocalMqttClient implements MqttMessageSubscriber, MqttConnect
             if (Boolean.FALSE.equals(alarm) && !Boolean.TRUE.equals(online)) {
                 alarm = null;
             }
-            return new XSenseLocalState(online, alarm);
+            Report alarmReport = reports.get(smokeAlarmTopic(stationSn, deviceSn));
+            return new XSenseLocalState(online, alarm, alarm != null && alarmReport != null ? alarmReport.time : 0);
         }
     }
 

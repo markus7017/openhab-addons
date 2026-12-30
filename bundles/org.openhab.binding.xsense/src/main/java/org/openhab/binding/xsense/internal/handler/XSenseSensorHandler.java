@@ -57,7 +57,8 @@ public class XSenseSensorHandler extends BaseThingHandler {
 
     // Channels updated from the live state; thing types not listed here have none
     private static final Map<ThingTypeUID, Map<String, Function<XSenseDeviceState, State>>> LIVE_CHANNELS = Map.of(
-            THING_TYPE_SMOKE, Map.of(CHANNEL_ALARM_SMOKE, XSenseSensorHandler::alarm), //
+            // The smoke alarm is combined with the local one, see XSenseSmokeAlarm
+            THING_TYPE_SMOKE, Map.of(), //
             THING_TYPE_WATER, Map.of(CHANNEL_ALARM_WATER, XSenseSensorHandler::alarm));
 
     // Written in initialize(), read via getDeviceSn() from the station handler's update path
@@ -70,6 +71,8 @@ public class XSenseSensorHandler extends BaseThingHandler {
     private final Object statusLock = new Object();
     // Guarded by statusLock
     private XSenseLocalState localState = XSenseLocalState.UNKNOWN;
+    // Guarded by statusLock
+    private XSenseSmokeAlarm smokeAlarm = new XSenseSmokeAlarm();
     // Guarded by statusLock. ONLINE, UNKNOWN or OFFLINE (disconnected) according to the last inventory, null without
     private @Nullable ThingStatus inventoryStatus;
 
@@ -85,6 +88,10 @@ public class XSenseSensorHandler extends BaseThingHandler {
             return;
         }
         disconnected = false;
+        synchronized (statusLock) {
+            smokeAlarm = new XSenseSmokeAlarm();
+            smokeAlarm.updateLocal(localState);
+        }
         Bridge bridge = getBridge();
         if (bridge != null && bridge.getStatus() == ThingStatus.OFFLINE) {
             clearLiveChannels();
@@ -157,14 +164,14 @@ public class XSenseSensorHandler extends BaseThingHandler {
         updateProperties(device, path);
         applyChannelLabels(device.deviceName);
         updateChannel(CHANNEL_PATH, new StringType(path.toJson()));
-        applyLiveState(device.state);
+        applyLiveState(device.state, device.stateTime);
     }
 
     /**
      * Updates the live channels and the status. Without a current report the channels are UNDEF, so
      * an outdated "no alarm" is never shown.
      */
-    private void applyLiveState(@Nullable XSenseDeviceState state) {
+    private void applyLiveState(@Nullable XSenseDeviceState state, long time) {
         Boolean online = state != null ? state.online() : null;
         if (online != null) {
             disconnected = !online;
@@ -175,21 +182,27 @@ public class XSenseSensorHandler extends BaseThingHandler {
             updateInventoryStatus(ThingStatus.OFFLINE);
             return;
         }
-        boolean hasLiveChannels = updateLiveChannels(state != null ? state : XSenseDeviceState.EMPTY);
+        boolean hasLiveChannels = updateLiveChannels(state != null ? state : XSenseDeviceState.EMPTY, time);
         updateInventoryStatus(state != null || !hasLiveChannels ? ThingStatus.ONLINE : ThingStatus.UNKNOWN);
     }
 
     private void clearLiveChannels() {
-        updateLiveChannels(XSenseDeviceState.EMPTY);
+        updateLiveChannels(XSenseDeviceState.EMPTY, 0);
     }
 
     /**
      * Updates the live channels of this thing type and returns whether it has any.
      */
-    private boolean updateLiveChannels(XSenseDeviceState state) {
+    private boolean updateLiveChannels(XSenseDeviceState state, long time) {
         Map<String, Function<XSenseDeviceState, State>> channels = LIVE_CHANNELS.get(getThing().getThingTypeUID());
         if (channels == null) {
             return false;
+        }
+        if (isSmokeDetector()) {
+            synchronized (statusLock) {
+                smokeAlarm.updateCloud(state.alarm(), time);
+                publishSmokeAlarm();
+            }
         }
         channels.forEach((channelId, value) -> updateChannel(channelId, value.apply(state)));
         return true;
@@ -222,12 +235,17 @@ public class XSenseSensorHandler extends BaseThingHandler {
             }
             boolean onlineChanged = !Objects.equals(localState.online(), state.online());
             localState = state;
-            Boolean alarm = state.smokeAlarm();
-            updateChannel(CHANNEL_ALARM_SMOKE, alarm == null ? UnDefType.UNDEF : OnOffType.from(alarm));
+            smokeAlarm.updateLocal(state);
+            publishSmokeAlarm();
             if (onlineChanged) {
                 updateConnectionStatus();
             }
         }
+    }
+
+    // Called with statusLock held
+    private void publishSmokeAlarm() {
+        updateChannel(CHANNEL_ALARM_SMOKE, toState(smokeAlarm.get(), OnOffType::from));
     }
 
     private void updateInventoryStatus(ThingStatus status) {

@@ -46,6 +46,14 @@ After a connection to the broker is established or the base station was offline,
 "No alarm" and "connected" are only used once the base station has sent them again, which can take 15 minutes, because the broker may have stored them before an alarm.
 Without any reliable value `alarm#smoke` is `UNDEF`.
 
+The cloud is still polled and both sources are combined:
+
+- An alarm reported by the cloud or through MQTT switches `alarm#smoke` to `ON`.
+- While the local value is known, it decides when the alarm is over and whether the detector is connected.
+- Otherwise the cloud value is used, unless it is older than the last local report.
+
+All other channels and thing types only use the cloud.
+
 There is no separate online channel, the thing status shows whether a device is reachable:
 
 - A `smoke` thing whose detector lost its connection to the base station is `OFFLINE` (COMMUNICATION_ERROR).
@@ -152,6 +160,7 @@ These channels depend on the thing type:
 ### Sensor States
 
 If there is no current report for a sensor, its `alarm` channels are `UNDEF` instead of keeping an outdated value.
+Only `alarm#smoke` keeps showing the local value if [Local MQTT](#local-mqtt) provides one.
 Rules should therefore handle `UNDEF`, and it is recommended to monitor the thing status as well:
 
 | Thing Status                    | Meaning                                                                   |

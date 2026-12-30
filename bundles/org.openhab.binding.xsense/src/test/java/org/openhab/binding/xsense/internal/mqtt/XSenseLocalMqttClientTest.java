@@ -52,8 +52,8 @@ public class XSenseLocalMqttClientTest {
     private static final String ALARM_TOPIC = NODE + "smokealarm/state";
     private static final String AVAILABILITY_TOPIC = "xsense/sbs50/SBS500A1B2C3D/availability";
 
-    private static final XSenseLocalState ALARM = new XSenseLocalState(true, true);
-    private static final XSenseLocalState NO_ALARM = new XSenseLocalState(true, false);
+    private static final XSenseLocalState ALARM = new XSenseLocalState(true, true, 0);
+    private static final XSenseLocalState NO_ALARM = new XSenseLocalState(true, false, 0);
 
     private final MqttBrokerConnection connection = mock(MqttBrokerConnection.class);
     private final ScheduledExecutorService scheduler = mock(ScheduledExecutorService.class);
@@ -107,11 +107,25 @@ public class XSenseLocalMqttClientTest {
     }
 
     private XSenseLocalState state() {
-        return client().getState(new Detector(STATION, DETECTOR));
+        // Without the time, which has its own test
+        XSenseLocalState state = client().getState(new Detector(STATION, DETECTOR));
+        return new XSenseLocalState(state.online(), state.smokeAlarm(), 0);
     }
 
     private static List<Detector> detectors(String stationSn, String... deviceSns) {
         return Stream.of(deviceSns).map(deviceSn -> new Detector(stationSn, deviceSn)).toList();
+    }
+
+    @Test
+    public void timeOfTheAlarmReportIsUpdatedByRepeatedReports() {
+        connectWithDetector();
+        receiveAll("Online", "Cleared");
+        long repeated = time.addAndGet(5);
+        receiveStatus(ALARM_TOPIC, "Cleared");
+        time.addAndGet(2);
+        receiveStatus(ONLINE_TOPIC, "Online");
+
+        assertEquals(new XSenseLocalState(true, false, repeated), client().getState(new Detector(STATION, DETECTOR)));
     }
 
     @Test
@@ -146,7 +160,7 @@ public class XSenseLocalMqttClientTest {
         assertEquals(NO_ALARM, state());
 
         receiveStatus(ONLINE_TOPIC, "Offline");
-        assertEquals(new XSenseLocalState(false, null), state());
+        assertEquals(new XSenseLocalState(false, null, 0), state());
     }
 
     @Test
@@ -154,7 +168,7 @@ public class XSenseLocalMqttClientTest {
         connectWithDetector();
         receiveAll("Offline", "Detected");
 
-        assertEquals(new XSenseLocalState(false, true), state());
+        assertEquals(new XSenseLocalState(false, true, 0), state());
     }
 
     @Test
@@ -166,7 +180,7 @@ public class XSenseLocalMqttClientTest {
         assertEquals(XSenseLocalState.UNKNOWN, state());
 
         receive(AVAILABILITY_TOPIC, "online");
-        assertEquals(new XSenseLocalState(null, true), state());
+        assertEquals(new XSenseLocalState(null, true, 0), state());
     }
 
     @Test
@@ -184,7 +198,7 @@ public class XSenseLocalMqttClientTest {
         connectionState(MqttConnectionState.DISCONNECTED);
         connectionState(MqttConnectionState.CONNECTED);
         receiveOnce("Online", "Detected");
-        assertEquals(new XSenseLocalState(null, true), state());
+        assertEquals(new XSenseLocalState(null, true, 0), state());
         receiveStatus(ONLINE_TOPIC, "Offline");
         receiveOnce("Online", "Cleared");
         assertEquals(NO_ALARM, state(), "a changed report is a live one");
@@ -216,7 +230,7 @@ public class XSenseLocalMqttClientTest {
 
         receiveStatus(ALARM_TOPIC, "Detected");
         assertTrue(client().isConnected());
-        assertEquals(new XSenseLocalState(null, true), state());
+        assertEquals(new XSenseLocalState(null, true, 0), state());
     }
 
     @ParameterizedTest
@@ -227,7 +241,7 @@ public class XSenseLocalMqttClientTest {
         receiveAll("Online", "Cleared");
 
         receive(ALARM_TOPIC, payload);
-        assertEquals(new XSenseLocalState(true, null), state());
+        assertEquals(new XSenseLocalState(true, null, 0), state());
     }
 
     @Test
@@ -236,7 +250,7 @@ public class XSenseLocalMqttClientTest {
         receiveAll("Online", "Cleared");
 
         receive(ALARM_TOPIC, "{\"status\":\"Cleared\"}" + " ".repeat(XSenseLocalMqttClient.MAX_PAYLOAD_BYTES));
-        assertEquals(new XSenseLocalState(true, null), state());
+        assertEquals(new XSenseLocalState(true, null, 0), state());
     }
 
     @Test

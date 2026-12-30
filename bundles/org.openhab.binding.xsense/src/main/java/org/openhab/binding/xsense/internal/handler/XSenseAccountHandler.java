@@ -488,12 +488,15 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
             return;
         }
         try {
+            // Before the request, so a local report received meanwhile counts as the newer one
+            long stateTime = System.nanoTime();
             JsonObject shadow = apiClient.getStationShadow(mqttRegion,
                     XSenseShadowRequests.stationThingName(XSenseBindingConstants.STATION_TYPE_SBS50, stationSn),
                     XSenseStationShadow.SHADOW_NAME_MAIN_PAGE);
             Map<String, XSenseDeviceState> states = XSenseStationShadow.deviceStates(shadow, devices);
             for (Device device : devices) {
                 device.state = states.get(device.deviceSn);
+                device.stateTime = stateTime;
             }
             logger.debug("{}: station {}: {} of {} device(s) reported a state", logId(), stationSn, states.size(),
                     devices.size());
