@@ -15,7 +15,7 @@ Bridge xsense:account   (email, password)        — cloud session, owns the API
 
 - `internal/api` — cloud client (`XSenseApiClient`), Cognito SRP auth (`XSenseCognitoSrp`), pure-Java
   AWS SigV4 signer (`XSenseAwsSigV4`), device-shadow request builder (`XSenseShadowRequests`),
-  DTOs.
+  sensor states of the station shadow (`XSenseStationShadow`), DTOs.
 - `internal/config` — thing/binding configuration classes.
 - `internal/handler` — one handler per thing level; `XSensePath` (hierarchy path/unique id) and
   `XSenseChannelLabeler` (dynamic channel labels) are shared helpers.
@@ -121,6 +121,27 @@ and left for the user rather than retried indefinitely. There's no
 optimistic channel update after sending a command: the shadow write has no
 synchronous readback in this API, so the channel reconciles on the next
 inventory poll instead of assuming success.
+
+### Live State: Station Shadow
+
+The inventory contains no sensor values. After fetching the stations, every poll
+reads the shadow `2nd_mainpage` of each online SBS50 with a signed `GET` to the
+same URL the commands are written to:
+
+- `XSenseStationShadow` assigns the records in `state.reported` to the sensors of
+  the station. The key of a record is the serial number or the id of the sensor.
+  A key naming more than one sensor is ignored, so an alarm can't show up at the
+  wrong sensor.
+- `XSenseDeviceState` decodes a record. Two records for the same sensor are
+  merged, and the more critical value wins if they contradict each other.
+- The result is stored in `Device.state` and applied by
+  `XSenseSensorHandler.updateFromInventory()`. An MQTT listener can provide it
+  the same way.
+
+If the shadow can't be read, the inventory is still applied and only the sensor
+channels change to `UNDEF`. The combined smoke/CO detectors report a single alarm
+code, so there is no separate smoke and CO alarm channel. Temperature and humidity
+have to be requested from the station first and are not supported yet.
 
 ### Live State: MQTT over WSS (planned, not yet implemented)
 

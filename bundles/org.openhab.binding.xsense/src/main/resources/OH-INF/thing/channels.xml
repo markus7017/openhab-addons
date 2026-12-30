@@ -13,6 +13,74 @@
 		</channels>
 	</channel-group-type>
 
+	<channel-group-type id="device">
+		<label>Device Status</label>
+		<description>General device status information.</description>
+		<channels>
+			<channel id="battery" typeId="system.battery-level"/>
+			<channel id="lowBattery" typeId="system.low-battery"/>
+			<channel id="signal" typeId="signal"/>
+		</channels>
+	</channel-group-type>
+
+	<channel-group-type id="alarm-smoke">
+		<label>Alarm</label>
+		<description>Alarm status of the detector.</description>
+		<channels>
+			<channel id="smoke" typeId="smoke-alarm"/>
+		</channels>
+	</channel-group-type>
+
+	<channel-group-type id="alarm-co">
+		<label>Alarm</label>
+		<description>Alarm status of the detector.</description>
+		<channels>
+			<channel id="co" typeId="co-alarm"/>
+			<channel id="coPpm" typeId="co-ppm"/>
+		</channels>
+	</channel-group-type>
+
+	<channel-group-type id="alarm-smokeco">
+		<label>Alarm</label>
+		<description>Alarm status of the detector.</description>
+		<channels>
+			<channel id="alarm" typeId="smokeco-alarm"/>
+			<channel id="coPpm" typeId="co-ppm"/>
+		</channels>
+	</channel-group-type>
+
+	<channel-group-type id="alarm-heat">
+		<label>Alarm</label>
+		<description>Alarm status of the detector.</description>
+		<channels>
+			<channel id="heat" typeId="heat-alarm"/>
+		</channels>
+	</channel-group-type>
+
+	<channel-group-type id="alarm-water">
+		<label>Alarm</label>
+		<description>Alarm status of the detector.</description>
+		<channels>
+			<channel id="water" typeId="water-alarm"/>
+		</channels>
+	</channel-group-type>
+
+	<channel-group-type id="sensor-door">
+		<label>Sensor</label>
+		<description>State of the sensor.</description>
+		<channels>
+			<channel id="contact" typeId="contact"/>
+		</channels>
+	</channel-group-type>
+
+	<channel-group-type id="sensor-motion">
+		<label>Sensor</label>
+		<description>State of the sensor.</description>
+		<channels>
+			<channel id="motion" typeId="motion"/>
+		</channels>
+	</channel-group-type>
+
 	<channel-group-type id="control">
 		<label>Control</label>
 		<description>Device control functions.</description>
@@ -46,13 +114,120 @@
 		<state readOnly="true"/>
 	</channel-type>
 
+	<channel-type id="signal">
+		<item-type>Number</item-type>
+		<label>Signal Strength</label>
+		<description>RF signal strength between sensor and base station (0-3).</description>
+		<category>QualityOfService</category>
+		<tags>
+			<point>Measurement</point>
+			<property>SignalStrength</property>
+		</tags>
+		<state readOnly="true" min="0" max="3" pattern="%d"/>
+	</channel-type>
+
+	<channel-type id="smoke-alarm">
+		<item-type>Switch</item-type>
+		<label>Smoke Alarm</label>
+		<description>Indicates whether the detector reports a smoke alarm.</description>
+		<category>Smoke</category>
+		<tags>
+			<point>Alarm</point>
+			<property>Smoke</property>
+		</tags>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="co-alarm">
+		<item-type>Switch</item-type>
+		<label>CO Alarm</label>
+		<description>Indicates whether the detector reports a carbon monoxide alarm.</description>
+		<category>Gas</category>
+		<tags>
+			<point>Alarm</point>
+			<property>CO</property>
+		</tags>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="co-ppm">
+		<item-type unitHint="ppm">Number:Dimensionless</item-type>
+		<label>CO Concentration</label>
+		<description>Measured carbon monoxide concentration.</description>
+		<category>Gas</category>
+		<tags>
+			<point>Measurement</point>
+			<property>CO</property>
+		</tags>
+		<state readOnly="true" pattern="%.0f %unit%"/>
+	</channel-type>
+
+	<channel-type id="smokeco-alarm">
+		<item-type>Switch</item-type>
+		<label>Smoke/CO Alarm</label>
+		<description>Indicates whether the detector reports a smoke or carbon monoxide alarm.</description>
+		<category>Alarm</category>
+		<tags>
+			<point>Alarm</point>
+			<property>Smoke</property>
+		</tags>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="heat-alarm">
+		<item-type>Switch</item-type>
+		<label>Heat Alarm</label>
+		<description>Indicates whether the detector reports a heat alarm.</description>
+		<category>Fire</category>
+		<tags>
+			<point>Alarm</point>
+		</tags>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="water-alarm">
+		<item-type>Switch</item-type>
+		<label>Water Leak Alarm</label>
+		<description>Indicates whether the detector reports a water leak.</description>
+		<category>Water</category>
+		<tags>
+			<point>Alarm</point>
+			<property>Water</property>
+		</tags>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="contact">
+		<item-type>Contact</item-type>
+		<label>Contact</label>
+		<description>Indicates whether the door or window is open.</description>
+		<category>Door</category>
+		<tags>
+			<point>Status</point>
+			<property>OpenState</property>
+		</tags>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="motion">
+		<item-type>Switch</item-type>
+		<label>Motion</label>
+		<description>Indicates whether the sensor detects motion.</description>
+		<category>Motion</category>
+		<tags>
+			<point>Status</point>
+			<property>Motion</property>
+		</tags>
+		<state readOnly="true"/>
+	</channel-type>
+
 	<channel-type id="mute">
 		<item-type>Switch</item-type>
 		<label>Mute Alarm</label>
 		<description>Mutes an active alarm of the detector.</description>
 		<category>SoundVolume</category>
 		<tags>
-			<tag>Switch</tag>
+			<point>Switch</point>
 		</tags>
 	</channel-type>
 
@@ -62,7 +237,7 @@
 		<description>Mutes an active alarm on every device below this home.</description>
 		<category>SoundVolume</category>
 		<tags>
-			<tag>Switch</tag>
+			<point>Switch</point>
 		</tags>
 	</channel-type>
 
@@ -71,8 +246,8 @@
 		<label>Security Mode</label>
 		<description>Arms or disarms the base station (Disarmed, Home, Away).</description>
 		<tags>
-			<tag>Control</tag>
-			<tag>Mode</tag>
+			<point>Control</point>
+			<property>Mode</property>
 		</tags>
 		<state>
 			<options>
