@@ -20,7 +20,6 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
-import java.util.ArrayList;
 import java.util.Base64;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -179,8 +178,12 @@ public class XSenseApiClient {
     public List<House> getHouses() throws XSenseApiException {
         JsonElement data = apiCall(BIZCODE_QUERY_HOUSES, orderedParams("utctimestamp", "0"));
         List<House> houses = fromJson(data, TypeToken.getParameterized(List.class, House.class).getType());
+        if (houses == null) {
+            // An account without houses reports an empty list, so this is no proof that all houses have been removed
+            throw new XSenseApiException("API response contains no house list");
+        }
         requireNoNullEntries(houses, "house");
-        return houses != null ? houses : new ArrayList<>();
+        return houses;
     }
 
     /**
