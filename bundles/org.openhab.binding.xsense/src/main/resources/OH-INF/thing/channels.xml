@@ -65,6 +65,22 @@
 		</channels>
 	</channel-group-type>
 
+	<channel-group-type id="sensor-door">
+		<label>Sensor</label>
+		<description>State of the sensor.</description>
+		<channels>
+			<channel id="contact" typeId="contact"/>
+		</channels>
+	</channel-group-type>
+
+	<channel-group-type id="sensor-motion">
+		<label>Sensor</label>
+		<description>State of the sensor.</description>
+		<channels>
+			<channel id="motion" typeId="motion"/>
+		</channels>
+	</channel-group-type>
+
 	<!-- Channel Types -->
 	<channel-type id="path" advanced="true">
 		<item-type>String</item-type>
@@ -153,6 +169,30 @@
 		<tags>
 			<point>Alarm</point>
 			<property>Water</property>
+		</tags>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="contact">
+		<item-type>Contact</item-type>
+		<label>Contact</label>
+		<description>Indicates whether the door or window is open.</description>
+		<category>Door</category>
+		<tags>
+			<point>Status</point>
+			<property>OpenState</property>
+		</tags>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="motion">
+		<item-type>Switch</item-type>
+		<label>Motion</label>
+		<description>Indicates whether the sensor detects motion.</description>
+		<category>Motion</category>
+		<tags>
+			<point>Status</point>
+			<property>Motion</property>
 		</tags>
 		<state readOnly="true"/>
 	</channel-type>
