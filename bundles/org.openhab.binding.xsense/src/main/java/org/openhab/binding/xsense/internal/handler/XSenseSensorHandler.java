@@ -80,6 +80,12 @@ public class XSenseSensorHandler extends BaseThingHandler {
             return;
         }
         disconnected = false;
+        Bridge bridge = getBridge();
+        if (bridge != null && bridge.getStatus() == ThingStatus.OFFLINE) {
+            updateLiveChannels(XSenseDeviceState.EMPTY);
+            updateStatus(ThingStatusDetail.BRIDGE_OFFLINE);
+            return;
+        }
         updateStatus(ThingStatus.UNKNOWN);
         requestRefresh();
     }
@@ -149,8 +155,7 @@ public class XSenseSensorHandler extends BaseThingHandler {
     /**
      * Applies the current inventory data and live state to this thing: status, properties and
      * channels. This is the single state-application entry point for the sensor level, called by
-     * the station handler after each inventory poll. It is intentionally source-agnostic: the
-     * upcoming MQTT/WSS live-update phase can provide {@link Device#state} the same way.
+     * the station handler after each inventory poll.
      *
      * @param device the device data, or null when the device is no longer attached to the station
      * @param stationPath the hierarchy path of the station this sensor belongs to
