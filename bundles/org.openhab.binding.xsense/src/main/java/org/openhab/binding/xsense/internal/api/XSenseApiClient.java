@@ -138,17 +138,35 @@ public class XSenseApiClient {
 
     /**
      * Performs a full login: fetch the Cognito client information and run the SRP authentication flow.
+     * A previous session is dropped first, so it cannot be used any longer when the login fails.
      */
     public void login(String email, String password) throws XSenseApiException {
         synchronized (sessionLock) {
+            clearSession();
             this.email = email;
             this.password = password;
-            // AWS credentials belong to the previous session and possibly another account
-            awsCredentials = null;
-            awsCredentialsExpiry = Instant.EPOCH;
             fetchClientInfo();
             srpLogin();
         }
+    }
+
+    /**
+     * Drops the session after it has been rejected by the cloud, a new {@link #login} is required.
+     */
+    public void logout() {
+        synchronized (sessionLock) {
+            clearSession();
+        }
+    }
+
+    private void clearSession() {
+        accessToken = null;
+        refreshToken = null;
+        cognitoUsername = null;
+        accessTokenExpiry = Instant.MIN;
+        // AWS credentials belong to the session and possibly another account
+        awsCredentials = null;
+        awsCredentialsExpiry = Instant.EPOCH;
     }
 
     public boolean isLoggedIn() {
@@ -359,8 +377,6 @@ public class XSenseApiClient {
         }
     }
 
-    // === bizCode application API ===
-
     private void fetchClientInfo() throws XSenseApiException {
         JsonElement data = unauthenticatedApiCall(BIZCODE_CLIENT_INFO, new LinkedHashMap<>());
         ClientInfo info = fromJson(data, ClientInfo.class);
@@ -468,8 +484,6 @@ public class XSenseApiClient {
         System.arraycopy(decoded, 4, secret, 0, secret.length);
         return secret;
     }
-
-    // === Cognito authentication ===
 
     private void srpLogin() throws XSenseApiException {
         String clientId = cognitoClientId;
@@ -608,8 +622,6 @@ public class XSenseApiClient {
         }
         return response;
     }
-
-    // === HTTP + JSON helpers ===
 
     private String httpPost(String url, String body, String contentType, @Nullable String authToken,
             Map<String, String> additionalHeaders) throws XSenseApiException {
