@@ -36,6 +36,7 @@ public class ShellyCameraJsonDTO {
     public static final String SHELLY2_CAMERAZONE_COMPONENT_PREFIX = "camerazone:";
     public static final String SHELLY2_CAMERAZONE_TYPE_MOTION = "motion";
     public static final String SHELLYRPC_GETCOMPONENTS_INCLUDE_CONFIG = "config";
+    public static final String SHELLY2_CAMERAZONE_STATUS_MOTION = "motion";
 
     public static final String SHELLY2_CAMERA_SNAPSHOT_URL = "/camera/0/snapshot";
     public static final String SHELLY2_CAMERA_SNAPSHOT_MIME_TYPE = "image/jpeg";

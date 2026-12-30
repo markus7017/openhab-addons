@@ -25,6 +25,8 @@ import org.eclipse.jetty.websocket.client.WebSocketClient;
 import org.junit.jupiter.api.Test;
 import org.openhab.binding.shelly.internal.api.ShellyApiException;
 import org.openhab.binding.shelly.internal.api.ShellyDeviceProfile;
+import org.openhab.binding.shelly.internal.api2.Shelly2ApiJsonDTO.Shelly2RpcNotifyStatus;
+import org.openhab.binding.shelly.internal.api2.Shelly2ApiJsonDTO.Shelly2RpcNotifyStatus.Shelly2NotifyStatus;
 import org.openhab.binding.shelly.internal.config.ShellyApiConfiguration;
 import org.openhab.binding.shelly.internal.config.ShellyBindingConfiguration;
 import org.openhab.binding.shelly.internal.config.ShellyBindingRuntimeConfig;
@@ -32,6 +34,7 @@ import org.openhab.binding.shelly.internal.handler.ShellyThingInterface;
 import org.openhab.binding.shelly.internal.handler.ShellyThingTable;
 import org.openhab.core.net.NetworkAddressService;
 import org.openhab.core.thing.Thing;
+import org.openhab.core.thing.ThingStatusDetail;
 
 /**
  * Tests for {@link Shelly2ApiRpc} camera notify-event handling.
@@ -72,6 +75,30 @@ public class Shelly2CameraNotifyEventTest {
         newRpc(thing).onNotifyEvent(eventJson("camerazone:200", 200, "motion"));
         verify(thing).onCameraZoneEvent(200, "motion");
         verify(thing, never()).requestUpdates(anyInt(), anyBoolean());
+    }
+
+    @Test
+    void zoneStatusUpdatesKnownZonesOnly() throws ShellyApiException {
+        ShellyThingInterface thing = mockThing();
+        when(thing.isThingOnline()).thenReturn(true);
+        when(thing.getThingStatusDetail()).thenReturn(ThingStatusDetail.NONE);
+        thing.getProfile().cameraZones = Map.of(200, "Entrance", 201, "Garden");
+
+        newRpc(thing).onNotifyStatus(zoneStatus("""
+                {"camerazone:200":{"id":200,"motion":true},"camerazone:201":{"id":201,"motion":false},
+                 "camerazone:202":{"id":202,"motion":true}}"""));
+
+        verify(thing).onCameraZoneEvent(200, "motion");
+        verify(thing).onCameraZoneEvent(201, "motion_end");
+        verify(thing, never()).onCameraZoneEvent(eq(202), anyString());
+        verify(thing).restartWatchdog();
+    }
+
+    private static Shelly2RpcNotifyStatus zoneStatus(String params) {
+        Shelly2RpcNotifyStatus status = new Shelly2RpcNotifyStatus();
+        status.params = new Shelly2NotifyStatus();
+        status.json = "{\"method\":\"NotifyStatus\",\"params\":" + params + "}";
+        return status;
     }
 
     private static String eventJson(String event) {

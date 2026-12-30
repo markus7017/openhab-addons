@@ -37,6 +37,8 @@ import com.google.gson.annotations.SerializedName;
 public class Shelly2ApiJsonDTO {
     public static final String SHELLYRPC_ENDPOINT = "/rpc";
     public static final String SHELLY2_JSONRPC_VERSION = "2.0";
+    public static final String SHELLYRPC_KEY_PARAMS = "params";
+    public static final String SHELLYRPC_KEY_RESULT = "result";
 
     public static final String SHELLYRPC_METHOD_CLASS_SHELLY = "Shelly";
     public static final String SHELLYRPC_METHOD_CLASS_SWITCH = "Switch";
@@ -385,6 +387,9 @@ public class Shelly2ApiJsonDTO {
         public @Nullable Shelly2NotifyStatus params;
         public @Nullable Shelly2NotifyStatus result;
         public @Nullable Shelly2RpcMessageError error;
+
+        // filled by the socket, camera zones have dynamic keys like "camerazone:200"
+        public transient String json = "";
     }
 
     public static final String SHELLY2_AUTHDEF_USER = "admin";

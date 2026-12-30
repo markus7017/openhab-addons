@@ -38,6 +38,7 @@ import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 import org.openhab.binding.shelly.internal.api.ShellyApiException;
 import org.openhab.binding.shelly.internal.api.ShellyApiInterface;
+import org.openhab.binding.shelly.internal.api2.Shelly2ApiJsonDTO.Shelly2RpcNotifyStatus;
 import org.openhab.binding.shelly.internal.handler.ShellyThingInterface;
 import org.openhab.binding.shelly.internal.handler.ShellyThingTable;
 
@@ -125,6 +126,19 @@ class Shelly2RpcSocketTest {
                 webSocketClient, scheduler);
 
         assertFalse(replacement.isCurrentConnection(failedConnectionId.getValue()));
+    }
+
+    @Test
+    void notifyStatusKeepsTheMessageForDynamicComponents() throws Exception {
+        String message = "{\"src\":\"shellycamera-test\",\"method\":\"NotifyStatus\","
+                + "\"params\":{\"ts\":1.0,\"camerazone:200\":{\"id\":200,\"motion\":true}}}";
+        socket.addMessageHandler(handler);
+
+        socket.onMessage(mock(Session.class), message);
+
+        ArgumentCaptor<Shelly2RpcNotifyStatus> status = ArgumentCaptor.forClass(Shelly2RpcNotifyStatus.class);
+        verify(handler).onNotifyStatus(status.capture());
+        assertEquals(message, status.getValue().json);
     }
 
     @Test

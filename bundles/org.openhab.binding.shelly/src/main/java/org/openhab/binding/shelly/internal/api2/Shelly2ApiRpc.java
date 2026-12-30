@@ -668,6 +668,9 @@ public class Shelly2ApiRpc extends Shelly2ApiClient implements ShellyApiInterfac
             }
             status.temperature = SHELLY_API_INVTEMP; // mark invalid
             updated |= fillDeviceStatus(status, params, true);
+            if (profile.isCamera) {
+                updated |= updateCameraZones(profile, message.json);
+            }
             if (getDouble(status.temperature) == SHELLY_API_INVTEMP) {
                 // no device temp available
                 status.temperature = null;
@@ -684,6 +687,21 @@ public class Shelly2ApiRpc extends Shelly2ApiClient implements ShellyApiInterfac
                 getThing().restartWatchdog();
             }
         }
+    }
+
+    /**
+     * The camera reports zone motion as status change, usually without a camerazone event
+     */
+    private boolean updateCameraZones(ShellyDeviceProfile profile, String json) throws ShellyApiException {
+        boolean updated = false;
+        for (Map.Entry<Integer, Boolean> zone : ShellyCameraHandler.parseZoneMotion(json).entrySet()) {
+            if (profile.cameraZones.containsKey(zone.getKey())) {
+                getThing().onCameraZoneEvent(zone.getKey(),
+                        zone.getValue() ? SHELLY2_EVENT_CAMERA_MOTION : SHELLY2_EVENT_CAMERA_MOTION_END);
+                updated = true;
+            }
+        }
+        return updated;
     }
 
     @Override

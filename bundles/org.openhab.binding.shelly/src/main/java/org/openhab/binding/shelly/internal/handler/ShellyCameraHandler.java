@@ -13,6 +13,8 @@
 package org.openhab.binding.shelly.internal.handler;
 
 import static org.openhab.binding.shelly.internal.ShellyBindingConstants.*;
+import static org.openhab.binding.shelly.internal.api2.Shelly2ApiJsonDTO.SHELLYRPC_KEY_PARAMS;
+import static org.openhab.binding.shelly.internal.api2.Shelly2ApiJsonDTO.SHELLYRPC_KEY_RESULT;
 import static org.openhab.binding.shelly.internal.api2.dto.ShellyCameraJsonDTO.*;
 import static org.openhab.binding.shelly.internal.util.ShellyUtils.*;
 
@@ -20,6 +22,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -55,6 +59,11 @@ import org.openhab.core.types.RefreshType;
 import org.openhab.core.types.State;
 import org.openhab.core.types.UnDefType;
 
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import com.google.gson.JsonPrimitive;
+
 /**
  * The {@link ShellyCameraHandler} implements status mapping, channel updates and command handling for the Shelly
  * Camera
@@ -64,6 +73,8 @@ import org.openhab.core.types.UnDefType;
 @NonNullByDefault
 public class ShellyCameraHandler extends ShellyBaseHandler {
     private static final int VOLUME_STEP = 10;
+    private static final Pattern SHELLY_CAM_ZONE_KEY = Pattern
+            .compile(SHELLY2_CAMERAZONE_COMPONENT_PREFIX + "(\\d{1,9})");
 
     public ShellyCameraHandler(final Thing thing, final ShellyTranslationProvider translationProvider,
             final ShellyBindingRuntimeConfig bindingConfig, ShellyThingTable thingTable,
@@ -85,11 +96,21 @@ public class ShellyCameraHandler extends ShellyBaseHandler {
     @Override
     public void onCameraZoneEvent(int zone, String event) {
         boolean motion = SHELLY2_EVENT_CAMERA_MOTION.equals(event);
-        updateChannel(CHANNEL_GROUP_CAMERA_ZONES, CHANNEL_CAMERA_ZONE_MOTION + zone, OnOffType.from(motion));
-        if (motion) {
+        String channel = CHANNEL_CAMERA_ZONE_MOTION + zone;
+        // a full status repeats the state of a zone, this must not replace the zone of a later event
+        boolean started = motion && getChannelValue(CHANNEL_GROUP_CAMERA_ZONES, channel) != OnOffType.ON;
+        // the overall motion transition covers the first zone, a further zone doesn't change the overall motion
+        boolean otherZoneActive = started && profile.cameraZones.keySet().stream().anyMatch(id -> id != zone
+                && getChannelValue(CHANNEL_GROUP_CAMERA_ZONES, CHANNEL_CAMERA_ZONE_MOTION + id) == OnOffType.ON);
+        updateChannel(CHANNEL_GROUP_CAMERA_ZONES, channel, OnOffType.from(motion));
+        if (started) {
             String name = profile.cameraZones.getOrDefault(zone, "");
             updateChannel(CHANNEL_GROUP_CAMERA, CHANNEL_CAMERA_LAST_EVENT_ZONE,
                     getStringType(name.isEmpty() ? String.valueOf(zone) : name));
+        }
+        if (otherZoneActive) {
+            updateChannel(CHANNEL_GROUP_CAMERA, CHANNEL_CAMERA_LAST_EVENT_TS, getTimestamp());
+            scheduler.execute(() -> refreshSnapshot(true));
         }
     }
 
@@ -255,6 +276,31 @@ public class ShellyCameraHandler extends ShellyBaseHandler {
             Integer id = zone.id;
             if (id != null) {
                 zones.put(id, getString(zone.name).trim());
+            }
+        }
+        return zones;
+    }
+
+    /**
+     * @return the motion state by zone id of all zones in a status message, privacy zones don't report one
+     */
+    public static Map<Integer, Boolean> parseZoneMotion(String json) {
+        Map<Integer, Boolean> zones = new TreeMap<>();
+        if (!json.contains(SHELLY2_CAMERAZONE_COMPONENT_PREFIX)
+                || !(JsonParser.parseString(json) instanceof JsonObject message)) {
+            return zones;
+        }
+        JsonElement status = message.has(SHELLYRPC_KEY_PARAMS) ? message.get(SHELLYRPC_KEY_PARAMS)
+                : message.get(SHELLYRPC_KEY_RESULT);
+        if (!(status instanceof JsonObject components)) {
+            return zones;
+        }
+        for (Map.Entry<String, JsonElement> component : components.entrySet()) {
+            Matcher key = SHELLY_CAM_ZONE_KEY.matcher(component.getKey());
+            if (key.matches() && component.getValue() instanceof JsonObject zone
+                    && zone.get(SHELLY2_CAMERAZONE_STATUS_MOTION) instanceof JsonPrimitive motion
+                    && motion.isBoolean()) {
+                zones.put(Integer.parseInt(key.group(1)), motion.getAsBoolean());
             }
         }
         return zones;

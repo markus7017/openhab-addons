@@ -415,6 +415,7 @@ public class Shelly2RpcSocket implements Callback {
                         if (status.params == null) {
                             status.params = status.result;
                         }
+                        status.json = receivedMessage;
                         handler.onNotifyStatus(status);
                         return;
                     case SHELLYRPC_METHOD_NOTIFYEVENT:

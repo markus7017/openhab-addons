@@ -313,6 +313,62 @@ public class ShellyCameraHandlerTest {
     }
 
     @Test
+    public void repeatedZoneMotionKeepsLastEventZone() throws Exception {
+        ShellyCameraHandler handler = createHandler();
+        doReturn(OnOffType.ON).when(handler).getChannelValue(CHANNEL_GROUP_CAMERA_ZONES, "motion200");
+
+        handler.onCameraZoneEvent(200, "motion");
+
+        verify(handler, never()).updateChannel(eq(CHANNEL_GROUP_CAMERA), eq(CHANNEL_CAMERA_LAST_EVENT_ZONE), any());
+    }
+
+    @Test
+    public void firstZoneMotionLeavesTimestampAndImageToOverallMotion() throws Exception {
+        ShellyCameraHandler handler = createHandler();
+        profile.cameraZones = Map.of(200, "Entrance", 201, "Garden");
+
+        handler.onCameraZoneEvent(200, "motion");
+
+        verify(handler, never()).updateChannel(eq(CHANNEL_GROUP_CAMERA), eq(CHANNEL_CAMERA_LAST_EVENT_TS), any());
+        verify(api, never()).getCameraSnapshot();
+    }
+
+    @Test
+    public void furtherZoneMotionUpdatesTimestampAndImage() throws Exception {
+        ShellyCameraHandler handler = createHandler();
+        profile.cameraZones = Map.of(200, "Entrance", 201, "Garden");
+        doReturn(OnOffType.ON).when(handler).getChannelValue(CHANNEL_GROUP_CAMERA_ZONES, "motion200");
+
+        handler.onCameraZoneEvent(201, "motion");
+
+        verify(handler).updateChannel(CHANNEL_GROUP_CAMERA, CHANNEL_CAMERA_LAST_EVENT_ZONE, new StringType("Garden"));
+        verify(handler).updateChannel(eq(CHANNEL_GROUP_CAMERA), eq(CHANNEL_CAMERA_LAST_EVENT_TS),
+                any(DateTimeType.class));
+        verify(handler).updateChannel(eq(CHANNEL_GROUP_CAMERA), eq(CHANNEL_CAMERA_LAST_EVENT_IMAGE),
+                any(RawType.class));
+    }
+
+    @Test
+    public void parseZoneMotionReadsParamsAndResult() {
+        String zones = "{\"camera:0\":{\"id\":0,\"motion\":true},\"camerazone:200\":{\"id\":200,\"motion\":true},"
+                + "\"camerazone:201\":{\"id\":201,\"motion\":false}}";
+
+        assertThat(ShellyCameraHandler.parseZoneMotion("{\"params\":" + zones + "}"),
+                is(Map.of(200, true, 201, false)));
+        assertThat(ShellyCameraHandler.parseZoneMotion("{\"result\":" + zones + "}"),
+                is(Map.of(200, true, 201, false)));
+    }
+
+    @Test
+    public void parseZoneMotionIgnoresIncompleteZones() {
+        assertThat(ShellyCameraHandler.parseZoneMotion(""), is(Map.of()));
+        assertThat(ShellyCameraHandler.parseZoneMotion("{\"params\":{\"camera:0\":{\"motion\":true}}}"), is(Map.of()));
+        assertThat(ShellyCameraHandler.parseZoneMotion("{\"params\":{\"camerazone:200\":{\"id\":200},"
+                + "\"camerazone:201\":{\"motion\":null},\"camerazone:202\":null,\"camerazone:x\":{\"motion\":true}}}"),
+                is(Map.of()));
+    }
+
+    @Test
     public void motionStatusChangeSetsLastEventAndTriggers() throws Exception {
         ShellyCameraHandler handler = createHandler();
         doReturn(OnOffType.OFF).when(handler).getChannelValue(CHANNEL_GROUP_SENSOR, CHANNEL_SENSOR_MOTION);
