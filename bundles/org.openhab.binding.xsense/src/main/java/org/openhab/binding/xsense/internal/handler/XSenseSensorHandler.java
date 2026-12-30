@@ -27,6 +27,7 @@ import org.openhab.binding.xsense.internal.api.dto.XSenseApiDto.Device;
 import org.openhab.binding.xsense.internal.api.dto.XSenseDeviceState;
 import org.openhab.binding.xsense.internal.config.XSenseDeviceConfiguration;
 import org.openhab.binding.xsense.internal.mqtt.XSenseLocalState;
+import org.openhab.core.library.types.DecimalType;
 import org.openhab.core.library.types.OnOffType;
 import org.openhab.core.library.types.StringType;
 import org.openhab.core.thing.Bridge;
@@ -55,11 +56,21 @@ import org.openhab.core.types.UnDefType;
 @NonNullByDefault
 public class XSenseSensorHandler extends BaseThingHandler {
 
+    // The X-Sense app reports a low battery up to this level
+    private static final int LOW_BATTERY_LEVEL = 1;
+
     // Channels updated from the live state; thing types not listed here have none
     private static final Map<ThingTypeUID, Map<String, Function<XSenseDeviceState, State>>> LIVE_CHANNELS = Map.of(
             // The smoke alarm is combined with the local one, see XSenseSmokeAlarm
             THING_TYPE_SMOKE, Map.of(), //
             THING_TYPE_WATER, Map.of(CHANNEL_ALARM_WATER, XSenseSensorHandler::alarm));
+
+    // Live channels common to all thing types in LIVE_CHANNELS
+    private static final Map<String, Function<XSenseDeviceState, State>> DEVICE_CHANNELS = Map.of(CHANNEL_BATTERY,
+            state -> toState(state.battery(),
+                    level -> new DecimalType(Math.round(level * 100f / XSenseDeviceState.MAX_LEVEL))),
+            CHANNEL_LOW_BATTERY, state -> toState(state.battery(), level -> OnOffType.from(level <= LOW_BATTERY_LEVEL)),
+            CHANNEL_SIGNAL, state -> toState(state.signal(), DecimalType::new));
 
     // Written in initialize(), read via getDeviceSn() from the station handler's update path
     private volatile XSenseDeviceConfiguration config = new XSenseDeviceConfiguration();
@@ -213,6 +224,7 @@ public class XSenseSensorHandler extends BaseThingHandler {
             }
         }
         channels.forEach((channelId, value) -> updateChannel(channelId, value.apply(state)));
+        DEVICE_CHANNELS.forEach((channelId, value) -> updateChannel(channelId, value.apply(state)));
         return true;
     }
 

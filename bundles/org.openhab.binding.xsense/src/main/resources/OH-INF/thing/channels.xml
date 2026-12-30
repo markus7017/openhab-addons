@@ -13,6 +13,16 @@
 		</channels>
 	</channel-group-type>
 
+	<channel-group-type id="device">
+		<label>Device Status</label>
+		<description>General device status information.</description>
+		<channels>
+			<channel id="battery" typeId="system.battery-level"/>
+			<channel id="lowBattery" typeId="system.low-battery"/>
+			<channel id="signal" typeId="signal"/>
+		</channels>
+	</channel-group-type>
+
 	<channel-group-type id="alarm-smoke">
 		<label>Alarm</label>
 		<description>Alarm status of the detector.</description>
@@ -36,6 +46,18 @@
 		<description>JSON describing where this thing belongs in the account/home/station/device hierarchy, e.g.
 			{"account":"a03c377df2","home":{"id":"h1","name":"Home"},"station":{"sn":"SN1","name":"Hall"}}.</description>
 		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="signal">
+		<item-type>Number</item-type>
+		<label>Signal Strength</label>
+		<description>RF signal strength between sensor and base station (0-3).</description>
+		<category>QualityOfService</category>
+		<tags>
+			<point>Measurement</point>
+			<property>SignalStrength</property>
+		</tags>
+		<state readOnly="true" min="0" max="3" pattern="%d"/>
 	</channel-type>
 
 	<channel-type id="smoke-alarm">
