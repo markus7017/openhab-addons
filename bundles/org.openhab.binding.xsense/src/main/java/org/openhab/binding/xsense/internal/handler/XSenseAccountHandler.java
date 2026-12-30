@@ -33,6 +33,7 @@ import org.openhab.binding.xsense.internal.XSenseBindingConstants;
 import org.openhab.binding.xsense.internal.api.XSenseApiClient;
 import org.openhab.binding.xsense.internal.api.XSenseApiException;
 import org.openhab.binding.xsense.internal.api.XSenseDtoUtil;
+import org.openhab.binding.xsense.internal.api.XSenseSafeMode;
 import org.openhab.binding.xsense.internal.api.XSenseShadowRequests;
 import org.openhab.binding.xsense.internal.api.XSenseShadowRequests.ShadowUpdate;
 import org.openhab.binding.xsense.internal.api.XSenseStationShadow;
@@ -316,10 +317,24 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
     }
 
     /**
+     * Requests a new safe mode (arm/disarm) for a base station by writing the appMode device
+     * shadow through the AWS IoT REST API, the same request the X-Sense app issues. The new state
+     * is not applied optimistically; it is confirmed by the next inventory poll.
+     *
+     * @param house the house the station belongs to (provides the AWS IoT region)
+     * @param stationSn serial number of the station
+     * @param mode the requested safe mode
+     * @throws XSenseApiException if the house lacks the AWS IoT region or the request fails
+     */
+    public void setStationSafeMode(House house, String stationSn, XSenseSafeMode mode) throws XSenseApiException {
+        writeShadow(house, stationSn, XSenseShadowRequests.appMode(mode, stationSn, apiClient.getUserId()));
+    }
+
+    /**
      * Requests muting an active alarm on a device by writing its mute device shadow through the
-     * AWS IoT REST API, the same request the X-Sense app issues. The mute request targets the
-     * parent station's AWS IoT thing (per-device mute has no separate shadow thing) and is not
-     * applied optimistically.
+     * AWS IoT REST API, the same request the X-Sense app issues. Like {@link #setStationSafeMode},
+     * the mute request targets the parent station's AWS IoT thing (per-device mute has no separate
+     * shadow thing) and is not applied optimistically.
      *
      * @param house the house the station belongs to (provides the AWS IoT region)
      * @param stationSn serial number of the parent station

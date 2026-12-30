@@ -110,7 +110,7 @@ public class XSenseApiDto {
         /** Station model code, e.g. "SBS50". */
         public @Nullable String category;
         public @Nullable String roomId;
-        /** Security mode of the station: "Disarmed", "Home" or "Away". */
+        /** Security mode of the station: "Disarmed", "Home" or "Away" (see XSenseSafeMode). */
         public @Nullable String safeMode;
         /** Online state of the station: 1 = online, other values (or null) = offline/unknown. */
         public @Nullable Integer onLine;

@@ -22,9 +22,12 @@ import java.util.Map;
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.openhab.binding.xsense.internal.api.XSenseApiException;
+import org.openhab.binding.xsense.internal.api.XSenseSafeMode;
 import org.openhab.binding.xsense.internal.api.dto.XSenseApiDto.House;
 import org.openhab.core.config.core.Configuration;
 import org.openhab.core.library.types.OnOffType;
+import org.openhab.core.library.types.StringType;
 import org.openhab.core.thing.Bridge;
 import org.openhab.core.thing.ChannelUID;
 import org.openhab.core.thing.Thing;
@@ -38,7 +41,7 @@ import org.openhab.core.thing.binding.builder.ChannelBuilder;
 import org.openhab.core.thing.binding.builder.ThingBuilder;
 
 /**
- * Tests the mute commands from the channel to the account handler.
+ * Tests the arm/disarm and mute commands from the channel to the account handler.
  *
  * @author Markus Michels - Initial contribution
  */
@@ -48,6 +51,7 @@ public class XSenseCommandTest {
     private static final int TIMEOUT_MS = 10_000;
     private static final ThingUID HOME_UID = new ThingUID(BINDING_ID, "home", "h1");
     private static final ThingUID STATION_UID = new ThingUID(BINDING_ID, "station", "SN1");
+    private static final ChannelUID SAFE_MODE = new ChannelUID(STATION_UID, CHANNEL_SAFE_MODE);
 
     private final House house = new House();
     private final XSenseAccountHandler accountHandler = mock(XSenseAccountHandler.class);
@@ -90,6 +94,28 @@ public class XSenseCommandTest {
         Thing thing = mock(Thing.class);
         when(thing.getHandler()).thenReturn(handler);
         return thing;
+    }
+
+    @Test
+    public void safeModeIsSentAndConfirmedByARefresh() throws Exception {
+        stationHandler.handleCommand(SAFE_MODE, new StringType("away"));
+
+        verify(homeHandler, timeout(TIMEOUT_MS)).requestRefresh();
+        verify(accountHandler).setStationSafeMode(house, "SN1", XSenseSafeMode.AWAY);
+    }
+
+    @Test
+    public void stationAcceptsCommandsAfterAFailedOne() throws Exception {
+        doThrow(new XSenseApiException("rejected")).when(accountHandler).setStationSafeMode(house, "SN1",
+                XSenseSafeMode.AWAY);
+        stationHandler.handleCommand(SAFE_MODE, new StringType("Away"));
+        verify(accountHandler, timeout(TIMEOUT_MS)).setStationSafeMode(house, "SN1", XSenseSafeMode.AWAY);
+
+        stationHandler.handleCommand(SAFE_MODE, new StringType("Home"));
+
+        // Only the accepted command is followed by a refresh
+        verify(homeHandler, timeout(TIMEOUT_MS)).requestRefresh();
+        verify(accountHandler).setStationSafeMode(house, "SN1", XSenseSafeMode.HOME);
     }
 
     @Test

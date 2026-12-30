@@ -28,6 +28,15 @@ import org.openhab.binding.xsense.internal.api.XSenseShadowRequests.ShadowUpdate
 @NonNullByDefault
 public class XSenseShadowRequestsTest {
 
+    @Test
+    public void appModeMatchesAppPayloadVerbatim() {
+        assertEquals(
+                new ShadowUpdate("2nd_appmode", "{\"state\":{\"desired\":{\"shadow\":\"appMode\",\"safeMode\":\"Away\","
+                        + "\"stationSN\":\"12345678\",\"source\":\"1\",\"forceArm\":\"0\",\"userId\":\"user-abc\","
+                        + "\"userParam\":\"source=1\"}}}"),
+                XSenseShadowRequests.appMode(XSenseSafeMode.AWAY, "12345678", "user-abc"));
+    }
+
     @ParameterizedTest
     @CsvSource(quoteCharacter = '`', value = { //
             "XS01-M,2nd_appmute,appMute,``", //
