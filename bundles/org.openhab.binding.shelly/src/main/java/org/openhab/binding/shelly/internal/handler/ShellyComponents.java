@@ -906,7 +906,7 @@ public class ShellyComponents {
             }
             updated |= ShellyComponentBattery.updateExtChannels(thingHandler, sdata);
 
-            if (sdata.motion != null) { // Shelly Sense
+            if (sdata.motion != null) { // Shelly Sense, Wall Display XL
                 updated |= thingHandler.updateChannel(CHANNEL_GROUP_SENSOR, CHANNEL_SENSOR_MOTION,
                         getOnOff(sdata.motion));
             }

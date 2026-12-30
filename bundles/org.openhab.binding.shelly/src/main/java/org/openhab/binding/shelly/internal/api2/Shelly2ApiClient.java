@@ -83,6 +83,7 @@ import org.openhab.binding.shelly.internal.api2.dto.Shelly2StatusJsonDTO.Shelly2
 import org.openhab.binding.shelly.internal.api2.dto.Shelly2StatusJsonDTO.Shelly2DeviceStatus.Shelly2DeviceStatusResult.Shelly2DeviceStatusFlood;
 import org.openhab.binding.shelly.internal.api2.dto.Shelly2StatusJsonDTO.Shelly2DeviceStatus.Shelly2DeviceStatusResult.Shelly2DeviceStatusHumidity;
 import org.openhab.binding.shelly.internal.api2.dto.Shelly2StatusJsonDTO.Shelly2DeviceStatus.Shelly2DeviceStatusResult.Shelly2DeviceStatusIlluminance;
+import org.openhab.binding.shelly.internal.api2.dto.Shelly2StatusJsonDTO.Shelly2DeviceStatus.Shelly2DeviceStatusResult.Shelly2DeviceStatusMotion;
 import org.openhab.binding.shelly.internal.api2.dto.Shelly2StatusJsonDTO.Shelly2DeviceStatus.Shelly2DeviceStatusResult.Shelly2DeviceStatusPower;
 import org.openhab.binding.shelly.internal.api2.dto.Shelly2StatusJsonDTO.Shelly2DeviceStatus.Shelly2DeviceStatusResult.Shelly2DeviceStatusSmoke;
 import org.openhab.binding.shelly.internal.api2.dto.Shelly2StatusJsonDTO.Shelly2DeviceStatus.Shelly2DeviceStatusResult.Shelly2DeviceStatusTempId;
@@ -732,6 +733,7 @@ public class Shelly2ApiClient extends ShellyHttpClient implements ShellyDiscover
         updateHumidityStatus(sensorData, result.humidity0);
         updateTemperatureStatus(sensorData, result.temperature0);
         updateIlluminanceStatus(sensorData, result.illuminance0);
+        updateMotionStatus(sensorData, result.motion0);
         // presence/objectCount are not part of the aggregate status; they're polled separately via
         // PresenceZone.GetStatus (see Shelly2ApiRpc#getStatus) and pushed live via NotifyEvent.
         updateSmokeStatus(sensorData, result.smoke0);
@@ -1792,6 +1794,12 @@ public class Shelly2ApiClient extends ShellyHttpClient implements ShellyDiscover
         sdata.lux.isValid = true;
         sdata.lux.value = value.lux;
         sdata.lux.illumination = getString(value.illumination);
+    }
+
+    private void updateMotionStatus(ShellyStatusSensor sdata, @Nullable Shelly2DeviceStatusMotion value) {
+        if (value != null && value.motion != null) {
+            sdata.motion = value.motion;
+        }
     }
 
     protected void updatePresenceStatus(ShellyStatusSensor sdata, @Nullable Shelly2StatusPresence zone) {

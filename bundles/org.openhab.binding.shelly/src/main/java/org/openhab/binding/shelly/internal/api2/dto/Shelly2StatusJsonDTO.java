@@ -95,6 +95,11 @@ public class Shelly2StatusJsonDTO {
                 public @Nullable String illumination;
             }
 
+            public class Shelly2DeviceStatusMotion {
+                public @Nullable Integer id;
+                public @Nullable Boolean motion;
+            }
+
             public class Shelly2DeviceStatusTempId extends Shelly2DeviceStatusTemp {
                 public @Nullable Integer id;
             }
@@ -232,6 +237,9 @@ public class Shelly2StatusJsonDTO {
 
             @SerializedName("illuminance:0")
             public @Nullable Shelly2DeviceStatusIlluminance illuminance0;
+
+            @SerializedName("motion:0")
+            public @Nullable Shelly2DeviceStatusMotion motion0;
 
             @SerializedName("smoke:0")
             public @Nullable Shelly2DeviceStatusSmoke smoke0;

@@ -2757,6 +2757,7 @@ end
 | sensors | temperature        | Number   | yes       | Temperature reported by the integrated sensor                                     |
 |         | humidity           | Number   | yes       | Relative Humidity in percent reported by the integrated sensor                    |
 |         | lux                | Number   | yes       | Brightness in Lux reported by the integrated sensor                               |
+|         | motion             | Switch   | yes       | ON: Motion was detected by the integrated sensor (Wall Display XL)                |
 |         | lastUpdate         | DateTime | yes       | Timestamp of the last update (any sensor value changed)                           |
 |         | batteryLevel       | Number   | yes       | Battery level of an attached battery-operated sensor in percent                   |
 |         | lowBattery         | Switch   | yes       | ON: Battery of the attached sensor is low                                         |
