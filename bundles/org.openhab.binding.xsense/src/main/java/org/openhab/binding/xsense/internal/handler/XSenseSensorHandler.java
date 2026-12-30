@@ -12,17 +12,19 @@
  */
 package org.openhab.binding.xsense.internal.handler;
 
-import static org.openhab.binding.xsense.internal.XSenseBindingConstants.CHANNEL_PATH;
+import static org.openhab.binding.xsense.internal.XSenseBindingConstants.*;
 
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
-import org.openhab.binding.xsense.internal.XSenseBindingConstants;
 import org.openhab.binding.xsense.internal.api.dto.XSenseApiDto.Device;
 import org.openhab.binding.xsense.internal.config.XSenseDeviceConfiguration;
+import org.openhab.binding.xsense.internal.mqtt.XSenseLocalState;
+import org.openhab.core.library.types.OnOffType;
 import org.openhab.core.library.types.StringType;
 import org.openhab.core.thing.Bridge;
 import org.openhab.core.thing.Channel;
@@ -35,10 +37,12 @@ import org.openhab.core.thing.binding.BaseThingHandler;
 import org.openhab.core.types.Command;
 import org.openhab.core.types.RefreshType;
 import org.openhab.core.types.State;
+import org.openhab.core.types.UnDefType;
 
 /**
  * The {@link XSenseSensorHandler} represents a sensor attached to an X-Sense base station (smoke
  * or water leak detector). It maintains the thing status and properties from the cloud inventory.
+ * A smoke detector is also updated from the local MQTT broker.
  *
  * @author Markus Michels - Initial contribution
  */
@@ -49,6 +53,12 @@ public class XSenseSensorHandler extends BaseThingHandler {
     private volatile XSenseDeviceConfiguration config = new XSenseDeviceConfiguration();
     private final XSenseChannelState channelState = new XSenseChannelState();
     private final XSenseChannelLabeler labeler = new XSenseChannelLabeler();
+    // Inventory, local state and bridge status arrive on different threads and all decide on the status
+    private final Object statusLock = new Object();
+    // Guarded by statusLock
+    private XSenseLocalState localState = XSenseLocalState.UNKNOWN;
+    // Guarded by statusLock. ONLINE according to the last inventory, null without
+    private @Nullable ThingStatus inventoryStatus;
 
     public XSenseSensorHandler(Thing thing) {
         super(thing);
@@ -58,16 +68,22 @@ public class XSenseSensorHandler extends BaseThingHandler {
     public void initialize() {
         config = getConfigAs(XSenseDeviceConfiguration.class);
         if (config.deviceSn.isBlank()) {
-            updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "@text/offline.config-error-device-sn");
+            updateStatusWithoutInventory(ThingStatusDetail.CONFIGURATION_ERROR, "@text/offline.config-error-device-sn");
             return;
         }
         Bridge bridge = getBridge();
         if (bridge != null && bridge.getStatus() == ThingStatus.OFFLINE) {
-            updateStatus(ThingStatusDetail.BRIDGE_OFFLINE);
-            return;
+            updateStatusWithoutInventory(ThingStatusDetail.BRIDGE_OFFLINE, null);
+        } else {
+            synchronized (statusLock) {
+                inventoryStatus = null;
+                updateStatus(ThingStatus.UNKNOWN);
+            }
+            requestRefresh();
         }
-        updateStatus(ThingStatus.UNKNOWN);
-        requestRefresh();
+        if (isSmokeDetector() && bridge != null && bridge.getHandler() instanceof XSenseStationHandler station) {
+            station.updateLocalDetectors();
+        }
     }
 
     @Override
@@ -99,7 +115,7 @@ public class XSenseSensorHandler extends BaseThingHandler {
                 requestRefresh();
             }
         } else {
-            updateStatus(ThingStatusDetail.BRIDGE_OFFLINE);
+            updateStatusWithoutInventory(ThingStatusDetail.BRIDGE_OFFLINE, null);
         }
     }
 
@@ -117,14 +133,73 @@ public class XSenseSensorHandler extends BaseThingHandler {
      */
     public void updateFromInventory(@Nullable Device device, XSensePath stationPath) {
         if (device == null) {
-            updateStatus(ThingStatusDetail.GONE, "@text/offline.device-not-found");
+            updateStatusWithoutInventory(ThingStatusDetail.GONE, "@text/offline.device-not-found");
             return;
         }
         XSensePath path = stationPath.withDevice(config.deviceSn, device.deviceName);
         updateProperties(device, path);
         applyChannelLabels(device.deviceName);
-        updateStatus(ThingStatus.ONLINE);
         updateChannel(CHANNEL_PATH, new StringType(path.toJson()));
+        updateInventoryStatus(ThingStatus.ONLINE);
+    }
+
+    boolean isSmokeDetector() {
+        return THING_TYPE_SMOKE.equals(getThing().getThingTypeUID());
+    }
+
+    /**
+     * Applies the state a smoke detector reports through the local MQTT broker. The alarm is published regardless of
+     * the thing status, because the broker may be reachable while the cloud is not.
+     */
+    void updateLocalState(XSenseLocalState state) {
+        synchronized (statusLock) {
+            if (state.equals(XSenseLocalState.UNKNOWN) && localState.equals(XSenseLocalState.UNKNOWN)) {
+                // Local MQTT is not used or has not reported anything yet
+                return;
+            }
+            boolean onlineChanged = !Objects.equals(localState.online(), state.online());
+            localState = state;
+            Boolean alarm = state.smokeAlarm();
+            updateChannel(CHANNEL_ALARM_SMOKE, alarm == null ? UnDefType.UNDEF : OnOffType.from(alarm));
+            if (onlineChanged) {
+                updateConnectionStatus();
+            }
+        }
+    }
+
+    private void updateInventoryStatus(ThingStatus status) {
+        synchronized (statusLock) {
+            inventoryStatus = status;
+            updateConnectionStatus();
+        }
+    }
+
+    /**
+     * Sets a status that takes precedence over the connection state until the next inventory.
+     */
+    private void updateStatusWithoutInventory(ThingStatusDetail detail, @Nullable String description) {
+        synchronized (statusLock) {
+            inventoryStatus = null;
+            updateStatus(detail, description);
+        }
+    }
+
+    // Called with statusLock held
+    private void updateConnectionStatus() {
+        ThingStatus status = inventoryStatus;
+        if (status == null) {
+            return;
+        }
+        // The local value is newer than the one of the last poll
+        Boolean online = localState.online();
+        if (online != null) {
+            status = online ? ThingStatus.ONLINE : ThingStatus.OFFLINE;
+        }
+        if (status == ThingStatus.OFFLINE) {
+            updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, "@text/offline.device-offline");
+        } else {
+            updateStatus(status);
+        }
     }
 
     private void applyChannelLabels(@Nullable String name) {
@@ -144,13 +219,13 @@ public class XSenseSensorHandler extends BaseThingHandler {
         }
         String roomName = device.roomName;
         if (roomName != null) {
-            properties.put(XSenseBindingConstants.PROPERTY_ROOM_NAME, roomName);
-        } else if (getThing().getProperties().containsKey(XSenseBindingConstants.PROPERTY_ROOM_NAME)) {
-            updateProperty(XSenseBindingConstants.PROPERTY_ROOM_NAME, null);
+            properties.put(PROPERTY_ROOM_NAME, roomName);
+        } else if (getThing().getProperties().containsKey(PROPERTY_ROOM_NAME)) {
+            updateProperty(PROPERTY_ROOM_NAME, null);
         }
         properties.put(Thing.PROPERTY_SERIAL_NUMBER, config.deviceSn);
         properties.put(Thing.PROPERTY_VENDOR, "X-Sense");
-        properties.put(XSenseBindingConstants.PROPERTY_UNIQUE_ID, path.getUniqueId());
+        properties.put(PROPERTY_UNIQUE_ID, path.getUniqueId());
         updateProperties(properties);
     }
 

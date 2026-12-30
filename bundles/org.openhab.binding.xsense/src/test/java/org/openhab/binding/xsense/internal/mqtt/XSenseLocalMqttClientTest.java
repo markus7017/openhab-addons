@@ -1,0 +1,386 @@
+/*
+ * Copyright (c) 2010-2026 Contributors to the openHAB project
+ *
+ * See the NOTICE file(s) distributed with this work for additional
+ * information.
+ *
+ * This program and the accompanying materials are made available under the
+ * terms of the Eclipse Public License 2.0 which is available at
+ * http://www.eclipse.org/legal/epl-2.0
+ *
+ * SPDX-License-Identifier: EPL-2.0
+ */
+package org.openhab.binding.xsense.internal.mqtt;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
+
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.stream.Stream;
+
+import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jdt.annotation.Nullable;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.InOrder;
+import org.openhab.binding.xsense.internal.config.XSenseMqttConfiguration;
+import org.openhab.binding.xsense.internal.mqtt.XSenseLocalMqttClient.Detector;
+import org.openhab.core.io.transport.mqtt.MqttBrokerConnection;
+import org.openhab.core.io.transport.mqtt.MqttConnectionState;
+
+/**
+ * Tests the {@link XSenseLocalMqttClient} with the topics and payloads an SBS50 publishes, without a broker.
+ *
+ * @author Markus Michels - Initial contribution
+ */
+@NonNullByDefault
+public class XSenseLocalMqttClientTest {
+
+    private static final String STATION = "0A1B2C3D";
+    private static final String DETECTOR = "00000003";
+    private static final String NODE = "homeassistant/binary_sensor/SBS500A1B2C3D_00000003/SBS500A1B2C3D_00000003_";
+    private static final String ONLINE_TOPIC = NODE + "online/state";
+    private static final String ALARM_TOPIC = NODE + "smokealarm/state";
+    private static final String AVAILABILITY_TOPIC = "xsense/sbs50/SBS500A1B2C3D/availability";
+
+    private static final XSenseLocalState ALARM = new XSenseLocalState(true, true);
+    private static final XSenseLocalState NO_ALARM = new XSenseLocalState(true, false);
+
+    private final MqttBrokerConnection connection = mock(MqttBrokerConnection.class);
+    private final ScheduledExecutorService scheduler = mock(ScheduledExecutorService.class);
+    private final ScheduledFuture<?> expiryJob = mock(ScheduledFuture.class);
+    private final Runnable listener = mock(Runnable.class);
+    private final AtomicLong time = new AtomicLong();
+    private @Nullable XSenseLocalMqttClient createdClient;
+
+    @BeforeEach
+    public void setUp() {
+        doReturn(expiryJob).when(scheduler).scheduleWithFixedDelay(any(), anyLong(), anyLong(), any());
+        createdClient = new XSenseLocalMqttClient(connection, scheduler, listener, time::get);
+    }
+
+    private XSenseLocalMqttClient client() {
+        XSenseLocalMqttClient client = createdClient;
+        assertNotNull(client);
+        return client;
+    }
+
+    private void connectWithDetector() {
+        client().start();
+        client().setDetectors(detectors(STATION, DETECTOR));
+        connectionState(MqttConnectionState.CONNECTED);
+    }
+
+    private void connectionState(MqttConnectionState state) {
+        when(connection.connectionState()).thenReturn(state);
+        client().connectionStateChanged(state, null);
+    }
+
+    private void receive(String topic, String payload) {
+        client().processMessage(topic, payload.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private void receiveStatus(String topic, String status) {
+        receive(topic, "{\n\t\"status\":\t\"" + status + "\"\n}");
+    }
+
+    /** Receives the retained reports and their repetition by the base station. */
+    private void receiveAll(String online, String alarm) {
+        receiveOnce(online, alarm);
+        time.addAndGet(TimeUnit.SECONDS.toNanos(XSenseLocalMqttClient.RETAINED_DELIVERY_SEC));
+        receiveOnce(online, alarm);
+    }
+
+    private void receiveOnce(String online, String alarm) {
+        receive(AVAILABILITY_TOPIC, "online");
+        receiveStatus(ONLINE_TOPIC, online);
+        receiveStatus(ALARM_TOPIC, alarm);
+    }
+
+    private XSenseLocalState state() {
+        return client().getState(new Detector(STATION, DETECTOR));
+    }
+
+    private static List<Detector> detectors(String stationSn, String... deviceSns) {
+        return Stream.of(deviceSns).map(deviceSn -> new Detector(stationSn, deviceSn)).toList();
+    }
+
+    @Test
+    public void alarmIsRaisedAndCleared() {
+        connectWithDetector();
+        assertEquals(XSenseLocalState.UNKNOWN, state());
+
+        receiveAll("Online", "Cleared");
+        assertEquals(NO_ALARM, state());
+
+        clearInvocations(listener);
+        receiveStatus(ALARM_TOPIC, "Detected");
+        assertEquals(ALARM, state());
+        verify(listener).run();
+
+        receiveStatus(ALARM_TOPIC, "Cleared");
+        assertEquals(NO_ALARM, state());
+    }
+
+    @Test
+    public void noAlarmRequiresAConnectedDetector() {
+        connectWithDetector();
+        receiveStatus(ALARM_TOPIC, "Detected");
+        receiveStatus(ALARM_TOPIC, "Cleared");
+        assertEquals(XSenseLocalState.UNKNOWN, state());
+
+        receiveStatus(ONLINE_TOPIC, "Offline");
+        receiveStatus(ONLINE_TOPIC, "Online");
+        assertEquals(XSenseLocalState.UNKNOWN, state());
+
+        receive(AVAILABILITY_TOPIC, "online");
+        assertEquals(NO_ALARM, state());
+
+        receiveStatus(ONLINE_TOPIC, "Offline");
+        assertEquals(new XSenseLocalState(false, null), state());
+    }
+
+    @Test
+    public void alarmIsKeptWhenTheDetectorIsLost() {
+        connectWithDetector();
+        receiveAll("Offline", "Detected");
+
+        assertEquals(new XSenseLocalState(false, true), state());
+    }
+
+    @Test
+    public void stateIsUnknownWhileTheStationIsOffline() {
+        connectWithDetector();
+        receiveAll("Online", "Detected");
+
+        receive(AVAILABILITY_TOPIC, "offline");
+        assertEquals(XSenseLocalState.UNKNOWN, state());
+
+        receive(AVAILABILITY_TOPIC, "online");
+        assertEquals(new XSenseLocalState(null, true), state());
+    }
+
+    @Test
+    public void retainedReportsOnlyRaiseTheAlarm() {
+        connectWithDetector();
+        receiveOnce("Online", "Cleared");
+        assertEquals(XSenseLocalState.UNKNOWN, state());
+        // Overlapping subscriptions of the transport deliver a retained message twice
+        receiveOnce("Online", "Cleared");
+        assertEquals(XSenseLocalState.UNKNOWN, state());
+
+        receiveAll("Online", "Cleared");
+        assertEquals(NO_ALARM, state());
+
+        connectionState(MqttConnectionState.DISCONNECTED);
+        connectionState(MqttConnectionState.CONNECTED);
+        receiveOnce("Online", "Detected");
+        assertEquals(new XSenseLocalState(null, true), state());
+        receiveStatus(ONLINE_TOPIC, "Offline");
+        receiveOnce("Online", "Cleared");
+        assertEquals(NO_ALARM, state(), "a changed report is a live one");
+    }
+
+    @Test
+    public void allClearFromBeforeAnOutageOfTheStationIsNotUsed() {
+        client().setDetectors(Stream
+                .concat(detectors(STATION, DETECTOR).stream(), detectors("0A1B2C3E", DETECTOR).stream()).toList());
+        connectionState(MqttConnectionState.CONNECTED);
+        receiveAll("Online", "Cleared");
+        receive("xsense/sbs50/SBS500A1B2C3E/availability", "offline");
+        assertEquals(NO_ALARM, state(), "other station");
+
+        receive(AVAILABILITY_TOPIC, "offline");
+        receive(AVAILABILITY_TOPIC, "online");
+        assertEquals(XSenseLocalState.UNKNOWN, state());
+
+        receiveAll("Online", "Cleared");
+        assertEquals(NO_ALARM, state());
+    }
+
+    @Test
+    public void alarmIsReportedWhenTheBrokerRejectsAnotherSubscription() {
+        client().start();
+        client().setDetectors(detectors(STATION, DETECTOR));
+        // The transport doesn't call the observer then
+        when(connection.connectionState()).thenReturn(MqttConnectionState.CONNECTED);
+
+        receiveStatus(ALARM_TOPIC, "Detected");
+        assertTrue(client().isConnected());
+        assertEquals(new XSenseLocalState(null, true), state());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "", "Cleared", "null", "[]", "{", "{\"status\":null}", "{\"status\":{}}",
+            "{\"status\":\"cleared?\"}", "{\"state\":\"Cleared\"}" })
+    public void unusablePayloadMakesTheAlarmUnknown(String payload) {
+        connectWithDetector();
+        receiveAll("Online", "Cleared");
+
+        receive(ALARM_TOPIC, payload);
+        assertEquals(new XSenseLocalState(true, null), state());
+    }
+
+    @Test
+    public void oversizedPayloadIsNotParsed() {
+        connectWithDetector();
+        receiveAll("Online", "Cleared");
+
+        receive(ALARM_TOPIC, "{\"status\":\"Cleared\"}" + " ".repeat(XSenseLocalMqttClient.MAX_PAYLOAD_BYTES));
+        assertEquals(new XSenseLocalState(true, null), state());
+    }
+
+    @Test
+    public void reportsExpire() {
+        connectWithDetector();
+        receiveAll("Online", "Cleared");
+
+        time.addAndGet(TimeUnit.MINUTES.toNanos(XSenseLocalMqttClient.REPORT_VALIDITY_MIN) - 1);
+        assertEquals(NO_ALARM, state());
+        time.incrementAndGet();
+        assertEquals(XSenseLocalState.UNKNOWN, state());
+
+        receiveAll("Online", "Detected");
+        assertEquals(ALARM, state());
+    }
+
+    @Test
+    public void stateIsUnknownUntilTheBrokerSendsItAgain() {
+        connectWithDetector();
+        receiveAll("Online", "Cleared");
+
+        connectionState(MqttConnectionState.DISCONNECTED);
+        assertFalse(client().isConnected());
+        assertEquals(XSenseLocalState.UNKNOWN, state());
+
+        connectionState(MqttConnectionState.CONNECTED);
+        assertEquals(XSenseLocalState.UNKNOWN, state());
+        receiveAll("Online", "Detected");
+        assertTrue(client().isConnected());
+        assertEquals(ALARM, state());
+    }
+
+    @Test
+    public void subscriptionsFollowTheDetectors() {
+        client().setDetectors(detectors(STATION, DETECTOR));
+        client().setDetectors(detectors(STATION, DETECTOR));
+        verify(connection).subscribe(AVAILABILITY_TOPIC, client());
+        verify(connection).subscribe(ONLINE_TOPIC, client());
+        verify(connection).subscribe(ALARM_TOPIC, client());
+        verifyNoMoreInteractions(connection);
+
+        client().setDetectors(detectors(STATION, "00000004"));
+        verify(connection).unsubscribe(ONLINE_TOPIC, client());
+        verify(connection).unsubscribe(ALARM_TOPIC, client());
+        verify(connection, never()).unsubscribe(AVAILABILITY_TOPIC, client());
+
+        connectionState(MqttConnectionState.CONNECTED);
+        receiveAll("Online", "Detected");
+        assertEquals(XSenseLocalState.UNKNOWN, state());
+    }
+
+    @Test
+    public void unusableSerialNumbersAreNotSubscribed() {
+        client().setDetectors(detectors(STATION, "#", "a/b", "+", ""));
+        client().setDetectors(detectors("0A/#", DETECTOR));
+
+        verifyNoInteractions(connection);
+    }
+
+    @Test
+    public void nothingIsReportedAfterClose() {
+        connectWithDetector();
+        receiveAll("Online", "Detected");
+        clearInvocations(listener, connection);
+
+        client().close();
+        InOrder order = inOrder(connection);
+        order.verify(connection).removeConnectionObserver(client());
+        order.verify(connection).stop();
+        verify(expiryJob).cancel(false);
+
+        receiveStatus(ALARM_TOPIC, "Cleared");
+        client().setDetectors(detectors(STATION, "00000004"));
+        verifyNoInteractions(listener);
+        verify(connection, never()).subscribe(any(), any());
+        assertFalse(client().isConnected());
+        assertEquals(XSenseLocalState.UNKNOWN, state());
+    }
+
+    @ParameterizedTest
+    @EnumSource(names = { "CONNECTED", "DISCONNECTED" })
+    public void closeDuringAConnectionAttemptStopsTheConnectionAfterIt(MqttConnectionState result) {
+        client().start();
+        client().setDetectors(detectors(STATION, DETECTOR));
+        connectionState(MqttConnectionState.CONNECTING);
+        clearInvocations(listener);
+
+        client().close();
+        verify(connection, never()).stop();
+        // Otherwise the transport doesn't report the connection if the broker rejects a subscription
+        verify(connection).unsubscribe(ALARM_TOPIC, client());
+
+        connectionState(result);
+        InOrder order = inOrder(connection);
+        order.verify(connection).removeConnectionObserver(client());
+        order.verify(connection).stop();
+        verifyNoInteractions(listener);
+    }
+
+    @Test
+    public void closeStopsTheConnectionWhenTheAttemptEndsMeanwhile() {
+        client().start();
+        client().setDetectors(detectors(STATION, DETECTOR));
+        connectionState(MqttConnectionState.CONNECTING);
+        // The transport ended the attempt with the topics still registered, and a rejected subscription prevents the
+        // call
+        doAnswer(invocation -> {
+            when(connection.connectionState()).thenReturn(MqttConnectionState.CONNECTED);
+            return null;
+        }).when(connection).unsubscribe(any(), any());
+
+        client().close();
+        verify(connection).stop();
+
+        client().connectionStateChanged(MqttConnectionState.CONNECTED, null);
+        verify(connection, times(1)).stop();
+    }
+
+    @Test
+    public void connectionUsesTheBrokerConfiguration() {
+        MqttBrokerConnection plain = XSenseLocalMqttClient
+                .createConnection(new XSenseMqttConfiguration("broker", 0, "", "", false), scheduler);
+        assertEquals("broker", plain.getHost());
+        assertEquals(1883, plain.getPort());
+        assertNull(plain.getUser());
+
+        MqttBrokerConnection secure = XSenseLocalMqttClient
+                .createConnection(new XSenseMqttConfiguration("broker", 0, "openhab", "secret", true), scheduler);
+        assertTrue(secure.isSecure());
+        assertEquals(8883, secure.getPort());
+        assertTrue(secure.isHostnameValidated());
+        assertEquals(0, secure.getTrustManagers().length, "certificates are not verified");
+        assertEquals("openhab", secure.getUser());
+        assertEquals("secret", secure.getPassword());
+
+        assertEquals(8884, XSenseLocalMqttClient
+                .createConnection(new XSenseMqttConfiguration("broker", 8884, "", "", true), scheduler).getPort());
+    }
+
+    @Test
+    public void connectionsToTheSameBrokerUseDifferentClientIds() {
+        XSenseMqttConfiguration config = new XSenseMqttConfiguration("broker", 0, "", "", false);
+
+        assertNotEquals(XSenseLocalMqttClient.createConnection(config, scheduler).getClientId(),
+                XSenseLocalMqttClient.createConnection(config, scheduler).getClientId());
+    }
+}

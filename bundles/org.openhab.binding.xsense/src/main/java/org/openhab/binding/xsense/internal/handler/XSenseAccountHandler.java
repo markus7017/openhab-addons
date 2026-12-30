@@ -14,12 +14,16 @@ package org.openhab.binding.xsense.internal.handler;
 
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BiConsumer;
 import java.util.function.Supplier;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
@@ -33,14 +37,21 @@ import org.openhab.binding.xsense.internal.api.dto.XSenseApiDto.Station;
 import org.openhab.binding.xsense.internal.api.dto.XSenseApiDto.StationList;
 import org.openhab.binding.xsense.internal.config.XSenseAccountConfiguration;
 import org.openhab.binding.xsense.internal.config.XSenseBindingConfiguration;
+import org.openhab.binding.xsense.internal.config.XSenseMqttConfiguration;
 import org.openhab.binding.xsense.internal.discovery.XSenseCloudDiscoveryService;
+import org.openhab.binding.xsense.internal.mqtt.XSenseLocalMqttClient;
+import org.openhab.binding.xsense.internal.mqtt.XSenseLocalMqttClient.Detector;
+import org.openhab.binding.xsense.internal.mqtt.XSenseLocalState;
 import org.openhab.core.i18n.LocaleProvider;
 import org.openhab.core.i18n.TranslationProvider;
 import org.openhab.core.thing.Bridge;
 import org.openhab.core.thing.ChannelUID;
+import org.openhab.core.thing.Thing;
 import org.openhab.core.thing.ThingStatus;
 import org.openhab.core.thing.ThingStatusDetail;
+import org.openhab.core.thing.ThingStatusInfo;
 import org.openhab.core.thing.binding.BaseBridgeHandler;
+import org.openhab.core.thing.binding.ThingHandler;
 import org.openhab.core.thing.binding.ThingHandlerService;
 import org.openhab.core.types.Command;
 import org.openhab.core.types.RefreshType;
@@ -51,7 +62,8 @@ import org.slf4j.LoggerFactory;
 
 /**
  * The {@link XSenseAccountHandler} manages the connection to the X-Sense cloud account: it owns the
- * API client, performs the login and polls the house/station/device inventory.
+ * API client, performs the login and polls the house/station/device inventory. If a broker is
+ * configured, it also owns the client for the local MQTT output of the base stations.
  *
  * @author Markus Michels - Initial contribution
  */
@@ -98,6 +110,8 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
     private long retryDelay = RETRY_DELAY_MIN_SEC;
 
     private volatile boolean disposed;
+    // Set while a refresh waits for workLock, so a burst of local messages doesn't occupy several threads
+    private final AtomicBoolean descriptionRefreshQueued = new AtomicBoolean();
     // Coalesces refresh requests, e.g. from many child things initializing at the same time
     private final AtomicBoolean refreshQueued = new AtomicBoolean();
     // Taken over by the next refresh that starts, so a refresh already running never answers a scan
@@ -105,6 +119,15 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
     private volatile @Nullable ScheduledFuture<?> pollJob;
     private volatile @Nullable ScheduledFuture<?> reconnectJob;
     private volatile @Nullable CloudDataListener cloudDataListener;
+    // Null without a configured broker. Replaced only while holding localClientLock
+    private volatile @Nullable XSenseLocalMqttClient localClient;
+    // Never held while waiting for workLock, so the local client doesn't depend on a cloud request
+    private final Object localClientLock = new Object();
+    // Guarded by localClientLock. A changed binding configuration may arrive before initialize() or after dispose()
+    private boolean localClientAllowed;
+    // Keeps the order of concurrent updates. Never held while waiting for workLock, so an alarm is not
+    // delayed by a cloud request
+    private final Object localStateLock = new Object();
 
     // Latest inventory snapshot, replaced atomically after each poll
     private volatile Inventory inventory = Inventory.EMPTY;
@@ -129,11 +152,54 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
         disposed = false;
         if (config.email.isBlank() || config.password.isBlank()) {
             updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "@text/offline.config-error-credentials");
+            // The client was closed by dispose(), so its last states are no longer valid
+            updateLocalStates();
             return;
         }
         updateStatus(ThingStatus.UNKNOWN);
         applyLabel();
+        synchronized (localClientLock) {
+            localClientAllowed = true;
+        }
+        restartLocalClient();
         scheduler.execute(this::connect);
+    }
+
+    /**
+     * Applies changed broker settings of the binding configuration. The cloud session is not affected.
+     */
+    public void localMqttConfigurationChanged() {
+        scheduler.execute(this::restartLocalClient);
+    }
+
+    /**
+     * Replaces the client for the local broker by one with the current settings, or only closes it if no broker is
+     * configured or this handler is not active.
+     */
+    private void restartLocalClient() {
+        synchronized (localClientLock) {
+            closeLocalClient();
+            XSenseMqttConfiguration mqttConfig = bindingConfig.get().mqtt;
+            if (localClientAllowed && mqttConfig.isEnabled()) {
+                XSenseLocalMqttClient client = createLocalClient(mqttConfig, this::localStateChanged);
+                localClient = client;
+                client.start();
+            }
+        }
+        updateLocalDetectors();
+        localStateChanged();
+    }
+
+    private void closeLocalClient() {
+        XSenseLocalMqttClient client = localClient;
+        localClient = null;
+        if (client != null) {
+            client.close();
+        }
+    }
+
+    XSenseLocalMqttClient createLocalClient(XSenseMqttConfiguration mqttConfig, Runnable listener) {
+        return new XSenseLocalMqttClient(mqttConfig, scheduler, listener);
     }
 
     /**
@@ -161,6 +227,14 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
         // Not synchronized, so disposal does not wait for an in-flight cloud request; jobs scheduled
         // concurrently re-check the disposed flag after scheduling and cancel themselves.
         disposed = true;
+        synchronized (localClientLock) {
+            localClientAllowed = false;
+            closeLocalClient();
+        }
+        // Sensor handlers stay initialized when the account is disabled and must not keep their local values
+        synchronized (localStateLock) {
+            forEachSmokeDetector((sensor, detector) -> sensor.updateLocalState(XSenseLocalState.UNKNOWN));
+        }
         stopJob(pollJob, true);
         pollJob = null;
         stopJob(reconnectJob, true);
@@ -362,8 +436,9 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
             }
             inventory = new Inventory(List.copyOf(newHouses), Map.copyOf(newStations));
             retryDelay = RETRY_DELAY_MIN_SEC;
-            updateStatus(ThingStatus.ONLINE);
+            updateStatus(ThingStatus.ONLINE, onlineDescription());
             notifyHomeHandlers();
+            updateLocalDetectors();
             CloudDataListener listener = cloudDataListener;
             if (listener != null) {
                 listener.onCloudDataChanged(scanRequested);
@@ -396,6 +471,86 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
                 house -> house.houseId, XSenseHomeHandler::getHouseId,
                 (handler, house) -> handler.updateFromInventory(house,
                         house == null ? null : snapshot.stationsByHouseId.get(house.houseId), getAccountId()));
+    }
+
+    private void localStateChanged() {
+        updateLocalStates();
+        if (isOnlineDescriptionOutdated() && descriptionRefreshQueued.compareAndSet(false, true)) {
+            scheduler.execute(this::refreshOnlineDescription);
+        }
+    }
+
+    /**
+     * Passes the local states to all sensor handlers. Independent of the cloud, so alarms are still
+     * reported while the cloud is not reachable.
+     */
+    private void updateLocalStates() {
+        synchronized (localStateLock) {
+            XSenseLocalMqttClient client = localClient;
+            if (disposed) {
+                return;
+            }
+            forEachSmokeDetector((sensor, detector) -> sensor
+                    .updateLocalState(client == null ? XSenseLocalState.UNKNOWN : client.getState(detector)));
+        }
+    }
+
+    /**
+     * Subscribes to the smoke detectors that exist as things. Based on their configuration instead of the inventory, so
+     * alarms are also received when openHAB starts while the cloud is not reachable.
+     */
+    void updateLocalDetectors() {
+        synchronized (localClientLock) {
+            XSenseLocalMqttClient client = localClient;
+            if (client == null) {
+                return;
+            }
+            Set<Detector> detectors = new HashSet<>();
+            forEachSmokeDetector((sensor, detector) -> detectors.add(detector));
+            client.setDetectors(detectors);
+        }
+        updateLocalStates();
+    }
+
+    private void forEachSmokeDetector(BiConsumer<XSenseSensorHandler, Detector> action) {
+        for (XSenseHomeHandler home : childHandlers(getThing(), XSenseHomeHandler.class)) {
+            for (XSenseStationHandler station : childHandlers(home.getThing(), XSenseStationHandler.class)) {
+                for (XSenseSensorHandler sensor : childHandlers(station.getThing(), XSenseSensorHandler.class)) {
+                    if (sensor.isSmokeDetector()) {
+                        action.accept(sensor, new Detector(station.getStationSn(), sensor.getDeviceSn()));
+                    }
+                }
+            }
+        }
+    }
+
+    private static <H extends ThingHandler> List<H> childHandlers(Bridge bridge, Class<H> handlerType) {
+        return bridge.getThings().stream().map(Thing::getHandler).filter(handlerType::isInstance).map(handlerType::cast)
+                .toList();
+    }
+
+    /**
+     * Returns the hint that the broker is not connected. The account stays online then, because the
+     * cloud still provides the inventory.
+     */
+    private @Nullable String onlineDescription() {
+        XSenseLocalMqttClient client = localClient;
+        return client == null || client.isConnected() ? null : "@text/online.mqtt-disconnected";
+    }
+
+    private boolean isOnlineDescriptionOutdated() {
+        ThingStatusInfo status = getThing().getStatusInfo();
+        return status.getStatus() == ThingStatus.ONLINE
+                && !Objects.equals(status.getDescription(), onlineDescription());
+    }
+
+    private void refreshOnlineDescription() {
+        synchronized (workLock) {
+            descriptionRefreshQueued.set(false);
+            if (!disposed && isOnlineDescriptionOutdated()) {
+                updateStatus(ThingStatus.ONLINE, onlineDescription());
+            }
+        }
     }
 
     /**

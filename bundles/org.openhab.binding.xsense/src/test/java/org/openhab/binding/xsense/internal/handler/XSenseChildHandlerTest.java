@@ -29,7 +29,9 @@ import org.openhab.binding.xsense.internal.api.dto.XSenseApiDto.Device;
 import org.openhab.binding.xsense.internal.api.dto.XSenseApiDto.House;
 import org.openhab.binding.xsense.internal.api.dto.XSenseApiDto.Station;
 import org.openhab.binding.xsense.internal.api.dto.XSenseApiDto.StationList;
+import org.openhab.binding.xsense.internal.mqtt.XSenseLocalState;
 import org.openhab.core.config.core.Configuration;
+import org.openhab.core.library.types.OnOffType;
 import org.openhab.core.library.types.StringType;
 import org.openhab.core.thing.Bridge;
 import org.openhab.core.thing.ChannelUID;
@@ -42,6 +44,7 @@ import org.openhab.core.thing.binding.ThingHandler;
 import org.openhab.core.thing.binding.ThingHandlerCallback;
 import org.openhab.core.thing.binding.builder.BridgeBuilder;
 import org.openhab.core.thing.binding.builder.ThingBuilder;
+import org.openhab.core.types.UnDefType;
 
 /**
  * Tests how the home, station and sensor handlers apply the inventory and follow the bridge status.
@@ -241,6 +244,71 @@ public class XSenseChildHandlerTest {
         device.roomName = null;
         handler.updateFromInventory(device, stationPath);
         assertNull(handler.getThing().getProperties().get(PROPERTY_ROOM_NAME));
+    }
+
+    @Test
+    public void localStateSetsAlarmAndStatusOfASmokeDetector() {
+        ChannelUID alarm = new ChannelUID(SENSOR_UID, CHANNEL_ALARM_SMOKE);
+        XSenseSensorHandler handler = sensorHandler();
+        Device device = new Device();
+        device.deviceSn = "D1";
+        handler.updateFromInventory(device, HOME_PATH);
+        clearInvocations(callback);
+
+        handler.updateLocalState(new XSenseLocalState(true, true));
+        verify(callback).stateUpdated(alarm, OnOffType.ON);
+        assertLastStatus(ThingStatus.ONLINE, ThingStatusDetail.NONE);
+
+        handler.updateLocalState(new XSenseLocalState(true, false));
+        verify(callback).stateUpdated(alarm, OnOffType.OFF);
+
+        handler.updateLocalState(new XSenseLocalState(false, null));
+        verify(callback).stateUpdated(alarm, UnDefType.UNDEF);
+        assertLastStatus(ThingStatus.OFFLINE, ThingStatusDetail.COMMUNICATION_ERROR);
+
+        handler.updateFromInventory(device, HOME_PATH);
+        assertLastStatus(ThingStatus.OFFLINE, ThingStatusDetail.COMMUNICATION_ERROR);
+
+        handler.updateLocalState(XSenseLocalState.UNKNOWN);
+        assertLastStatus(ThingStatus.ONLINE, ThingStatusDetail.NONE);
+    }
+
+    @Test
+    public void localStateKeepsTheStatusOfTheBridgeButReportsTheAlarm() {
+        ChannelUID alarm = new ChannelUID(SENSOR_UID, CHANNEL_ALARM_SMOKE);
+        XSenseSensorHandler handler = sensorHandler();
+        handler.bridgeStatusChanged(new ThingStatusInfo(ThingStatus.OFFLINE, ThingStatusDetail.NONE, null));
+
+        handler.updateLocalState(new XSenseLocalState(true, true));
+
+        verify(callback).stateUpdated(alarm, OnOffType.ON);
+        assertLastStatus(ThingStatus.OFFLINE, ThingStatusDetail.BRIDGE_OFFLINE);
+    }
+
+    @Test
+    public void unusedLocalMqttChangesNothing() {
+        sensorHandler().updateLocalState(XSenseLocalState.UNKNOWN);
+
+        verify(callback, never()).stateUpdated(any(), any());
+        verify(callback, never()).statusUpdated(any(), any());
+    }
+
+    @Test
+    public void detectorsAreRegisteredEvenWhenTheCloudIsOffline() {
+        XSenseHomeHandler home = mock(XSenseHomeHandler.class);
+        when(home.getAccountHandler()).thenReturn(accountHandler);
+        when(parent.getStatus()).thenReturn(ThingStatus.OFFLINE);
+        when(parent.getHandler()).thenReturn(home);
+        XSenseStationHandler station = stationHandler();
+        station.initialize();
+        verify(accountHandler).updateLocalDetectors();
+
+        when(parent.getHandler()).thenReturn(station);
+        Bridge homeThing = mock(Bridge.class);
+        when(homeThing.getHandler()).thenReturn(home);
+        when(callback.getBridge(HOME_UID)).thenReturn(homeThing);
+        sensorHandler().initialize();
+        verify(accountHandler, times(2)).updateLocalDetectors();
     }
 
     private static House house() {

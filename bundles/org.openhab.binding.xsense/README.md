@@ -7,7 +7,7 @@ Sensors are connected through the X-Sense SBS50 Base Station, which links the ba
 
 The binding polls the X-Sense cloud over HTTPS, using the credentials of your X-Sense account, for the device inventory: homes, base stations and sensors with their names, models, rooms and the online state of the base stations.
 Alarm states and sensor values (smoke/water alarm, battery, signal strength) are not part of this inventory; they will be added together with the cloud's real-time (MQTT) interface in a follow-up release.
-The local MQTT output of the SBS50 base station is not used yet; a future version may combine it with the cloud.
+With [Local MQTT](#local-mqtt) smoke alarms are received from the base station without the cloud.
 
 Things are organized as `account` → `home` → `station` → sensor, with any number of each.
 
@@ -19,16 +19,60 @@ Things are organized as `account` → `home` → `station` → sensor, with any 
 1. In openHAB, add an `account` bridge thing with that account's email and password.
 1. Once the `account` bridge is online, your home appears in the inbox — add it.
 1. Adding the `home` thing surfaces its base stations together with their smoke/water sensors — add the `station` first, then the sensors.
+1. Optionally set up [Local MQTT](#local-mqtt) to receive smoke alarms without the cloud.
+
+### Local MQTT
+
+An SBS50 with firmware 1.7.1 or later can publish the states of its smoke detectors (`smoke` things) to an MQTT broker in your network.
+
+1. Set up an MQTT broker, e.g. Mosquitto.
+1. In the X-Sense app, open the settings of the base station, choose "Connect to Home Assistant" and enter the IP address, port and credentials of the broker.
+1. Enter the same broker in the `mqtt...` parameters of the [binding configuration](#binding-configuration).
+   The binding connects on its own; the MQTT binding and its things are not needed.
+
+The base station itself connects without TLS, so use a broker in a trusted network.
+All base stations must publish to this broker, it is used for all `account` things.
+The cloud account is still required, because it provides the devices.
+
+Local alarms are received for all existing `smoke` things, even while the cloud is not reachable or if openHAB was started without it.
+A reported alarm stays `ON` if only the detector loses its connection.
+The local value is not known without a broker connection, while the base station or the detector is not connected, or when the base station has not repeated its report for 35 minutes.
+After a connection to the broker is established or the base station was offline, an alarm is shown immediately.
+"No alarm" and "connected" are only used once the base station has sent them again, which can take 15 minutes, because the broker may have stored them before an alarm.
+Without any reliable value `alarm#smoke` is `UNDEF`.
+
+There is no separate online channel, the thing status shows whether a device is reachable:
+
+- A `smoke` thing whose detector lost its connection to the base station is `OFFLINE` (COMMUNICATION_ERROR).
+- A base station without cloud connection is `OFFLINE` (COMMUNICATION_ERROR), its sensors are `OFFLINE` (BRIDGE_OFFLINE).
+  `alarm#smoke` still shows local alarms then.
+- If the broker is not reachable, the `account` stays `ONLINE` with a corresponding note.
 
 ## Binding Configuration
 
 The binding configuration (Settings → Add-on Settings → X-Sense Binding) provides defaults for all accounts:
 
-| Name            | Type    | Description                                                           | Default |
-|-----------------|---------|-----------------------------------------------------------------------|---------|
-| refreshInterval | integer | Default interval in seconds for polling the device inventory (min 30) | 300     |
+| Name            | Type    | Description                                                                   | Default         |
+|-----------------|---------|-------------------------------------------------------------------------------|-----------------|
+| refreshInterval | integer | Default interval in seconds for polling the device inventory (min 30)         | 300             |
+| mqttHost        | text    | Host name or IP address of the MQTT broker, enables [Local MQTT](#local-mqtt) | N/A             |
+| mqttPort        | integer | Port of the MQTT broker                                                       | 1883, TLS: 8883 |
+| mqttUser        | text    | User name for the MQTT broker                                                 | N/A             |
+| mqttPassword    | text    | Password for the MQTT broker                                                  | N/A             |
+| mqttSecure      | boolean | Connect using TLS, needs a certificate trusted by Java                        | false           |
 
-Account things inherit this value unless they configure their own interval.
+Account things inherit the `refreshInterval` unless they configure their own.
+The MQTT broker applies to all accounts, each of them uses its own connection.
+Changes take effect immediately, a restart is not needed.
+
+The parameters can also be set in a file in the `services` folder, e.g. `services/xsense.cfg`:
+
+```text
+binding.xsense:refreshInterval=300
+binding.xsense:mqttHost=192.168.1.10
+binding.xsense:mqttUser=openhab
+binding.xsense:mqttPassword=secret
+```
 
 ## Supported Things
 
@@ -92,3 +136,9 @@ Example value of a sensor's `info#path` channel:
 
 The `account` value is the id of the `account` thing, not the email address.
 The thing status reflects the inventory: a home, base station or sensor that is removed in the X-Sense app goes `OFFLINE (GONE)`, and a base station that lost its cloud connection goes `OFFLINE (COMMUNICATION_ERROR)`.
+
+These channels depend on the thing type:
+
+| Channel       | Thing Types | Type   | Read/Write | Description               |
+|---------------|-------------|--------|------------|---------------------------|
+| `alarm#smoke` | `smoke`     | Switch | R          | `ON` during a smoke alarm |

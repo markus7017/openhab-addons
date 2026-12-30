@@ -34,6 +34,7 @@ public class XSenseBindingConfiguration {
     public static final int MIN_REFRESH_INTERVAL_SEC = 30;
 
     public int refreshInterval = DEFAULT_REFRESH_INTERVAL_SEC;
+    public XSenseMqttConfiguration mqtt = XSenseMqttConfiguration.DISABLED;
 
     /**
      * Maps the framework provided binding configuration into a typed configuration, applying
@@ -44,6 +45,7 @@ public class XSenseBindingConfiguration {
         if (properties == null) {
             return config;
         }
+        config.mqtt = XSenseMqttConfiguration.fromConfig(properties);
         Object interval = properties.get("refreshInterval");
         if (interval instanceof Number number) {
             config.refreshInterval = Math.max(MIN_REFRESH_INTERVAL_SEC, number.intValue());

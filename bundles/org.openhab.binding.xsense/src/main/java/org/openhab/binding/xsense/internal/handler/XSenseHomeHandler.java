@@ -56,6 +56,15 @@ public class XSenseHomeHandler extends XSenseBridgeHandler {
         return config.houseId.isBlank() ? "@text/offline.config-error-house-id" : null;
     }
 
+    /**
+     * Returns the account handler this home belongs to, or null while the bridge is not set.
+     */
+    public @Nullable XSenseAccountHandler getAccountHandler() {
+        Bridge bridge = getBridge();
+        return bridge != null && bridge.getHandler() instanceof XSenseAccountHandler accountHandler ? accountHandler
+                : null;
+    }
+
     public String getHouseId() {
         return config.houseId;
     }

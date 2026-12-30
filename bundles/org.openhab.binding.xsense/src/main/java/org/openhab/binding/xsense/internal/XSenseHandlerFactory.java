@@ -22,6 +22,7 @@ import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.eclipse.jetty.client.HttpClient;
 import org.openhab.binding.xsense.internal.config.XSenseBindingConfiguration;
+import org.openhab.binding.xsense.internal.config.XSenseMqttConfiguration;
 import org.openhab.binding.xsense.internal.handler.XSenseAccountHandler;
 import org.openhab.binding.xsense.internal.handler.XSenseHomeHandler;
 import org.openhab.binding.xsense.internal.handler.XSenseSensorHandler;
@@ -70,9 +71,13 @@ public class XSenseHandlerFactory extends BaseThingHandlerFactory {
     @Modified
     protected void modified(Map<String, Object> properties) {
         int previousInterval = bindingConfig.refreshInterval;
+        XSenseMqttConfiguration previousMqtt = bindingConfig.mqtt;
         bindingConfig = XSenseBindingConfiguration.fromConfig(properties);
         if (bindingConfig.refreshInterval != previousInterval) {
             accountHandlers.forEach(XSenseAccountHandler::defaultRefreshIntervalChanged);
+        }
+        if (!bindingConfig.mqtt.equals(previousMqtt)) {
+            accountHandlers.forEach(XSenseAccountHandler::localMqttConfigurationChanged);
         }
     }
 
