@@ -17,7 +17,9 @@ import static org.openhab.binding.xsense.internal.XSenseBindingConstants.*;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 
+import org.eclipse.jdt.annotation.NonNull;
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.xsense.internal.api.dto.XSenseApiDto.Device;
@@ -58,6 +60,27 @@ public class XSenseSensorHandler extends BaseThingHandler {
 
     // The X-Sense app reports a low battery up to this level
     private static final int LOW_BATTERY_LEVEL = 1;
+
+    // Channels updated from the live state; thing types not listed here have none
+    private static final Map<ThingTypeUID, Map<String, Function<XSenseDeviceState, State>>> LIVE_CHANNELS = Map.of(
+            THING_TYPE_SMOKE, Map.of(CHANNEL_ALARM_SMOKE, XSenseSensorHandler::alarm), //
+            THING_TYPE_CO,
+            Map.of(CHANNEL_ALARM_CO, XSenseSensorHandler::alarm, CHANNEL_CO_PPM, XSenseSensorHandler::coPpm),
+            THING_TYPE_SMOKECO,
+            Map.of(CHANNEL_ALARM, XSenseSensorHandler::alarm, CHANNEL_CO_PPM, XSenseSensorHandler::coPpm),
+            THING_TYPE_HEAT, Map.of(CHANNEL_ALARM_HEAT, XSenseSensorHandler::alarm), //
+            THING_TYPE_WATER, Map.of(CHANNEL_ALARM_WATER, XSenseSensorHandler::alarm), //
+            THING_TYPE_DOOR,
+            Map.of(CHANNEL_CONTACT,
+                    state -> toState(state.open(), open -> open ? OpenClosedType.OPEN : OpenClosedType.CLOSED)),
+            THING_TYPE_MOTION, Map.of(CHANNEL_MOTION, state -> toState(state.motion(), OnOffType::from)));
+
+    // Live channels common to all thing types in LIVE_CHANNELS
+    private static final Map<String, Function<XSenseDeviceState, State>> DEVICE_CHANNELS = Map.of(CHANNEL_BATTERY,
+            state -> toState(state.battery(),
+                    level -> new DecimalType(Math.round(level * 100f / XSenseDeviceState.MAX_LEVEL))),
+            CHANNEL_LOW_BATTERY, state -> toState(state.battery(), level -> OnOffType.from(level <= LOW_BATTERY_LEVEL)),
+            CHANNEL_SIGNAL, state -> toState(state.signal(), DecimalType::new));
 
     private final Logger logger = LoggerFactory.getLogger(XSenseSensorHandler.class);
 
@@ -202,50 +225,28 @@ public class XSenseSensorHandler extends BaseThingHandler {
      * Updates the live channels of this thing type and returns whether it has any.
      */
     private boolean updateLiveChannels(XSenseDeviceState state) {
-        Map<String, State> channels = liveChannels(getThing().getThingTypeUID(), state);
-        channels.forEach(this::updateChannel);
-        return !channels.isEmpty();
-    }
-
-    private static Map<String, State> liveChannels(ThingTypeUID thingTypeUID, XSenseDeviceState state) {
-        Map<String, State> channels = new HashMap<>();
-        if (THING_TYPE_SMOKE.equals(thingTypeUID)) {
-            channels.put(CHANNEL_ALARM_SMOKE, onOff(state.alarm()));
-        } else if (THING_TYPE_CO.equals(thingTypeUID)) {
-            channels.put(CHANNEL_ALARM_CO, onOff(state.alarm()));
-            channels.put(CHANNEL_CO_PPM, ppm(state.coPpm()));
-        } else if (THING_TYPE_SMOKECO.equals(thingTypeUID)) {
-            channels.put(CHANNEL_ALARM, onOff(state.alarm()));
-            channels.put(CHANNEL_CO_PPM, ppm(state.coPpm()));
-        } else if (THING_TYPE_HEAT.equals(thingTypeUID)) {
-            channels.put(CHANNEL_ALARM_HEAT, onOff(state.alarm()));
-        } else if (THING_TYPE_WATER.equals(thingTypeUID)) {
-            channels.put(CHANNEL_ALARM_WATER, onOff(state.alarm()));
-        } else if (THING_TYPE_DOOR.equals(thingTypeUID)) {
-            Boolean open = state.open();
-            channels.put(CHANNEL_CONTACT,
-                    open == null ? UnDefType.UNDEF : open ? OpenClosedType.OPEN : OpenClosedType.CLOSED);
-        } else if (THING_TYPE_MOTION.equals(thingTypeUID)) {
-            channels.put(CHANNEL_MOTION, onOff(state.motion()));
-        } else {
-            return channels;
+        Map<String, Function<XSenseDeviceState, State>> channels = LIVE_CHANNELS.get(getThing().getThingTypeUID());
+        if (channels == null) {
+            return false;
         }
-        Integer battery = state.battery();
-        Integer signal = state.signal();
-        channels.put(CHANNEL_BATTERY, battery == null ? UnDefType.UNDEF
-                : new DecimalType(Math.round(battery * 100f / XSenseDeviceState.MAX_LEVEL)));
-        channels.put(CHANNEL_LOW_BATTERY,
-                battery == null ? UnDefType.UNDEF : OnOffType.from(battery <= LOW_BATTERY_LEVEL));
-        channels.put(CHANNEL_SIGNAL, signal == null ? UnDefType.UNDEF : new DecimalType(signal));
-        return channels;
+        channels.forEach((channelId, value) -> updateChannel(channelId, value.apply(state)));
+        DEVICE_CHANNELS.forEach((channelId, value) -> updateChannel(channelId, value.apply(state)));
+        return true;
     }
 
-    private static State onOff(@Nullable Boolean value) {
-        return value == null ? UnDefType.UNDEF : OnOffType.from(value);
+    /**
+     * Converts a reported value, a missing one is UNDEF.
+     */
+    private static <@NonNull T> State toState(@Nullable T value, Function<T, State> converter) {
+        return value == null ? UnDefType.UNDEF : converter.apply(value);
     }
 
-    private static State ppm(@Nullable Integer value) {
-        return value == null ? UnDefType.UNDEF : new QuantityType<>(value, Units.PARTS_PER_MILLION);
+    private static State alarm(XSenseDeviceState state) {
+        return toState(state.alarm(), OnOffType::from);
+    }
+
+    private static State coPpm(XSenseDeviceState state) {
+        return toState(state.coPpm(), ppm -> new QuantityType<>(ppm, Units.PARTS_PER_MILLION));
     }
 
     private void applyChannelLabels(@Nullable String name) {
