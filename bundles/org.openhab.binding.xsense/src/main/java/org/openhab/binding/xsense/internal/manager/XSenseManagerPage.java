@@ -59,7 +59,7 @@ public class XSenseManagerPage {
     /**
      * Renders the complete manager page.
      */
-    public static String render(List<Row> rows, String servletUri) {
+    public static String render(List<Row> rows, String servletUri, String csrfToken) {
         StringBuilder html = new StringBuilder();
         html.append(
                 """
@@ -111,8 +111,8 @@ public class XSenseManagerPage {
             html.append("</td><td class=\"cfg\">").append(escape(row.config())).append("</td><td class=\"cfg\">")
                     .append(escape(row.uniqueId())).append("</td><td>");
             if (row.accountActions()) {
-                appendActionForm(html, servletUri, row, "rescan", "Rescan");
-                appendActionForm(html, servletUri, row, "reconnect", "Reconnect");
+                appendActionForm(html, servletUri, csrfToken, row, "rescan", "Rescan");
+                appendActionForm(html, servletUri, csrfToken, row, "reconnect", "Reconnect");
             }
             html.append("</td></tr>\n");
         }
@@ -127,8 +127,11 @@ public class XSenseManagerPage {
         return html.toString();
     }
 
-    private static void appendActionForm(StringBuilder html, String servletUri, Row row, String action, String label) {
+    private static void appendActionForm(StringBuilder html, String servletUri, String csrfToken, Row row,
+            String action, String label) {
         html.append("<form method=\"post\" action=\"").append(escape(servletUri))
+                .append("\"><input type=\"hidden\" name=\"").append(XSenseManagerAuth.CSRF_PARAMETER)
+                .append("\" value=\"").append(escape(csrfToken))
                 .append("\"><input type=\"hidden\" name=\"action\" value=\"").append(action)
                 .append("\"><input type=\"hidden\" name=\"uid\" value=\"").append(escape(row.uid()))
                 .append("\"><button>").append(label).append("</button></form>");

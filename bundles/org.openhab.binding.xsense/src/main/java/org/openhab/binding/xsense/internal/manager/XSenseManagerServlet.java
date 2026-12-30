@@ -27,6 +27,7 @@ import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.xsense.internal.api.XSenseDtoUtil;
 import org.openhab.binding.xsense.internal.handler.XSenseAccountHandler;
 import org.openhab.binding.xsense.internal.manager.XSenseManagerPage.Row;
+import org.openhab.core.io.rest.auth.AuthFilter;
 import org.openhab.core.thing.Bridge;
 import org.openhab.core.thing.Thing;
 import org.openhab.core.thing.ThingRegistry;
@@ -48,7 +49,8 @@ import jakarta.servlet.http.HttpServletResponse;
 /**
  * The {@link XSenseManagerServlet} serves the X-Sense Manager at /xsense/manager: an overview of
  * all X-Sense things (account → home → station → device tree) with status and core configuration
- * plus rescan/reconnect actions per account. Served on HTTP and HTTPS through the framework.
+ * plus rescan/reconnect actions per account. Served on HTTP and HTTPS through the framework,
+ * for openHAB administrators only.
  *
  * @author Markus Michels - Initial contribution
  */
@@ -63,34 +65,54 @@ public class XSenseManagerServlet extends HttpServlet {
 
     private final Logger logger = LoggerFactory.getLogger(XSenseManagerServlet.class);
     private final ThingRegistry thingRegistry;
+    private final transient XSenseManagerAuth auth;
 
     @Activate
-    public XSenseManagerServlet(@Reference ThingRegistry thingRegistry) {
+    public XSenseManagerServlet(@Reference ThingRegistry thingRegistry, @Reference AuthFilter authFilter) {
         this.thingRegistry = thingRegistry;
+        this.auth = new XSenseManagerAuth(authFilter);
     }
 
     @Override
-    protected void doGet(@Nullable HttpServletRequest request, @Nullable HttpServletResponse response)
-            throws IOException {
-        if (response == null) {
-            return;
-        }
-        response.setContentType("text/html; charset=utf-8");
-        response.setCharacterEncoding(StandardCharsets.UTF_8.name());
-        response.getWriter().write(XSenseManagerPage.render(buildRows(), SERVLET_URI));
-    }
-
-    @Override
-    protected void doPost(@Nullable HttpServletRequest request, @Nullable HttpServletResponse response)
+    protected void service(@Nullable HttpServletRequest request, @Nullable HttpServletResponse response)
             throws IOException {
         if (request == null || response == null) {
             return;
         }
-        if (!isSameOrigin(request.getHeader("Origin"), request.getHeader("Host"))) {
-            // Only the page's own forms may trigger actions, not forms posted from foreign sites
-            response.sendError(HttpServletResponse.SC_FORBIDDEN);
+        response.setHeader("Cache-Control", "no-store");
+        response.setHeader("X-Frame-Options", "DENY");
+        if (XSenseManagerAuth.LOGIN_URI.equals(request.getRequestURI())) {
+            auth.handleLogin(request, response);
             return;
         }
+        boolean get = "GET".equals(request.getMethod());
+        if (!get && !"POST".equals(request.getMethod())) {
+            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+            return;
+        }
+        String csrfToken = auth.csrfToken(request);
+        if (csrfToken == null) {
+            if (get) {
+                response.sendRedirect(XSenseManagerAuth.LOGIN_URI);
+            } else {
+                response.sendError(HttpServletResponse.SC_UNAUTHORIZED);
+            }
+        } else if (get) {
+            renderPage(response, csrfToken);
+        } else if (csrfToken.equals(request.getParameter(XSenseManagerAuth.CSRF_PARAMETER))) {
+            executeAction(request, response);
+        } else {
+            response.sendError(HttpServletResponse.SC_FORBIDDEN);
+        }
+    }
+
+    private void renderPage(HttpServletResponse response, String csrfToken) throws IOException {
+        response.setContentType("text/html; charset=utf-8");
+        response.setCharacterEncoding(StandardCharsets.UTF_8.name());
+        response.getWriter().write(XSenseManagerPage.render(buildRows(), SERVLET_URI, csrfToken));
+    }
+
+    private void executeAction(HttpServletRequest request, HttpServletResponse response) {
         String action = request.getParameter("action");
         String uid = request.getParameter("uid");
         if (action != null && uid != null) {
@@ -106,21 +128,6 @@ public class XSenseManagerServlet extends HttpServlet {
         // Redirect so a browser refresh never repeats the action
         response.setStatus(HttpServletResponse.SC_SEE_OTHER);
         response.setHeader("Location", SERVLET_URI);
-    }
-
-    /**
-     * Accepts a request without Origin header (sent by browsers for cross-origin POSTs only on
-     * very old versions) or one whose Origin authority matches the Host header.
-     */
-    static boolean isSameOrigin(@Nullable String origin, @Nullable String host) {
-        if (origin == null) {
-            return true;
-        }
-        if (host == null) {
-            return false;
-        }
-        int schemeEnd = origin.indexOf("://");
-        return schemeEnd > 0 && origin.substring(schemeEnd + 3).equalsIgnoreCase(host);
     }
 
     private @Nullable Thing findThing(String uid) {

@@ -40,7 +40,7 @@ public class XSenseManagerPageTest {
         Row sensor = new Row(3, "xsense:smoke:1:sn:dev", "smoke", "Kitchen", "OFFLINE", "BRIDGE_OFFLINE",
                 "deviceSn=DEV1", "user@example.com/h1/SN1/DEV1", false);
 
-        String html = XSenseManagerPage.render(List.of(account, sensor), "/xsense/manager");
+        String html = XSenseManagerPage.render(List.of(account, sensor), "/xsense/manager", "token");
 
         assertTrue(html.contains("My Account"));
         assertTrue(html.contains("Kitchen"));
@@ -50,12 +50,13 @@ public class XSenseManagerPageTest {
         assertTrue(html.contains("value=\"reconnect\""));
         // Actions only on the account row: exactly one rescan and one reconnect form
         assertEquals(2, html.split("<form", -1).length - 1);
+        assertEquals(2, html.split("name=\"csrf\" value=\"token\"", -1).length - 1);
     }
 
     @Test
     public void renderEscapesUntrustedContent() {
         Row row = new Row(0, "xsense:account:1", "account", "<script>alert(1)</script>", "ONLINE", "", "", "", false);
-        String html = XSenseManagerPage.render(List.of(row), "/xsense/manager");
+        String html = XSenseManagerPage.render(List.of(row), "/xsense/manager", "token");
         assertFalse(html.contains("<script>alert"));
         assertTrue(html.contains("&lt;script&gt;"));
     }
