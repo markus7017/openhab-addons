@@ -20,7 +20,6 @@ import org.eclipse.jdt.annotation.Nullable;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
-import com.google.gson.JsonObject;
 
 /**
  * The {@link XSenseShadowRequests} builds the AWS IoT device-shadow payloads the X-Sense app
@@ -32,8 +31,14 @@ import com.google.gson.JsonObject;
 @NonNullByDefault
 public class XSenseShadowRequests {
 
+    /**
+     * An update of a named shadow of the station: {@code body} is the JSON document to write.
+     */
+    public record ShadowUpdate(String shadowName, String body) {
+    }
+
     /** Named shadow the app writes arm/disarm (safeMode) requests to. */
-    public static final String SHADOW_NAME_APP_MODE = "2nd_appmode";
+    private static final String SHADOW_NAME_APP_MODE = "2nd_appmode";
 
     /**
      * Per-model mute request: {@code topic} is the named shadow written (the REST/MQTT "page"),
@@ -44,12 +49,20 @@ public class XSenseShadowRequests {
     private record MuteDefinition(String topic, String shadow, Map<String, String> extra) {
     }
 
+    private static final MuteDefinition MUTE_SMOKE = new MuteDefinition("2nd_appmute", "appMute", Map.of());
+    private static final MuteDefinition MUTE_WATER = new MuteDefinition("2nd_appwater", "appWater",
+            orderedMap("silenceTime", "", "setType", "0"));
+    private static final MuteDefinition MUTE_LISTENER = new MuteDefinition("2nd_appmute", "appListener",
+            Map.of("muteType", "1"));
+    private static final MuteDefinition MUTE_MAILBOX = new MuteDefinition("2nd_appmailmute", "appMailMute",
+            Map.of("muteType", "1"));
+
     // Device model code (Thing.PROPERTY_MODEL_ID) -> mute shadow request. Models without a mute
     // channel (door, motion, keypad, strobe, thermo-hygro) are intentionally not listed here.
-    private static final Map<String, MuteDefinition> MUTE_DEFINITIONS = Map.ofEntries(
-            Map.entry("XS01-M", new MuteDefinition("2nd_appmute", "appMute", Map.of())),
-            Map.entry("XS0B-MR", new MuteDefinition("2nd_appmute", "appMute", Map.of())),
-            Map.entry("XS0D-MR", new MuteDefinition("2nd_appmute", "appMute", Map.of())),
+    private static final Map<String, MuteDefinition> MUTE_DEFINITIONS = Map.ofEntries( //
+            Map.entry("XS01-M", MUTE_SMOKE), //
+            Map.entry("XS0B-MR", MUTE_SMOKE), //
+            Map.entry("XS0D-MR", MUTE_SMOKE), //
             Map.entry("XC01-M", new MuteDefinition("2nd_appmute", "appCoMute", Map.of("muteType", "1"))),
             Map.entry("SC07-MR", new MuteDefinition("2nd_appmute", "appSc07mrMute", Map.of("muteType", "1"))),
             Map.entry("XP0A-MR",
@@ -58,15 +71,13 @@ public class XSenseShadowRequests {
             Map.entry("XH02-M",
                     new MuteDefinition("2nd_appmute", "appXh02mMute",
                             orderedMap("muteType", "1", "userParam", "source=1"))),
-            Map.entry("SWS51",
-                    new MuteDefinition("2nd_appwater", "appWater", orderedMap("silenceTime", "", "setType", "0"))),
-            Map.entry("SWS54",
-                    new MuteDefinition("2nd_appwater", "appWater", orderedMap("silenceTime", "", "setType", "0"))),
-            Map.entry("SAL51", new MuteDefinition("2nd_appmute", "appListener", Map.of("muteType", "1"))),
-            Map.entry("SAL100", new MuteDefinition("2nd_appmute", "appListener", Map.of("muteType", "1"))),
+            Map.entry("SWS51", MUTE_WATER), //
+            Map.entry("SWS54", MUTE_WATER), //
+            Map.entry("SAL51", MUTE_LISTENER), //
+            Map.entry("SAL100", MUTE_LISTENER), //
             Map.entry("SDA51", new MuteDefinition("2nd_driveway", "appDriveway", Map.of("mute", "1"))),
-            Map.entry("SMA51", new MuteDefinition("2nd_appmailmute", "appMailMute", Map.of("muteType", "1"))),
-            Map.entry("SMA11", new MuteDefinition("2nd_appmailmute", "appMailMute", Map.of("muteType", "1"))));
+            Map.entry("SMA51", MUTE_MAILBOX), //
+            Map.entry("SMA11", MUTE_MAILBOX));
 
     /**
      * Builds a map with deterministic (insertion-order) iteration, unlike {@code Map.of(...)} whose
@@ -96,67 +107,41 @@ public class XSenseShadowRequests {
     }
 
     /**
-     * Builds the appMode shadow body requesting the given safe mode, matching the app payload:
+     * Builds the request for the given safe mode, matching the app payload:
      * {@code {"state":{"desired":{"shadow":"appMode","safeMode":…,"stationSN":…,"source":"1",
      * "forceArm":"0","userId":…,"userParam":"source=1"}}}}.
      *
      * @param mode the requested safe mode
      * @param stationSn serial number of the station
      * @param userId the cloud user id (Cognito SRP user id) issuing the request
-     * @return the JSON body for the shadow update request
      */
-    public static String appModeDesiredState(XSenseSafeMode mode, String stationSn, String userId) {
-        JsonObject desired = new JsonObject();
-        desired.addProperty("shadow", "appMode");
-        desired.addProperty("safeMode", mode.getValue());
-        desired.addProperty("stationSN", stationSn);
-        desired.addProperty("source", "1");
-        desired.addProperty("forceArm", "0");
-        desired.addProperty("userId", userId);
-        desired.addProperty("userParam", "source=1");
-        JsonObject state = new JsonObject();
-        state.add("desired", desired);
-        JsonObject body = new JsonObject();
-        body.add("state", state);
-        return GSON.toJson(body);
+    public static ShadowUpdate appMode(XSenseSafeMode mode, String stationSn, String userId) {
+        return shadowUpdate(SHADOW_NAME_APP_MODE, orderedMap("shadow", "appMode", "safeMode", mode.getValue(),
+                "stationSN", stationSn, "source", "1", "forceArm", "0", "userId", userId, "userParam", "source=1"));
     }
 
     /**
-     * Returns the named shadow a mute request for the given device model is written to, or
-     * {@code null} if the model has no known mute mechanism (e.g. door/motion/keypad/strobe).
-     */
-    public static @Nullable String muteTopic(String deviceModel) {
-        MuteDefinition definition = MUTE_DEFINITIONS.get(deviceModel);
-        return definition != null ? definition.topic() : null;
-    }
-
-    /**
-     * Builds the mute shadow body for the given device model, matching the app payload:
+     * Builds the mute request for the given device model, matching the app payload:
      * {@code {"state":{"desired":{"deviceSN":…,"shadow":…,"stationSN":…,"userId":…,…model-specific}}}}.
-     * Returns {@code null} if the model has no known mute mechanism.
      *
      * @param deviceModel device type/model code (e.g. "XS01-M")
      * @param stationSn serial number of the parent station
      * @param deviceSn serial number of the device to mute
      * @param userId the cloud user id (Cognito SRP user id) issuing the request
-     * @return the JSON body for the shadow update request, or {@code null} if unsupported
+     * @return the request, or {@code null} if the model has no known mute mechanism (e.g. door/motion/keypad/strobe)
      */
-    public static @Nullable String muteDesiredState(String deviceModel, String stationSn, String deviceSn,
-            String userId) {
+    public static @Nullable ShadowUpdate mute(String deviceModel, String stationSn, String deviceSn, String userId) {
         MuteDefinition definition = MUTE_DEFINITIONS.get(deviceModel);
         if (definition == null) {
             return null;
         }
-        JsonObject desired = new JsonObject();
-        desired.addProperty("deviceSN", deviceSn);
-        desired.addProperty("shadow", definition.shadow());
-        desired.addProperty("stationSN", stationSn);
-        desired.addProperty("userId", userId);
-        definition.extra().forEach(desired::addProperty);
-        JsonObject state = new JsonObject();
-        state.add("desired", desired);
-        JsonObject body = new JsonObject();
-        body.add("state", state);
-        return GSON.toJson(body);
+        Map<String, String> desired = orderedMap("deviceSN", deviceSn, "shadow", definition.shadow(), "stationSN",
+                stationSn, "userId", userId);
+        desired.putAll(definition.extra());
+        return shadowUpdate(definition.topic(), desired);
+    }
+
+    private static ShadowUpdate shadowUpdate(String shadowName, Map<String, String> desired) {
+        return new ShadowUpdate(shadowName, GSON.toJson(Map.of("state", Map.of("desired", desired))));
     }
 }

@@ -84,31 +84,44 @@ public class XSenseStationHandler extends XSenseBridgeHandler {
     }
 
     /**
-     * Sends the safe mode change to the cloud. The channel is not updated optimistically: the new
-     * state is confirmed by the follow-up inventory refresh, and a failure only logs a warning so
-     * the thing stays usable.
+     * A request to the cloud that needs the account and the house of this station.
      */
-    private void sendSafeMode(XSenseSafeMode mode) {
-        XSenseHomeHandler homeHandler = homeHandler();
+    private interface CloudCommand {
+        void send(XSenseAccountHandler accountHandler, House house) throws XSenseApiException;
+    }
+
+    /**
+     * Sends a command to the cloud. Channels are not updated optimistically and a failure only logs
+     * a warning so the thing stays usable.
+     */
+    private void sendCommand(String action, CloudCommand command) {
+        XSenseHomeHandler homeHandler = getBridge() instanceof Bridge bridge
+                && bridge.getHandler() instanceof XSenseHomeHandler handler ? handler : null;
         XSenseAccountHandler accountHandler = homeHandler != null ? homeHandler.getAccountHandler() : null;
         House house = homeHandler != null ? homeHandler.getHouse() : null;
         if (accountHandler == null || house == null) {
-            logger.warn("xsense-{}: cannot set safeMode {}, account or home data not available", config.stationSn,
-                    mode.getValue());
+            logger.warn("xsense-{}: {} failed: account or home data not available", config.stationSn, action);
             return;
         }
         try {
-            accountHandler.setStationSafeMode(house, config.stationSn, mode);
-            requestRefresh();
+            command.send(accountHandler, house);
         } catch (XSenseApiException e) {
-            logger.warn("xsense-{}: setting safeMode {} failed: {}", config.stationSn, mode.getValue(), e.getMessage());
+            logger.warn("xsense-{}: {} failed: {}", config.stationSn, action, e.getMessage());
         }
     }
 
     /**
-     * Mutes an active alarm on one device attached to this station. The channel is not updated
-     * optimistically and a failure only logs a warning so the thing stays usable, mirroring
-     * {@link #sendSafeMode}.
+     * Requests the safe mode; the new state is confirmed by the follow-up inventory refresh.
+     */
+    private void sendSafeMode(XSenseSafeMode mode) {
+        sendCommand("setting safeMode " + mode.getValue(), (accountHandler, house) -> {
+            accountHandler.setStationSafeMode(house, config.stationSn, mode);
+            requestRefresh();
+        });
+    }
+
+    /**
+     * Mutes an active alarm on one device attached to this station.
      *
      * @param deviceSn serial number of the device to mute
      * @param deviceModel device type/model code of the device, or null if not (yet) known
@@ -118,18 +131,8 @@ public class XSenseStationHandler extends XSenseBridgeHandler {
             logger.warn("xsense-{}: cannot mute {}, device model not known", config.stationSn, deviceSn);
             return;
         }
-        XSenseHomeHandler homeHandler = homeHandler();
-        XSenseAccountHandler accountHandler = homeHandler != null ? homeHandler.getAccountHandler() : null;
-        House house = homeHandler != null ? homeHandler.getHouse() : null;
-        if (accountHandler == null || house == null) {
-            logger.warn("xsense-{}: cannot mute {}, account or home data not available", config.stationSn, deviceSn);
-            return;
-        }
-        try {
-            accountHandler.muteDevice(house, config.stationSn, deviceModel, deviceSn);
-        } catch (XSenseApiException e) {
-            logger.warn("xsense-{}: muting {} failed: {}", config.stationSn, deviceSn, e.getMessage());
-        }
+        sendCommand("muting " + deviceSn,
+                (accountHandler, house) -> accountHandler.muteDevice(house, config.stationSn, deviceModel, deviceSn));
     }
 
     /**
@@ -142,11 +145,6 @@ public class XSenseStationHandler extends XSenseBridgeHandler {
                 sensorHandler.muteIfSupported();
             }
         }
-    }
-
-    private @Nullable XSenseHomeHandler homeHandler() {
-        Bridge bridge = getBridge();
-        return bridge != null && bridge.getHandler() instanceof XSenseHomeHandler handler ? handler : null;
     }
 
     public String getStationSn() {

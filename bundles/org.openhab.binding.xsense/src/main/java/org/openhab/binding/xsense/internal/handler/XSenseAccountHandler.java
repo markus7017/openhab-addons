@@ -31,6 +31,7 @@ import org.openhab.binding.xsense.internal.api.XSenseApiException;
 import org.openhab.binding.xsense.internal.api.XSenseDtoUtil;
 import org.openhab.binding.xsense.internal.api.XSenseSafeMode;
 import org.openhab.binding.xsense.internal.api.XSenseShadowRequests;
+import org.openhab.binding.xsense.internal.api.XSenseShadowRequests.ShadowUpdate;
 import org.openhab.binding.xsense.internal.api.XSenseStationShadow;
 import org.openhab.binding.xsense.internal.api.dto.XSenseApiDto.Device;
 import org.openhab.binding.xsense.internal.api.dto.XSenseApiDto.House;
@@ -263,13 +264,7 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
      * @throws XSenseApiException if the house lacks the AWS IoT region or the request fails
      */
     public void setStationSafeMode(House house, String stationSn, XSenseSafeMode mode) throws XSenseApiException {
-        String mqttRegion = house.mqttRegion;
-        if (mqttRegion == null || mqttRegion.isBlank()) {
-            throw new XSenseApiException("Home provides no AWS IoT region (mqttRegion)");
-        }
-        String thingName = XSenseShadowRequests.stationThingName(XSenseBindingConstants.STATION_TYPE_SBS50, stationSn);
-        String body = XSenseShadowRequests.appModeDesiredState(mode, stationSn, apiClient.getUserId());
-        apiClient.updateStationShadow(mqttRegion, thingName, XSenseShadowRequests.SHADOW_NAME_APP_MODE, body);
+        writeShadow(house, stationSn, XSenseShadowRequests.appMode(mode, stationSn, apiClient.getUserId()));
     }
 
     /**
@@ -286,17 +281,21 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
      */
     public void muteDevice(House house, String stationSn, String deviceModel, String deviceSn)
             throws XSenseApiException {
+        ShadowUpdate update = XSenseShadowRequests.mute(deviceModel, stationSn, deviceSn, apiClient.getUserId());
+        if (update == null) {
+            throw new XSenseApiException("Device model " + deviceModel + " has no known mute mechanism");
+        }
+        writeShadow(house, stationSn, update);
+    }
+
+    private void writeShadow(House house, String stationSn, ShadowUpdate update) throws XSenseApiException {
         String mqttRegion = house.mqttRegion;
         if (mqttRegion == null || mqttRegion.isBlank()) {
             throw new XSenseApiException("Home provides no AWS IoT region (mqttRegion)");
         }
-        String topic = XSenseShadowRequests.muteTopic(deviceModel);
-        String body = XSenseShadowRequests.muteDesiredState(deviceModel, stationSn, deviceSn, apiClient.getUserId());
-        if (topic == null || body == null) {
-            throw new XSenseApiException("Device model " + deviceModel + " has no known mute mechanism");
-        }
-        String thingName = XSenseShadowRequests.stationThingName(XSenseBindingConstants.STATION_TYPE_SBS50, stationSn);
-        apiClient.updateStationShadow(mqttRegion, thingName, topic, body);
+        apiClient.updateStationShadow(mqttRegion,
+                XSenseShadowRequests.stationThingName(XSenseBindingConstants.STATION_TYPE_SBS50, stationSn),
+                update.shadowName(), update.body());
     }
 
     /**

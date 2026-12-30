@@ -14,8 +14,13 @@ package org.openhab.binding.xsense.internal.api;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import java.util.Locale;
+
 import org.eclipse.jdt.annotation.NonNullByDefault;
-import org.junit.jupiter.api.Test;
+import org.eclipse.jdt.annotation.Nullable;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 
 /**
  * Tests for {@link XSenseSafeMode}.
@@ -25,51 +30,24 @@ import org.junit.jupiter.api.Test;
 @NonNullByDefault
 public class XSenseSafeModeTest {
 
-    @Test
-    public void valuesUseCapitalizedWireFormat() {
-        assertEquals("Disarmed", XSenseSafeMode.DISARMED.getValue());
-        assertEquals("Home", XSenseSafeMode.HOME.getValue());
-        assertEquals("Away", XSenseSafeMode.AWAY.getValue());
+    @ParameterizedTest
+    @CsvSource({ "Disarmed,DISARMED", "disarm,DISARMED", "off,DISARMED", "0,DISARMED", "HOME,HOME", "' home ',HOME",
+            "away,AWAY", "vacation,", "'',", "," })
+    public void fromCloudToleratesCasingAndSynonyms(@Nullable String value, @Nullable XSenseSafeMode mode) {
+        assertEquals(mode, XSenseSafeMode.fromCloud(value));
     }
 
-    @Test
-    public void fromCloudToleratesCasingAndSynonyms() {
-        assertEquals(XSenseSafeMode.DISARMED, XSenseSafeMode.fromCloud("Disarmed"));
-        assertEquals(XSenseSafeMode.DISARMED, XSenseSafeMode.fromCloud("disarm"));
-        assertEquals(XSenseSafeMode.DISARMED, XSenseSafeMode.fromCloud("off"));
-        assertEquals(XSenseSafeMode.DISARMED, XSenseSafeMode.fromCloud("0"));
-        assertEquals(XSenseSafeMode.HOME, XSenseSafeMode.fromCloud("HOME"));
-        assertEquals(XSenseSafeMode.HOME, XSenseSafeMode.fromCloud(" home "));
-        assertEquals(XSenseSafeMode.AWAY, XSenseSafeMode.fromCloud("away"));
+    @ParameterizedTest
+    @CsvSource({ "Disarmed,DISARMED", "HOME,HOME", "' home ',HOME", "away,AWAY", "ON,", "armed,", "''," })
+    public void fromCommandAcceptsOnlyChannelValues(String command, @Nullable XSenseSafeMode mode) {
+        assertEquals(mode, XSenseSafeMode.fromCommand(command));
     }
 
-    @Test
-    public void fromCloudReturnsNullForUnknownOrMissingValues() {
-        assertNull(XSenseSafeMode.fromCloud(null));
-        assertNull(XSenseSafeMode.fromCloud(""));
-        assertNull(XSenseSafeMode.fromCloud("vacation"));
-    }
-
-    @Test
-    public void fromCommandMatchesChannelValuesCaseInsensitively() {
-        for (XSenseSafeMode mode : XSenseSafeMode.values()) {
-            assertEquals(mode, XSenseSafeMode.fromCommand(mode.getValue()));
-            assertEquals(mode, XSenseSafeMode.fromCommand(mode.getValue().toUpperCase()));
-        }
-        assertEquals(XSenseSafeMode.HOME, XSenseSafeMode.fromCommand(" home "));
-    }
-
-    @Test
-    public void fromCommandReturnsNullForUnsupportedCommands() {
-        assertNull(XSenseSafeMode.fromCommand("ON"));
-        assertNull(XSenseSafeMode.fromCommand("armed"));
-        assertNull(XSenseSafeMode.fromCommand(""));
-    }
-
-    @Test
-    public void cloudAndChannelValuesRoundTrip() {
-        for (XSenseSafeMode mode : XSenseSafeMode.values()) {
-            assertEquals(mode, XSenseSafeMode.fromCloud(mode.getValue()));
-        }
+    @ParameterizedTest
+    @EnumSource
+    public void valuesRoundTrip(XSenseSafeMode mode) {
+        assertEquals(mode, XSenseSafeMode.fromCloud(mode.getValue()));
+        assertEquals(mode, XSenseSafeMode.fromCommand(mode.getValue()));
+        assertEquals(mode, XSenseSafeMode.fromCommand(mode.getValue().toUpperCase(Locale.ROOT)));
     }
 }
