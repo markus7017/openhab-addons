@@ -20,6 +20,8 @@ import java.util.Map;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 /*
  * Vectors are taken verbatim from the official AWS Signature Version 4 test suite (get-vanilla,
@@ -41,44 +43,18 @@ public class XSenseAwsSigV4Test {
 
     private final XSenseAwsSigV4 signer = new XSenseAwsSigV4("us-east-1", "service");
 
-    @Test
-    public void getVanillaMatchesOfficialTestVector() throws Exception {
-        Map<String, String> headers = signer.sign("GET", URI.create("https://example.amazonaws.com/"), Map.of(), "",
-                ACCESS_KEY, SECRET_KEY, SIGNING_TIME);
+    @ParameterizedTest
+    @CsvSource({ "GET,/,5fa00fa31553b73ebf1942676e86291e8372ff2a2260956d9b8aae1d763fbf31",
+            "POST,/,5da7c1a2acd57cee7505fc6676e4e544621c30862966e37dddb68e92efbe5d6b",
+            "GET,/?Param2=value2&Param1=value1,b97d918cfa904a5beff61c982a1b6f458b799221646efd99d3219ec94cdf2500" })
+    public void signatureMatchesOfficialTestVector(String method, String path, String signature) throws Exception {
+        Map<String, String> headers = signer.sign(method, URI.create("https://example.amazonaws.com" + path), Map.of(),
+                "", ACCESS_KEY, SECRET_KEY, SIGNING_TIME);
 
-        assertEquals("example.amazonaws.com", headers.get("Host"));
-        assertEquals("20150830T123600Z", headers.get("X-Amz-Date"));
-        assertEquals(
+        assertEquals(Map.of("X-Amz-Date", "20150830T123600Z", "Authorization",
                 "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20150830/us-east-1/service/aws4_request, "
-                        + "SignedHeaders=host;x-amz-date, "
-                        + "Signature=5fa00fa31553b73ebf1942676e86291e8372ff2a2260956d9b8aae1d763fbf31",
-                headers.get("Authorization"));
-    }
-
-    @Test
-    public void postVanillaMatchesOfficialTestVector() throws Exception {
-        Map<String, String> headers = signer.sign("POST", URI.create("https://example.amazonaws.com/"), Map.of(), "",
-                ACCESS_KEY, SECRET_KEY, SIGNING_TIME);
-
-        assertEquals(
-                "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20150830/us-east-1/service/aws4_request, "
-                        + "SignedHeaders=host;x-amz-date, "
-                        + "Signature=5da7c1a2acd57cee7505fc6676e4e544621c30862966e37dddb68e92efbe5d6b",
-                headers.get("Authorization"));
-    }
-
-    @Test
-    public void queryParametersAreSortedMatchingOfficialTestVector() throws Exception {
-        // get-vanilla-query-order-key-case: parameters given in reverse order must be sorted
-        Map<String, String> headers = signer.sign("GET",
-                URI.create("https://example.amazonaws.com/?Param2=value2&Param1=value1"), Map.of(), "", ACCESS_KEY,
-                SECRET_KEY, SIGNING_TIME);
-
-        assertEquals(
-                "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20150830/us-east-1/service/aws4_request, "
-                        + "SignedHeaders=host;x-amz-date, "
-                        + "Signature=b97d918cfa904a5beff61c982a1b6f458b799221646efd99d3219ec94cdf2500",
-                headers.get("Authorization"));
+                        + "SignedHeaders=host;x-amz-date, Signature=" + signature),
+                headers);
     }
 
     @Test
@@ -102,33 +78,9 @@ public class XSenseAwsSigV4Test {
     }
 
     @Test
-    public void stringToSignMatchesOfficialTestVector() throws Exception {
-        String canonicalRequest = """
-                GET
-                /
-
-                host:example.amazonaws.com
-                x-amz-date:20150830T123600Z
-
-                host;x-amz-date
-                e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855""";
-        assertEquals("""
-                AWS4-HMAC-SHA256
-                20150830T123600Z
-                20150830/us-east-1/service/aws4_request
-                bb579772317eb040ac9ed261061d46c1f17a8133879d6129b6e1c25292927e63""", XSenseAwsSigV4
-                .stringToSign("20150830T123600Z", "20150830/us-east-1/service/aws4_request", canonicalRequest));
-    }
-
-    @Test
     public void uriEncodeKeepsUnreservedAndEncodesTheRest() {
         assertEquals("AZaz09-_.~", XSenseAwsSigV4.uriEncode("AZaz09-_.~"));
         assertEquals("a%20b%2Fc%3D1%26x", XSenseAwsSigV4.uriEncode("a b/c=1&x"));
         assertEquals("%E2%82%AC", XSenseAwsSigV4.uriEncode("€"));
-    }
-
-    @Test
-    public void hexSha256OfEmptyStringIsWellKnownHash() throws Exception {
-        assertEquals("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", XSenseAwsSigV4.hexSha256(""));
     }
 }

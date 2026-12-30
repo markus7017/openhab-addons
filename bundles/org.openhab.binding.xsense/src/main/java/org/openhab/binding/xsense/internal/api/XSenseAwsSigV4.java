@@ -22,7 +22,7 @@ import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.LinkedHashMap;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -59,9 +59,9 @@ public class XSenseAwsSigV4 {
     }
 
     /**
-     * Signs the request and returns the headers to add: Host, X-Amz-Date and Authorization. The
-     * given headers (e.g. Content-Type, X-Amz-Security-Token) are included in the signature and
-     * must be sent verbatim with the request.
+     * Signs the request and returns the headers to add: X-Amz-Date and Authorization. The given
+     * headers (e.g. Content-Type, X-Amz-Security-Token) and the Host header derived from the URI
+     * are included in the signature and must be sent verbatim with the request.
      *
      * @param method HTTP method, e.g. "POST"
      * @param uri full request URI including scheme, host, path and query
@@ -77,45 +77,35 @@ public class XSenseAwsSigV4 {
             String accessKeyId, String secretAccessKey, Instant signingTime) throws XSenseApiException {
         String amzDate = AMZ_DATE_FORMAT.format(signingTime);
         String dateStamp = amzDate.substring(0, 8);
-        String host = uri.getHost() + (uri.getPort() > 0 ? ":" + uri.getPort() : "");
 
         Map<String, String> signedHeaders = new TreeMap<>();
-        for (Map.Entry<String, String> entry : headers.entrySet()) {
-            signedHeaders.put(entry.getKey().toLowerCase(Locale.ROOT), entry.getValue().trim());
-        }
-        signedHeaders.put("host", host);
+        headers.forEach((name, value) -> signedHeaders.put(name.toLowerCase(Locale.ROOT), value.trim()));
+        signedHeaders.put("host", uri.getHost() + (uri.getPort() > 0 ? ":" + uri.getPort() : ""));
         signedHeaders.put("x-amz-date", amzDate);
 
-        String canonicalRequest = canonicalRequest(method, uri, signedHeaders, body);
-        String scope = dateStamp + "/" + region + "/" + service + "/aws4_request";
-        String stringToSign = stringToSign(amzDate, scope, canonicalRequest);
-        byte[] signingKey = signingKey(secretAccessKey, dateStamp);
-        String signature = toHex(hmacSha256(signingKey, stringToSign));
+        String signedHeaderNames = String.join(";", signedHeaders.keySet());
 
-        Map<String, String> result = new LinkedHashMap<>();
-        result.put("Host", host);
-        result.put("X-Amz-Date", amzDate);
-        result.put("Authorization", ALGORITHM + " Credential=" + accessKeyId + "/" + scope + ", SignedHeaders="
-                + String.join(";", signedHeaders.keySet()) + ", Signature=" + signature);
-        return result;
+        String scope = dateStamp + "/" + region + "/" + service + "/aws4_request";
+        String stringToSign = ALGORITHM + "\n" + amzDate + "\n" + scope + "\n"
+                + hexSha256(canonicalRequest(method, uri, signedHeaders, signedHeaderNames, body));
+        String signature = HexFormat.of().formatHex(hmacSha256(signingKey(secretAccessKey, dateStamp), stringToSign));
+        return Map.of("X-Amz-Date", amzDate, "Authorization", ALGORITHM + " Credential=" + accessKeyId + "/" + scope
+                + ", SignedHeaders=" + signedHeaderNames + ", Signature=" + signature);
     }
 
     /**
      * Builds the canonical request: method, path, sorted query string, sorted lowercase headers,
      * signed header names and the hex-encoded SHA-256 of the body.
      */
-    String canonicalRequest(String method, URI uri, Map<String, String> signedHeaders, String body)
-            throws XSenseApiException {
+    private static String canonicalRequest(String method, URI uri, Map<String, String> signedHeaders,
+            String signedHeaderNames, String body) throws XSenseApiException {
         StringBuilder sb = new StringBuilder();
         sb.append(method).append('\n');
         String path = uri.getRawPath();
         sb.append(path.isEmpty() ? "/" : path).append('\n');
         sb.append(canonicalQueryString(uri.getRawQuery())).append('\n');
-        for (Map.Entry<String, String> entry : signedHeaders.entrySet()) {
-            sb.append(entry.getKey()).append(':').append(entry.getValue()).append('\n');
-        }
-        sb.append('\n');
-        sb.append(String.join(";", signedHeaders.keySet())).append('\n');
+        signedHeaders.forEach((name, value) -> sb.append(name).append(':').append(value).append('\n'));
+        sb.append('\n').append(signedHeaderNames).append('\n');
         sb.append(hexSha256(body));
         return sb.toString();
     }
@@ -144,33 +134,26 @@ public class XSenseAwsSigV4 {
     }
 
     /**
-     * Builds the string to sign from the timestamp, credential scope and canonical request hash.
-     */
-    static String stringToSign(String amzDate, String scope, String canonicalRequest) throws XSenseApiException {
-        return ALGORITHM + "\n" + amzDate + "\n" + scope + "\n" + hexSha256(canonicalRequest);
-    }
-
-    /**
      * Derives the signing key via the SigV4 HMAC chain: "AWS4" + secret -> date -> region ->
      * service -> "aws4_request".
      */
-    byte[] signingKey(String secretAccessKey, String dateStamp) throws XSenseApiException {
+    private byte[] signingKey(String secretAccessKey, String dateStamp) throws XSenseApiException {
         byte[] kDate = hmacSha256(("AWS4" + secretAccessKey).getBytes(StandardCharsets.UTF_8), dateStamp);
         byte[] kRegion = hmacSha256(kDate, region);
         byte[] kService = hmacSha256(kRegion, service);
         return hmacSha256(kService, "aws4_request");
     }
 
-    static String hexSha256(String data) throws XSenseApiException {
+    private static String hexSha256(String data) throws XSenseApiException {
         try {
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            return toHex(digest.digest(data.getBytes(StandardCharsets.UTF_8)));
+            return HexFormat.of().formatHex(digest.digest(data.getBytes(StandardCharsets.UTF_8)));
         } catch (GeneralSecurityException e) {
             throw new XSenseApiException("SHA-256 not available", e);
         }
     }
 
-    static byte[] hmacSha256(byte[] key, String data) throws XSenseApiException {
+    private static byte[] hmacSha256(byte[] key, String data) throws XSenseApiException {
         try {
             Mac mac = Mac.getInstance("HmacSHA256");
             mac.init(new SecretKeySpec(key, "HmacSHA256"));
@@ -185,6 +168,7 @@ public class XSenseAwsSigV4 {
      * as-is, everything else (UTF-8 encoded) becomes %XX with uppercase hex digits.
      */
     static String uriEncode(String value) {
+        HexFormat hex = HexFormat.of().withUpperCase();
         StringBuilder sb = new StringBuilder();
         for (byte b : value.getBytes(StandardCharsets.UTF_8)) {
             char c = (char) (b & 0xFF);
@@ -192,16 +176,8 @@ public class XSenseAwsSigV4 {
                     || c == '.' || c == '~') {
                 sb.append(c);
             } else {
-                sb.append('%').append(String.format("%02X", b & 0xFF));
+                sb.append('%').append(hex.toHexDigits(b));
             }
-        }
-        return sb.toString();
-    }
-
-    static String toHex(byte[] bytes) {
-        StringBuilder sb = new StringBuilder();
-        for (byte b : bytes) {
-            sb.append(String.format("%02x", b));
         }
         return sb.toString();
     }

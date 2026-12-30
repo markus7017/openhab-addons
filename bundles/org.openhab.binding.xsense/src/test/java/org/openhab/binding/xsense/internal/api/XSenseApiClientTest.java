@@ -24,6 +24,7 @@ import java.util.LinkedHashMap;
 import java.util.concurrent.TimeoutException;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jdt.annotation.Nullable;
 import org.eclipse.jetty.client.ContentResponse;
 import org.eclipse.jetty.client.HttpClient;
 import org.eclipse.jetty.client.Request;
@@ -327,9 +328,24 @@ public class XSenseApiClientTest {
     }
 
     @Test
-    public void shadowUrlBuildsIotDataPlaneUrl() {
-        assertEquals("https://eu-central-1.x-sense-iot.com/things/SBS5012345678/shadow?name=2nd_appmode",
-                XSenseApiClient.shadowUrl("eu-central-1", "SBS5012345678", "2nd_appmode"));
+    public void shadowUpdateFailureDoesNotExposeTheResponse() throws Exception {
+        ContentResponse rejected = response(403, "x-amz-security-token:session-token");
+        ContentResponse credentials = response(200, AWS_CREDENTIALS_OK);
+        loginAndReceiveShadow(rejected, credentials, rejected);
+
+        XSenseApiException e = assertThrows(XSenseApiException.class,
+                () -> client.updateStationShadow("eu-central-1", "SBS50sn", "2nd_appmode", "{}"));
+        assertFalse(String.valueOf(e.getMessage()).contains("session-token"));
+        verify(httpClient, times(2))
+                .newRequest("https://eu-central-1.x-sense-iot.com/things/SBS50sn/shadow?name=2nd_appmode");
+    }
+
+    @Test
+    public void incompleteAwsCredentialsAreRejected() throws Exception {
+        loginAndReceive(apiResponse("{\"accessKeyId\":\"key-id\"}"));
+
+        assertThrows(XSenseApiException.class, this::readShadow);
+        verify(httpClient, never()).newRequest(contains("/things/"));
     }
 
     @Test
@@ -338,21 +354,12 @@ public class XSenseApiClientTest {
                 XSenseApiClient.shadowUrl("eu-central-1", "SBS50/.. x", "a&b"));
     }
 
-    @Test
-    public void parseAwsExpirationParsesOffsetVariants() {
-        assertEquals(Instant.parse("2026-07-12T10:15:00Z"),
-                XSenseApiClient.parseAwsExpiration("2026-07-12 10:15:00+00:00"));
-        assertEquals(Instant.parse("2026-07-12T08:15:00Z"),
-                XSenseApiClient.parseAwsExpiration("2026-07-12 10:15:00+02:00"));
-        assertEquals(Instant.parse("2026-07-12T10:15:00Z"), XSenseApiClient.parseAwsExpiration("2026-07-12 10:15:00Z"));
-    }
-
-    @Test
-    public void parseAwsExpirationFallsBackToEpoch() {
-        assertEquals(Instant.EPOCH, XSenseApiClient.parseAwsExpiration(null));
-        assertEquals(Instant.EPOCH, XSenseApiClient.parseAwsExpiration(""));
-        assertEquals(Instant.EPOCH, XSenseApiClient.parseAwsExpiration("not-a-date"));
-        assertEquals(Instant.EPOCH, XSenseApiClient.parseAwsExpiration("2026-07-12 10:15:00"));
+    @ParameterizedTest
+    @CsvSource({ "2026-07-12 10:15:00+00:00,2026-07-12T10:15:00Z", "2026-07-12 10:15:00+02:00,2026-07-12T08:15:00Z",
+            "2026-07-12 10:15:00Z,2026-07-12T10:15:00Z", ",1970-01-01T00:00:00Z", "'',1970-01-01T00:00:00Z",
+            "not-a-date,1970-01-01T00:00:00Z", "2026-07-12 10:15:00,1970-01-01T00:00:00Z" })
+    public void awsExpirationIsParsedOrFallsBackToTheEpoch(@Nullable String expiration, Instant expected) {
+        assertEquals(expected, XSenseApiClient.parseAwsExpiration(expiration));
     }
 
     @Test

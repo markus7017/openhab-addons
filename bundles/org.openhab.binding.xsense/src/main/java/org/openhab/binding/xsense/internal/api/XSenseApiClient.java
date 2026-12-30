@@ -128,10 +128,8 @@ public class XSenseApiClient {
     private @Nullable String refreshToken;
     private Instant accessTokenExpiry = Instant.MIN;
 
-    // Temporary AWS credentials for the IoT shadow API (bizCode 101003), cached until shortly
-    // before expiration; both fields are volatile as commands arrive on scheduler threads
-    private volatile @Nullable AwsCredentials awsCredentials;
-    private volatile Instant awsCredentialsExpiry = Instant.EPOCH;
+    // Cached until shortly before expiration; volatile as commands arrive on scheduler threads
+    private volatile @Nullable AwsSession awsSession;
 
     public XSenseApiClient(HttpClient httpClient) {
         this.httpClient = httpClient;
@@ -166,8 +164,7 @@ public class XSenseApiClient {
         cognitoUsername = null;
         accessTokenExpiry = Instant.MIN;
         // AWS credentials belong to the session and possibly another account
-        awsCredentials = null;
-        awsCredentialsExpiry = Instant.EPOCH;
+        awsSession = null;
     }
 
     public boolean isLoggedIn() {
@@ -232,110 +229,104 @@ public class XSenseApiClient {
     }
 
     /**
-     * Returns temporary AWS credentials for AWS IoT shadow access, cached until shortly before
-     * their expiration.
+     * Temporary AWS credentials for the IoT shadow API (bizCode 101003), complete and with a parsed expiration.
      */
-    public AwsCredentials getAwsCredentials() throws XSenseApiException {
-        AwsCredentials cached = awsCredentials;
-        if (cached != null && Instant.now().isBefore(awsCredentialsExpiry.minusSeconds(TOKEN_EXPIRY_MARGIN_SEC))) {
-            return cached;
+    private record AwsSession(String accessKeyId, String secretAccessKey, String sessionToken, Instant expiry) {
+        @Override
+        public String toString() {
+            return "AwsSession[expiry=" + expiry + "]";
         }
-        return refreshAwsCredentials();
     }
 
-    private AwsCredentials refreshAwsCredentials() throws XSenseApiException {
+    private AwsSession getAwsSession() throws XSenseApiException {
+        AwsSession cached = awsSession;
+        if (cached != null && Instant.now().isBefore(cached.expiry.minusSeconds(TOKEN_EXPIRY_MARGIN_SEC))) {
+            return cached;
+        }
+        return renewAwsSession();
+    }
+
+    private AwsSession renewAwsSession() throws XSenseApiException {
         String userName;
         synchronized (sessionLock) {
             userName = email;
         }
         JsonElement data = apiCall(BIZCODE_AWS_CREDENTIALS, orderedParams("userName", userName));
         AwsCredentials credentials = fromJson(data, AwsCredentials.class);
-        if (credentials == null || credentials.accessKeyId == null || credentials.secretAccessKey == null
-                || credentials.sessionToken == null) {
+        String accessKeyId = credentials != null ? credentials.accessKeyId : null;
+        String secretAccessKey = credentials != null ? credentials.secretAccessKey : null;
+        String sessionToken = credentials != null ? credentials.sessionToken : null;
+        if (credentials == null || accessKeyId == null || secretAccessKey == null || sessionToken == null) {
             throw new XSenseApiException("Incomplete AWS credentials response (bizCode 101003)");
         }
-        awsCredentialsExpiry = parseAwsExpiration(credentials.expiration);
-        awsCredentials = credentials;
-        return credentials;
+        AwsSession session = new AwsSession(accessKeyId, secretAccessKey, sessionToken,
+                parseAwsExpiration(credentials.expiration));
+        awsSession = session;
+        return session;
     }
 
     /**
-     * Writes a named device shadow through the AWS IoT data plane REST API, SigV4-signed with the
-     * temporary AWS credentials. A 401/403 response is retried once with freshly fetched
-     * credentials (they may have been invalidated before their nominal expiration).
+     * Writes a named device shadow through the AWS IoT data plane REST API.
      *
      * @param mqttRegion AWS region of the house (House.mqttRegion)
      * @param thingName AWS IoT thing name, e.g. {@link XSenseShadowRequests#stationThingName}
-     * @param shadowName named shadow, e.g. {@link XSenseShadowRequests#SHADOW_NAME_APP_MODE}
+     * @param shadowName named shadow, e.g. {@link XSenseStationShadow#SHADOW_NAME_MAIN_PAGE}
      * @param body the shadow update JSON body
      */
     public void updateStationShadow(String mqttRegion, String thingName, String shadowName, String body)
             throws XSenseApiException {
-        ContentResponse response = shadowRequest(HttpMethod.POST, mqttRegion, thingName, shadowName, body);
-        int status = response.getStatus();
-        if (status >= 300) {
-            throw new XSenseApiException("Shadow update " + shadowName + " for " + thingName + " failed: HTTP " + status
-                    + " " + response.getContentAsString());
-        }
+        shadowRequest(HttpMethod.POST, mqttRegion, thingName, shadowName, body);
     }
 
     /**
      * Reads a named device shadow, the counterpart of {@link #updateStationShadow}.
      *
-     * @param mqttRegion AWS region of the house (House.mqttRegion)
-     * @param thingName AWS IoT thing name, e.g. {@link XSenseShadowRequests#stationThingName}
-     * @param shadowName named shadow, e.g. {@link XSenseStationShadow#SHADOW_NAME_MAIN_PAGE}
      * @return the shadow document
      */
     public JsonObject getStationShadow(String mqttRegion, String thingName, String shadowName)
             throws XSenseApiException {
-        ContentResponse response = shadowRequest(HttpMethod.GET, mqttRegion, thingName, shadowName, "");
-        int status = response.getStatus();
-        if (status >= 300) {
-            throw new XSenseApiException(
-                    "Reading shadow " + shadowName + " of " + thingName + " failed: HTTP " + status);
-        }
-        JsonObject shadow = fromJson(response.getContentAsString(), JsonObject.class);
+        String content = shadowRequest(HttpMethod.GET, mqttRegion, thingName, shadowName, "");
+        JsonObject shadow = fromJson(content, JsonObject.class);
         if (shadow == null) {
             throw new XSenseApiException("Shadow " + shadowName + " of " + thingName + " is empty");
         }
         return shadow;
     }
 
-    private ContentResponse shadowRequest(HttpMethod method, String mqttRegion, String thingName, String shadowName,
-            String body) throws XSenseApiException {
-        ContentResponse response = sendSignedShadowRequest(method, mqttRegion, thingName, shadowName, body,
-                getAwsCredentials());
-        int status = response.getStatus();
-        if (status == 401 || status == 403) {
-            response = sendSignedShadowRequest(method, mqttRegion, thingName, shadowName, body,
-                    refreshAwsCredentials());
-        }
-        return response;
-    }
-
-    private ContentResponse sendSignedShadowRequest(HttpMethod method, String mqttRegion, String thingName,
-            String shadowName, String body, AwsCredentials credentials) throws XSenseApiException {
+    /**
+     * Sends a shadow request and returns the response body. A 401/403 response is retried once with
+     * renewed credentials, as they may have been invalidated before their nominal expiration.
+     */
+    private String shadowRequest(HttpMethod method, String mqttRegion, String thingName, String shadowName, String body)
+            throws XSenseApiException {
         if (!REGION_PATTERN.matcher(mqttRegion).matches()) {
             throw new XSenseApiException("Home provides an invalid AWS IoT region");
         }
-        String accessKeyId = credentials.accessKeyId;
-        String secretAccessKey = credentials.secretAccessKey;
-        String sessionToken = credentials.sessionToken;
-        if (accessKeyId == null || secretAccessKey == null || sessionToken == null) {
-            throw new XSenseApiException("Incomplete AWS credentials (bizCode 101003)");
-        }
         String url = shadowUrl(mqttRegion, thingName, shadowName);
-        Map<String, String> headers = new LinkedHashMap<>();
-        headers.put("Content-Type", IOT_CONTENT_TYPE);
-        headers.put("User-Agent", IOT_USER_AGENT);
-        headers.put("X-Amz-Security-Token", sessionToken);
-        Map<String, String> signature = new XSenseAwsSigV4(mqttRegion, IOT_SERVICE).sign(method.asString(),
-                URI.create(url), headers, body, accessKeyId, secretAccessKey, Instant.now());
+        XSenseAwsSigV4 signer = new XSenseAwsSigV4(mqttRegion, IOT_SERVICE);
+        ContentResponse response = sendSigned(signer, method, url, body, getAwsSession());
+        if (response.getStatus() == 401 || response.getStatus() == 403) {
+            response = sendSigned(signer, method, url, body, renewAwsSession());
+        }
+        if (response.getStatus() >= 300) {
+            // The response body is left out, as a signature error may quote the signed headers
+            throw new XSenseApiException(
+                    method + " of shadow " + shadowName + " of " + thingName + " failed: HTTP " + response.getStatus());
+        }
+        return response.getContentAsString();
+    }
+
+    private ContentResponse sendSigned(XSenseAwsSigV4 signer, HttpMethod method, String url, String body,
+            AwsSession session) throws XSenseApiException {
+        Map<String, String> headers = Map.of("Content-Type", IOT_CONTENT_TYPE, "User-Agent", IOT_USER_AGENT,
+                "X-Amz-Security-Token", session.sessionToken);
+        Map<String, String> signature = signer.sign(method.asString(), URI.create(url), headers, body,
+                session.accessKeyId, session.secretAccessKey, Instant.now());
         try {
-            var request = httpClient.newRequest(url).method(method).agent(IOT_USER_AGENT)
-                    .headers(h -> h.put("X-Amz-Security-Token", sessionToken))
-                    .timeout(REQUEST_TIMEOUT_SEC, TimeUnit.SECONDS)
+            var request = httpClient.newRequest(url).method(method).agent(IOT_USER_AGENT).headers(h -> {
+                h.put("X-Amz-Security-Token", session.sessionToken);
+                signature.forEach((name, value) -> h.put(name, value));
+            }).timeout(REQUEST_TIMEOUT_SEC, TimeUnit.SECONDS)
                     // The signature is only valid for the requested host
                     .followRedirects(false);
             if (body.isEmpty()) {
@@ -343,12 +334,6 @@ public class XSenseApiClient {
                 request.headers(h -> h.put(HttpHeader.CONTENT_TYPE, IOT_CONTENT_TYPE));
             } else {
                 request.body(new StringRequestContent(IOT_CONTENT_TYPE, body, StandardCharsets.UTF_8));
-            }
-            for (Map.Entry<String, String> header : signature.entrySet()) {
-                if (!"Host".equals(header.getKey())) {
-                    // Jetty derives the Host header from the request URL
-                    request.headers(h -> h.put(header.getKey(), header.getValue()));
-                }
             }
             return request.send();
         } catch (ExecutionException | TimeoutException e) {
