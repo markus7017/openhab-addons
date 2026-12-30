@@ -2,7 +2,7 @@
 
 This binding integrates [X-Sense](https://www.x-sense.com) home safety devices into openHAB: smoke detectors, carbon monoxide (CO) detectors, heat alarms, water leak sensors, thermo-hygrometers and security accessories (alarm listeners, driveway and mailbox alarms, door/window and motion sensors, strobe lights and keypads).
 Sensors are connected through the X-Sense SBS50 Base Station, which links the battery powered sensors via a proprietary RF protocol and connects to the network via 2.4 GHz Wi-Fi.
-The base station can be armed and disarmed through the binding (see [Arming and Disarming](#arming-and-disarming)).
+The binding can also arm and disarm the base station and mute alarms.
 
 ## Scope and Cloud Usage
 
@@ -96,23 +96,11 @@ Bridge xsense:account:myaccount "My X-Sense Account" [ email="user@example.com",
 
 ## Channels
 
-| Channel             | Thing Types                                                                  | Type                 | Read/Write | Description                                                                                               | Advanced |
-|---------------------|------------------------------------------------------------------------------|----------------------|------------|-----------------------------------------------------------------------------------------------------------|----------|
-| `info#path`         | all except `account`                                                         | String               | R          | JSON describing the position of the thing in the account → home → station → sensor hierarchy              | yes      |
-| `device#battery`    | `smoke`, `co`, `smokeco`, `heat`, `water`, `door`, `motion`                  | Number               | R          | Battery level in percent (the sensors report four steps: 0, 33, 67, 100)                                  | no       |
-| `device#lowBattery` | `smoke`, `co`, `smokeco`, `heat`, `water`, `door`, `motion`                  | Switch               | R          | `ON` if the battery is low                                                                                | no       |
-| `device#signal`     | `smoke`, `co`, `smokeco`, `heat`, `water`, `door`, `motion`                  | Number               | R          | RF signal strength between sensor and base station (0-3)                                                  | no       |
-| `alarm#smoke`       | `smoke`                                                                      | Switch               | R          | `ON` while the detector reports a smoke alarm                                                             | no       |
-| `alarm#co`          | `co`                                                                         | Switch               | R          | `ON` while the detector reports a carbon monoxide alarm                                                   | no       |
-| `alarm#alarm`       | `smokeco`                                                                    | Switch               | R          | `ON` while the detector reports an alarm, the station does not report whether it is a smoke or a CO alarm | no       |
-| `alarm#coPpm`       | `co`, `smokeco`                                                              | Number:Dimensionless | R          | Carbon monoxide concentration in ppm                                                                      | no       |
-| `alarm#heat`        | `heat`                                                                       | Switch               | R          | `ON` while the detector reports a heat alarm                                                              | no       |
-| `alarm#water`       | `water`                                                                      | Switch               | R          | `ON` while the detector reports a water leak                                                              | no       |
-| `sensor#contact`    | `door`                                                                       | Contact              | R          | `OPEN` if the door or window is open                                                                      | no       |
-| `sensor#motion`     | `motion`                                                                     | Switch               | R          | `ON` while motion is detected                                                                             | no       |
-| `security#safeMode` | `station`                                                                    | String               | R/W        | Security mode of the base station: `Disarmed`, `Home` or `Away` (see below)                               | no       |
-| `control#mute`      | `smoke`, `co`, `smokeco`, `heat`, `water`, `listener`, `driveway`, `mailbox` | Switch               | W          | Mutes an active alarm of the device (momentary, see below)                                                | no       |
-| `control#muteAll`   | `home`                                                                       | Switch               | W          | Mutes an active alarm on every device below the home (momentary, see below)                               | no       |
+All things except the `account` bridge provide the following channel:
+
+| Channel     | Type   | Read/Write | Description                                                                                  | Advanced |
+|-------------|--------|------------|----------------------------------------------------------------------------------------------|----------|
+| `info#path` | String | R          | JSON describing the position of the thing in the account → home → station → sensor hierarchy | yes      |
 
 Example value of a sensor's `info#path` channel:
 
@@ -122,6 +110,25 @@ Example value of a sensor's `info#path` channel:
 
 The `account` value is the id of the `account` thing, not the email address.
 The thing status reflects the inventory: a home, base station or sensor that is removed in the X-Sense app goes `OFFLINE (GONE)`, and a base station that lost its cloud connection goes `OFFLINE (COMMUNICATION_ERROR)`.
+
+These channels depend on the thing type, where "sensors with states" are `smoke`, `co`, `smokeco`, `heat`, `water`, `door` and `motion`:
+
+| Channel             | Thing Types           | Type                 | Read/Write | Description                                                              |
+|---------------------|-----------------------|----------------------|------------|--------------------------------------------------------------------------|
+| `device#battery`    | sensors with states   | Number               | R          | Battery level in percent (the sensors report four steps: 0, 33, 67, 100) |
+| `device#lowBattery` | sensors with states   | Switch               | R          | `ON` if the battery is low                                               |
+| `device#signal`     | sensors with states   | Number               | R          | RF signal strength between sensor and base station (0-3)                 |
+| `alarm#smoke`       | `smoke`               | Switch               | R          | `ON` during a smoke alarm                                                |
+| `alarm#co`          | `co`                  | Switch               | R          | `ON` during a carbon monoxide alarm                                      |
+| `alarm#alarm`       | `smokeco`             | Switch               | R          | `ON` during a smoke or CO alarm, the station does not report which one   |
+| `alarm#coPpm`       | `co`, `smokeco`       | Number:Dimensionless | R          | Carbon monoxide concentration in ppm                                     |
+| `alarm#heat`        | `heat`                | Switch               | R          | `ON` during a heat alarm                                                 |
+| `alarm#water`       | `water`               | Switch               | R          | `ON` while a water leak is detected                                      |
+| `sensor#contact`    | `door`                | Contact              | R          | `OPEN` if the door or window is open                                     |
+| `sensor#motion`     | `motion`              | Switch               | R          | `ON` while motion is detected                                            |
+| `security#safeMode` | `station`             | String               | R/W        | Security mode, see [Arming and Disarming](#arming-and-disarming)         |
+| `control#mute`      | sensors with an alarm | Switch               | W          | Mutes an active alarm, see [Muting Alarms](#muting-alarms)               |
+| `control#muteAll`   | `home`                | Switch               | W          | Mutes the active alarms of all sensors in the home                       |
 
 ### Sensor States
 
@@ -146,7 +153,7 @@ Number:Dimensionless Garage_CO       "CO Garage [%.0f ppm]"    { channel="xsense
 
 ### Arming and Disarming
 
-The `station` thing provides the writable channel `security#safeMode` with three modes matching the X-Sense app:
+Send one of these modes (case-insensitive) to the channel `security#safeMode` of the `station` thing:
 
 | Mode     | Meaning                                                   |
 |----------|-----------------------------------------------------------|
@@ -154,11 +161,9 @@ The `station` thing provides the writable channel `security#safeMode` with three
 | Home     | Perimeter protection (e.g. door/window sensors) is active |
 | Away     | Full protection including motion sensors is active        |
 
-Sending one of these values (case-insensitive) to the channel arms or disarms the base station via the X-Sense cloud.
-The channel is not updated optimistically: the new mode is confirmed by the next inventory poll, which the binding triggers right after sending the command.
-If the cloud rejects the request, a warning is logged and the previous mode remains — the command path uses the same cloud interface as the X-Sense app but is still considered experimental, so please report failures.
-
-Example item and rule:
+The channel shows the new mode once the cloud confirms it, the binding polls right after sending the command.
+If the command fails, a warning is logged and the previous mode remains.
+Arming and muting are still experimental, please report failures.
 
 ```java
 String Station_SafeMode "Security Mode" { channel="xsense:station:myaccount:h1a2b3:sbs50:security#safeMode" }
@@ -170,13 +175,9 @@ items.getItem("Station_SafeMode").sendCommand("Away");
 
 ### Muting Alarms
 
-Every sensor thing that supports it provides the writable channel `control#mute`; sending `ON` mutes an active alarm on that device via the X-Sense cloud.
-The `home` thing additionally provides `control#muteAll`: sending `ON` cascades a mute request to every mute-capable device below that home (all stations and their sensors).
-Devices without a mute mechanism (door/window sensors, motion sensors, keypads, thermo-hygrometers) are silently skipped.
-Both channels are momentary: since there is no cloud readback state for "muted", the channel bounces back to `OFF` immediately after the command is sent rather than latching `ON`.
-As with arming/disarming, a failed request only logs a warning; the command path mirrors the X-Sense app but is still considered experimental, so please report failures.
-
-Example item:
+Send `ON` to `control#mute` to mute the active alarm of a `smoke`, `co`, `smokeco`, `heat`, `water`, `listener`, `driveway` or `mailbox` thing, or to `control#muteAll` of the `home` thing to mute all of them.
+The cloud does not report whether an alarm is muted, so both channels return to `OFF` immediately.
+If the command fails, a warning is logged.
 
 ```java
 Switch Home_MuteAll "Mute All Alarms" { channel="xsense:home:myaccount:h1a2b3:control#muteAll" }
