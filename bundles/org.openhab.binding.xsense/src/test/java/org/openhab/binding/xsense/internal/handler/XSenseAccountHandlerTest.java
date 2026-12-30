@@ -462,7 +462,7 @@ public class XSenseAccountHandlerTest {
         verify(client).start();
         // Before the first cloud request
         verify(client).setDetectors(Set.of(new Detector("SN1", "D1")));
-        XSenseLocalState alarm = new XSenseLocalState(true, true);
+        XSenseLocalState alarm = new XSenseLocalState(true, true, 0);
         when(client.getState(new Detector("SN1", "D1"))).thenReturn(alarm);
         Runnable stateChanged = localListeners.get(0);
         stateChanged.run();

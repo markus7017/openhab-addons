@@ -21,11 +21,12 @@ import org.eclipse.jdt.annotation.Nullable;
  *
  * @param online whether the detector is connected to the base station
  * @param smokeAlarm whether the detector reports a smoke alarm
+ * @param smokeAlarmTime when that report was received ({@link System#nanoTime()}), meaningless without a value
  *
  * @author Markus Michels - Initial contribution
  */
 @NonNullByDefault
-public record XSenseLocalState(@Nullable Boolean online, @Nullable Boolean smokeAlarm) {
+public record XSenseLocalState(@Nullable Boolean online, @Nullable Boolean smokeAlarm, long smokeAlarmTime) {
 
-    public static final XSenseLocalState UNKNOWN = new XSenseLocalState(null, null);
+    public static final XSenseLocalState UNKNOWN = new XSenseLocalState(null, null, 0);
 }

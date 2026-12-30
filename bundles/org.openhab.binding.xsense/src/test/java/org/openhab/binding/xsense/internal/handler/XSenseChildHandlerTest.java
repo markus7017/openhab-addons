@@ -258,14 +258,14 @@ public class XSenseChildHandlerTest {
         handler.updateFromInventory(device, HOME_PATH);
         clearInvocations(callback);
 
-        handler.updateLocalState(new XSenseLocalState(true, true));
+        handler.updateLocalState(new XSenseLocalState(true, true, 0));
         verify(callback).stateUpdated(alarm, OnOffType.ON);
         assertLastStatus(ThingStatus.ONLINE, ThingStatusDetail.NONE);
 
-        handler.updateLocalState(new XSenseLocalState(true, false));
+        handler.updateLocalState(new XSenseLocalState(true, false, 0));
         verify(callback).stateUpdated(alarm, OnOffType.OFF);
 
-        handler.updateLocalState(new XSenseLocalState(false, null));
+        handler.updateLocalState(new XSenseLocalState(false, null, 0));
         verify(callback).stateUpdated(alarm, UnDefType.UNDEF);
         assertLastStatus(ThingStatus.OFFLINE, ThingStatusDetail.COMMUNICATION_ERROR);
 
@@ -282,10 +282,35 @@ public class XSenseChildHandlerTest {
         XSenseSensorHandler handler = sensorHandler();
         handler.bridgeStatusChanged(new ThingStatusInfo(ThingStatus.OFFLINE, ThingStatusDetail.NONE, null));
 
-        handler.updateLocalState(new XSenseLocalState(true, true));
+        handler.updateLocalState(new XSenseLocalState(true, true, 0));
 
         verify(callback).stateUpdated(alarm, OnOffType.ON);
         assertLastStatus(ThingStatus.OFFLINE, ThingStatusDetail.BRIDGE_OFFLINE);
+    }
+
+    @Test
+    public void currentLocalStateTakesPrecedenceOverTheCloud() {
+        ChannelUID alarm = new ChannelUID(SENSOR_UID, CHANNEL_ALARM_SMOKE);
+        XSenseSensorHandler handler = sensorHandler();
+        Device device = new Device();
+        device.deviceSn = "D1";
+        device.state = new XSenseDeviceState(false, true, null, null, null, null, null);
+        device.stateTime = 1;
+        handler.updateFromInventory(device, HOME_PATH);
+        assertLastStatus(ThingStatus.OFFLINE, ThingStatusDetail.COMMUNICATION_ERROR);
+
+        handler.updateLocalState(new XSenseLocalState(true, true, 2));
+        assertLastStatus(ThingStatus.ONLINE, ThingStatusDetail.NONE);
+        clearInvocations(callback);
+
+        device.state = new XSenseDeviceState(true, false, null, null, null, null, null);
+        device.stateTime = 3;
+        handler.updateFromInventory(device, HOME_PATH);
+        handler.bridgeStatusChanged(new ThingStatusInfo(ThingStatus.OFFLINE, ThingStatusDetail.NONE, null));
+        verify(callback, never()).stateUpdated(eq(alarm), any());
+
+        handler.updateLocalState(new XSenseLocalState(true, false, 4));
+        verify(callback).stateUpdated(alarm, OnOffType.OFF);
     }
 
     @Test

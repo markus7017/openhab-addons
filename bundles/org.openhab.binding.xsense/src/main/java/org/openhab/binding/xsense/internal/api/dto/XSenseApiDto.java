@@ -135,5 +135,7 @@ public class XSenseApiDto {
         public @Nullable String roomName;
         /** Live state from the shadow of the station, null if none is available. Not part of the inventory response. */
         public transient @Nullable XSenseDeviceState state;
+        /** When the live state was requested, see {@link System#nanoTime()}. */
+        public transient long stateTime;
     }
 }
