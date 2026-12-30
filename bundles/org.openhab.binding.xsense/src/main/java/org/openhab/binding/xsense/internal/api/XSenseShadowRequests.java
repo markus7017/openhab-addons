@@ -37,6 +37,9 @@ public class XSenseShadowRequests {
     public record ShadowUpdate(String shadowName, String body) {
     }
 
+    /** Named shadow the app writes arm/disarm (safeMode) requests to. */
+    private static final String SHADOW_NAME_APP_MODE = "2nd_appmode";
+
     /**
      * Per-model mute request: {@code topic} is the named shadow written (the REST/MQTT "page"),
      * {@code shadow} is the JSON "shadow" field inside the desired state, {@code extra} carries the
@@ -124,6 +127,20 @@ public class XSenseShadowRequests {
      */
     public static String stationThingName(String category, String stationSn) {
         return category + stationSn;
+    }
+
+    /**
+     * Builds the request for the given safe mode, matching the app payload:
+     * {@code {"state":{"desired":{"shadow":"appMode","safeMode":…,"stationSN":…,"source":"1",
+     * "forceArm":"0","userId":…,"userParam":"source=1"}}}}.
+     *
+     * @param mode the requested safe mode
+     * @param stationSn serial number of the station
+     * @param userId the cloud user id (Cognito SRP user id) issuing the request
+     */
+    public static ShadowUpdate appMode(XSenseSafeMode mode, String stationSn, String userId) {
+        return shadowUpdate(SHADOW_NAME_APP_MODE, orderedMap("shadow", "appMode", "safeMode", mode.getValue(),
+                "stationSN", stationSn, "source", "1", "forceArm", "0", "userId", userId, "userParam", "source=1"));
     }
 
     /**

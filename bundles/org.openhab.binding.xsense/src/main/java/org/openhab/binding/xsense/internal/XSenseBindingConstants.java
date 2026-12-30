@@ -135,6 +135,7 @@ public class XSenseBindingConstants {
     public static final String CHANNEL_ARMED = "sensor#armed";
     public static final String CHANNEL_MUTE = "control#mute";
     public static final String CHANNEL_MUTE_ALL = "control#muteAll";
+    public static final String CHANNEL_SAFE_MODE = "security#safeMode";
 
     /**
      * Returns the thing type for an X-Sense model code or null for unsupported models.

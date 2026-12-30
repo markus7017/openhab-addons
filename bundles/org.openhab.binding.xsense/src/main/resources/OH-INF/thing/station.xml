@@ -16,6 +16,7 @@
 
 		<channel-groups>
 			<channel-group id="info" typeId="info"/>
+			<channel-group id="security" typeId="security"/>
 		</channel-groups>
 
 		<representation-property>serialNumber</representation-property>

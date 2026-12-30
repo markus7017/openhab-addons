@@ -13,6 +13,7 @@
 package org.openhab.binding.xsense.internal.handler;
 
 import static org.openhab.binding.xsense.internal.XSenseBindingConstants.CHANNEL_PATH;
+import static org.openhab.binding.xsense.internal.XSenseBindingConstants.CHANNEL_SAFE_MODE;
 
 import java.util.HashMap;
 import java.util.List;
@@ -22,16 +23,21 @@ import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.xsense.internal.XSenseBindingConstants;
 import org.openhab.binding.xsense.internal.api.XSenseApiException;
+import org.openhab.binding.xsense.internal.api.XSenseSafeMode;
 import org.openhab.binding.xsense.internal.api.dto.XSenseApiDto.Device;
 import org.openhab.binding.xsense.internal.api.dto.XSenseApiDto.House;
 import org.openhab.binding.xsense.internal.api.dto.XSenseApiDto.Station;
 import org.openhab.binding.xsense.internal.config.XSenseStationConfiguration;
 import org.openhab.core.library.types.StringType;
 import org.openhab.core.thing.Bridge;
+import org.openhab.core.thing.ChannelUID;
 import org.openhab.core.thing.Thing;
 import org.openhab.core.thing.ThingStatus;
 import org.openhab.core.thing.ThingStatusDetail;
 import org.openhab.core.thing.binding.ThingHandler;
+import org.openhab.core.types.Command;
+import org.openhab.core.types.RefreshType;
+import org.openhab.core.types.UnDefType;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -60,6 +66,23 @@ public class XSenseStationHandler extends XSenseBridgeHandler {
         return config.stationSn.isBlank() ? "@text/offline.config-error-station-sn" : null;
     }
 
+    @Override
+    public void handleCommand(ChannelUID channelUID, Command command) {
+        super.handleCommand(channelUID, command);
+        if (command instanceof RefreshType) {
+            return;
+        }
+        if (CHANNEL_SAFE_MODE.equals(channelUID.getId())) {
+            XSenseSafeMode mode = XSenseSafeMode.fromCommand(command.toString());
+            if (mode == null) {
+                logger.warn("xsense-{}: unsupported safeMode command {}, use Disarmed, Home or Away", config.stationSn,
+                        command);
+                return;
+            }
+            scheduler.execute(() -> sendSafeMode(mode));
+        }
+    }
+
     /**
      * A request to the cloud that needs the account and the house of this station.
      */
@@ -85,6 +108,16 @@ public class XSenseStationHandler extends XSenseBridgeHandler {
         } catch (XSenseApiException e) {
             logger.warn("xsense-{}: {} failed: {}", config.stationSn, action, e.getMessage());
         }
+    }
+
+    /**
+     * Requests the safe mode; the new state is confirmed by the follow-up inventory refresh.
+     */
+    private void sendSafeMode(XSenseSafeMode mode) {
+        sendCommand("setting safeMode " + mode.getValue(), (accountHandler, house) -> {
+            accountHandler.setStationSafeMode(house, config.stationSn, mode);
+            requestRefresh();
+        });
     }
 
     /**
@@ -164,6 +197,7 @@ public class XSenseStationHandler extends XSenseBridgeHandler {
         updateProperties(station, path);
         applyChannelLabels(station.stationName);
         updateChannel(CHANNEL_PATH, new StringType(path.toJson()));
+        updateSafeModeChannel(station.safeMode);
         Integer onLine = station.onLine;
         if (onLine != null && onLine == 1) {
             updateStatus(ThingStatus.ONLINE);
@@ -180,6 +214,19 @@ public class XSenseStationHandler extends XSenseBridgeHandler {
                 }
             }
         }
+    }
+
+    /**
+     * Publishes the safe mode reported by the cloud; an unknown value maps to UNDEF and is
+     * debug-logged so it can be reported instead of being silently misinterpreted.
+     */
+    private void updateSafeModeChannel(@Nullable String safeMode) {
+        XSenseSafeMode mode = XSenseSafeMode.fromCloud(safeMode);
+        if (mode == null && safeMode != null) {
+            logger.debug("xsense-{}: unknown safeMode value {}, please report it to the binding developer",
+                    config.stationSn, safeMode);
+        }
+        updateChannel(CHANNEL_SAFE_MODE, mode != null ? new StringType(mode.getValue()) : UnDefType.UNDEF);
     }
 
     private void updateProperties(Station station, XSensePath path) {

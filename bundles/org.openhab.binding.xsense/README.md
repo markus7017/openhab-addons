@@ -2,7 +2,7 @@
 
 This binding integrates [X-Sense](https://www.x-sense.com) home safety devices into openHAB: smoke detectors, carbon monoxide (CO) detectors, heat alarms, water leak sensors and security accessories (alarm listeners, driveway and mailbox alarms, door/window and motion sensors, strobe lights and keypads), with thermo-hygrometers planned for a follow-up release.
 Sensors are connected through the X-Sense SBS50 Base Station, which links the battery powered sensors via a proprietary RF protocol and connects to the network via 2.4 GHz Wi-Fi.
-The binding can also mute alarms.
+The binding can also arm and disarm the base station and mute alarms.
 
 ## Scope and Cloud Usage
 
@@ -211,6 +211,7 @@ These channels depend on the thing type, where "sensors with states" are `smoke`
 | `sensor#contact`    | `door`                | Contact              | R          | `OPEN` if the door or window is open                                     |
 | `sensor#motion`     | `motion`              | Switch               | R          | `ON` while motion is detected                                            |
 | `sensor#armed`      | `keypad`              | Switch               | R          | `ON` if the keypad reports the security system as armed                  |
+| `security#safeMode` | `station`             | String               | R/W        | Security mode, see [Arming and Disarming](#arming-and-disarming)         |
 | `control#mute`      | sensors with an alarm | Switch               | W          | Mutes an active alarm, see [Muting Alarms](#muting-alarms)               |
 | `control#muteAll`   | `home`                | Switch               | W          | Mutes the active alarms of all sensors in the home                       |
 
@@ -234,6 +235,28 @@ Example items:
 Switch               Kitchen_Smoke   "Smoke Alarm Kitchen"     { channel="xsense:smoke:myaccount:h1a2b3:sbs50:kitchen:alarm#smoke" }
 Number               Kitchen_Battery "Battery Kitchen [%d %%]" { channel="xsense:smoke:myaccount:h1a2b3:sbs50:kitchen:device#battery" }
 Number:Dimensionless Garage_CO       "CO Garage [%.0f ppm]"    { channel="xsense:co:myaccount:h1a2b3:sbs50:garage:alarm#coPpm", unit="ppm" }
+```
+
+### Arming and Disarming
+
+Send one of these modes (case-insensitive) to the channel `security#safeMode` of the `station` thing:
+
+| Mode     | Meaning                                                   |
+|----------|-----------------------------------------------------------|
+| Disarmed | Security sensors do not trigger the alarm                 |
+| Home     | Perimeter protection (e.g. door/window sensors) is active |
+| Away     | Full protection including motion sensors is active        |
+
+The channel shows the new mode once the cloud confirms it, the binding polls right after sending the command.
+If the command fails, a warning is logged and the previous mode remains.
+Arming and muting are still experimental, please report failures.
+
+```java
+String Station_SafeMode "Security Mode" { channel="xsense:station:myaccount:h1a2b3:sbs50:security#safeMode" }
+```
+
+```javascript
+items.getItem("Station_SafeMode").sendCommand("Away");
 ```
 
 ### Muting Alarms
