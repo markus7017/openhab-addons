@@ -1,0 +1,98 @@
+/*
+ * Copyright (c) 2010-2026 Contributors to the openHAB project
+ *
+ * See the NOTICE file(s) distributed with this work for additional
+ * information.
+ *
+ * This program and the accompanying materials are made available under the
+ * terms of the Eclipse Public License 2.0 which is available at
+ * http://www.eclipse.org/legal/epl-2.0
+ *
+ * SPDX-License-Identifier: EPL-2.0
+ */
+package org.openhab.binding.xsense.internal.api.dto;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import com.google.gson.JsonParser;
+
+/**
+ * Tests for {@link XSenseDeviceState}.
+ *
+ * @author Andreas Rothstein - Initial contribution
+ */
+@NonNullByDefault
+public class XSenseDeviceStateTest {
+
+    private static XSenseDeviceState state(String json) {
+        return XSenseDeviceState.of(JsonParser.parseString(json).getAsJsonObject());
+    }
+
+    @Test
+    public void valuesAreReadFromTheRecordAndItsStatusObject() {
+        assertEquals(new XSenseDeviceState(true, false, 3, 2, 12, null, null), state("""
+                {"online":"1","batInfo":"3","rfLevel":2,"status":{"alarmStatus":"0","coPpm":"12"}}
+                """));
+    }
+
+    @ParameterizedTest
+    @CsvSource({ "0,false", "1,true", "3,true", "'\"0\"',false", "'\"1\"',true", "false,false", "true,true" })
+    public void anyAlarmCodeExceptZeroIsAnAlarm(String code, boolean alarm) {
+        assertEquals(alarm, state("{\"alarmStatus\":" + code + "}").alarm());
+        assertEquals(alarm, state("{\"isAlarm\":" + code + "}").alarm());
+    }
+
+    @ParameterizedTest
+    @CsvSource({ "0,false", "1,true", "'\"off\"',false", "'\"on\"',true", "false,false", "true,true" })
+    public void onlineFlagIsReadInAllSpellings(String value, boolean online) {
+        assertEquals(online, state("{\"online\":" + value + "}").online());
+        assertEquals(online, state("{\"onLine\":" + value + "}").online());
+        assertEquals(online, state("{\"status\":{\"onLine\":" + value + "}}").online());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "{\"isOpen\":\"1\"}", "{\"a\":\"1\"}", "{\"status\":\"open\"}",
+            "{\"status\":{\"doorStatus\":1}}" })
+    public void openStateIsReadFromAllKnownKeys(String json) {
+        assertEquals(true, state(json).open());
+    }
+
+    @Test
+    public void motionIsRead() {
+        assertEquals(true, state("{\"isMoved\":\"1\"}").motion());
+        assertEquals(false, state("{\"status\":{\"isMoved\":0}}").motion());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "{}", "{\"alarmStatus\":null,\"online\":{},\"batInfo\":[]}",
+            "{\"alarmStatus\":\"\",\"online\":\"x\",\"batInfo\":\"x\",\"rfLevel\":\"x\",\"coPpm\":\"x\"}",
+            "{\"alarmStatus\":-1,\"online\":2,\"batInfo\":4,\"rfLevel\":-1,\"coPpm\":-1}",
+            "{\"alarmStatus\":1.5,\"batInfo\":2.5,\"coPpm\":99999999999}" })
+    public void unusableValuesAreIgnored(String json) {
+        assertEquals(XSenseDeviceState.EMPTY, state(json));
+    }
+
+    @Test
+    public void mergeCompletesMissingValues() {
+        XSenseDeviceState a = new XSenseDeviceState(true, null, 3, null, 5, null, false);
+        XSenseDeviceState b = new XSenseDeviceState(null, false, 3, 1, null, true, null);
+        XSenseDeviceState merged = new XSenseDeviceState(true, false, 3, 1, 5, true, false);
+        assertEquals(merged, a.merge(b));
+        assertEquals(merged, b.merge(a));
+    }
+
+    @Test
+    public void mergeKeepsTheMoreCriticalValue() {
+        XSenseDeviceState a = new XSenseDeviceState(true, true, 3, 1, 0, false, true);
+        XSenseDeviceState b = new XSenseDeviceState(false, false, 1, 2, 80, true, false);
+        XSenseDeviceState merged = new XSenseDeviceState(false, true, 1, 1, 80, true, true);
+        assertEquals(merged, a.merge(b));
+        assertEquals(merged, b.merge(a));
+    }
+}
