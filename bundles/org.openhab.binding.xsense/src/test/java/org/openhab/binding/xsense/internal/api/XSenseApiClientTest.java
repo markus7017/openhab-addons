@@ -36,6 +36,11 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import com.google.gson.JsonObject;
 
+/**
+ * Tests for {@link XSenseApiClient}.
+ *
+ * @author Markus Michels - Initial contribution
+ */
 @NonNullByDefault
 public class XSenseApiClientTest {
 

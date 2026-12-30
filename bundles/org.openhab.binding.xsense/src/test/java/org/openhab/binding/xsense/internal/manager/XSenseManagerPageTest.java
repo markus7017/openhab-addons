@@ -20,6 +20,11 @@ import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.Test;
 import org.openhab.binding.xsense.internal.manager.XSenseManagerPage.Row;
 
+/**
+ * Tests for {@link XSenseManagerPage}.
+ *
+ * @author Markus Michels - Initial contribution
+ */
 @NonNullByDefault
 public class XSenseManagerPageTest {
 

@@ -27,6 +27,11 @@ import org.junit.jupiter.api.Test;
  * wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY, region us-east-1, service "service", signing time
  * 20150830T123600Z.
  */
+/**
+ * Tests for {@link XSenseAwsSigV4}.
+ *
+ * @author Markus Michels - Initial contribution
+ */
 @NonNullByDefault
 public class XSenseAwsSigV4Test {
 
