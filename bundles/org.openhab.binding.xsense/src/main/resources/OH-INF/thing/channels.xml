@@ -31,6 +31,32 @@
 		</channels>
 	</channel-group-type>
 
+	<channel-group-type id="alarm-co">
+		<label>Alarm</label>
+		<description>Alarm status of the detector.</description>
+		<channels>
+			<channel id="co" typeId="co-alarm"/>
+			<channel id="coPpm" typeId="co-ppm"/>
+		</channels>
+	</channel-group-type>
+
+	<channel-group-type id="alarm-smokeco">
+		<label>Alarm</label>
+		<description>Alarm status of the detector.</description>
+		<channels>
+			<channel id="alarm" typeId="smokeco-alarm"/>
+			<channel id="coPpm" typeId="co-ppm"/>
+		</channels>
+	</channel-group-type>
+
+	<channel-group-type id="alarm-heat">
+		<label>Alarm</label>
+		<description>Alarm status of the detector.</description>
+		<channels>
+			<channel id="heat" typeId="heat-alarm"/>
+		</channels>
+	</channel-group-type>
+
 	<channel-group-type id="alarm-water">
 		<label>Alarm</label>
 		<description>Alarm status of the detector.</description>
@@ -68,6 +94,53 @@
 		<tags>
 			<point>Alarm</point>
 			<property>Smoke</property>
+		</tags>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="co-alarm">
+		<item-type>Switch</item-type>
+		<label>CO Alarm</label>
+		<description>Indicates whether the detector reports a carbon monoxide alarm.</description>
+		<category>Gas</category>
+		<tags>
+			<point>Alarm</point>
+			<property>CO</property>
+		</tags>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="co-ppm">
+		<item-type unitHint="ppm">Number:Dimensionless</item-type>
+		<label>CO Concentration</label>
+		<description>Measured carbon monoxide concentration.</description>
+		<category>Gas</category>
+		<tags>
+			<point>Measurement</point>
+			<property>CO</property>
+		</tags>
+		<state readOnly="true" pattern="%.0f %unit%"/>
+	</channel-type>
+
+	<channel-type id="smokeco-alarm">
+		<item-type>Switch</item-type>
+		<label>Smoke/CO Alarm</label>
+		<description>Indicates whether the detector reports a smoke or carbon monoxide alarm.</description>
+		<category>Alarm</category>
+		<tags>
+			<point>Alarm</point>
+			<property>Smoke</property>
+		</tags>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="heat-alarm">
+		<item-type>Switch</item-type>
+		<label>Heat Alarm</label>
+		<description>Indicates whether the detector reports a heat alarm.</description>
+		<category>Fire</category>
+		<tags>
+			<point>Alarm</point>
 		</tags>
 		<state readOnly="true"/>
 	</channel-type>

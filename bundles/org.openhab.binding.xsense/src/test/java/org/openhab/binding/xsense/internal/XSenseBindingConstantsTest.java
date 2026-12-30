@@ -17,6 +17,9 @@ import static org.openhab.binding.xsense.internal.XSenseBindingConstants.*;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.openhab.core.thing.ThingTypeUID;
 
 /**
  * Tests for {@link XSenseBindingConstants}.
@@ -26,12 +29,13 @@ import org.junit.jupiter.api.Test;
 @NonNullByDefault
 public class XSenseBindingConstantsTest {
 
-    @Test
-    public void knownDeviceTypesMapToThingTypes() {
-        assertEquals(THING_TYPE_SMOKE, thingTypeForDeviceType("XS01-M"));
-        assertEquals(THING_TYPE_SMOKE, thingTypeForDeviceType("XS0B-MR"));
-        assertEquals(THING_TYPE_WATER, thingTypeForDeviceType("SWS51"));
-        assertEquals(THING_TYPE_WATER, thingTypeForDeviceType("SWS54"));
+    @ParameterizedTest
+    @CsvSource({ "XS01-M,smoke", "XS0B-MR,smoke", "XS0D-MR,smoke", "XC01-M,co", "SC07-MR,smokeco", "XP0A-MR,smokeco",
+            "XH02-M,heat", "SWS51,water", "SWS54,water" })
+    public void deviceTypesMapToSensorThingTypes(String deviceType, String thingTypeId) {
+        ThingTypeUID thingTypeUID = new ThingTypeUID(BINDING_ID, thingTypeId);
+        assertEquals(thingTypeUID, thingTypeForDeviceType(deviceType));
+        assertTrue(SENSOR_THING_TYPES.contains(thingTypeUID));
     }
 
     @Test

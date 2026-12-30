@@ -30,6 +30,7 @@ import org.openhab.binding.xsense.internal.api.dto.XSenseDeviceState;
 import org.openhab.core.config.core.Configuration;
 import org.openhab.core.library.types.DecimalType;
 import org.openhab.core.library.types.OnOffType;
+import org.openhab.core.library.types.QuantityType;
 import org.openhab.core.thing.Bridge;
 import org.openhab.core.thing.ChannelUID;
 import org.openhab.core.thing.Thing;
@@ -113,6 +114,9 @@ public class XSenseSensorHandlerTest {
     @Test
     public void everySensorTypePublishesItsOwnChannels() {
         Map<ThingTypeUID, Map<String, State>> expected = Map.of( //
+                THING_TYPE_CO, Map.of(CHANNEL_ALARM_CO, OnOffType.ON, CHANNEL_CO_PPM, QuantityType.valueOf("80 ppm")), //
+                THING_TYPE_SMOKECO, Map.of(CHANNEL_ALARM, OnOffType.ON, CHANNEL_CO_PPM, QuantityType.valueOf("80 ppm")), //
+                THING_TYPE_HEAT, Map.of(CHANNEL_ALARM_HEAT, OnOffType.ON), //
                 THING_TYPE_WATER, Map.of(CHANNEL_ALARM_WATER, OnOffType.ON));
         expected.forEach((thingType, channels) -> {
             states.clear();

@@ -14,6 +14,8 @@ package org.openhab.binding.xsense.internal;
 
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -37,23 +39,32 @@ public class XSenseBindingConstants {
 
     // Sensor Thing Type UIDs
     public static final ThingTypeUID THING_TYPE_SMOKE = new ThingTypeUID(BINDING_ID, "smoke");
+    public static final ThingTypeUID THING_TYPE_CO = new ThingTypeUID(BINDING_ID, "co");
+    public static final ThingTypeUID THING_TYPE_SMOKECO = new ThingTypeUID(BINDING_ID, "smokeco");
+    public static final ThingTypeUID THING_TYPE_HEAT = new ThingTypeUID(BINDING_ID, "heat");
     public static final ThingTypeUID THING_TYPE_WATER = new ThingTypeUID(BINDING_ID, "water");
 
-    public static final Set<ThingTypeUID> SENSOR_THING_TYPES = Set.of(THING_TYPE_SMOKE, THING_TYPE_WATER);
+    public static final Set<ThingTypeUID> SENSOR_THING_TYPES = Set.of(THING_TYPE_SMOKE, THING_TYPE_CO,
+            THING_TYPE_SMOKECO, THING_TYPE_HEAT, THING_TYPE_WATER);
 
-    public static final Set<ThingTypeUID> SUPPORTED_THING_TYPES = Set.of(THING_TYPE_ACCOUNT, THING_TYPE_HOME,
-            THING_TYPE_STATION, THING_TYPE_SMOKE, THING_TYPE_WATER);
+    public static final Set<ThingTypeUID> SUPPORTED_THING_TYPES = Stream
+            .concat(Stream.of(THING_TYPE_ACCOUNT, THING_TYPE_HOME, THING_TYPE_STATION), SENSOR_THING_TYPES.stream())
+            .collect(Collectors.toUnmodifiableSet());
 
     /**
      * Maps the X-Sense device type (model code as reported by the cloud API) to the thing type.
      * Models not listed here are reported by the discovery service as unsupported, including
-     * models supported by other X-Sense sensor lines (CO, heat, thermo-hygrometer, security
-     * accessories) planned for a follow-up release.
+     * models supported by other X-Sense sensor lines (thermo-hygrometer, security accessories)
+     * planned for a follow-up release.
      */
     private static final Map<String, ThingTypeUID> DEVICE_TYPE_TO_THING_TYPE = Map.ofEntries(
             Map.entry("XS01-M", THING_TYPE_SMOKE), //
             Map.entry("XS0B-MR", THING_TYPE_SMOKE), //
             Map.entry("XS0D-MR", THING_TYPE_SMOKE), //
+            Map.entry("XC01-M", THING_TYPE_CO), //
+            Map.entry("SC07-MR", THING_TYPE_SMOKECO), //
+            Map.entry("XP0A-MR", THING_TYPE_SMOKECO), //
+            Map.entry("XH02-M", THING_TYPE_HEAT), //
             Map.entry("SWS51", THING_TYPE_WATER), //
             Map.entry("SWS54", THING_TYPE_WATER));
 
@@ -76,8 +87,12 @@ public class XSenseBindingConstants {
     public static final String CHANNEL_BATTERY = "device#battery";
     public static final String CHANNEL_LOW_BATTERY = "device#lowBattery";
     public static final String CHANNEL_SIGNAL = "device#signal";
+    public static final String CHANNEL_ALARM = "alarm#alarm";
     public static final String CHANNEL_ALARM_SMOKE = "alarm#smoke";
+    public static final String CHANNEL_ALARM_CO = "alarm#co";
+    public static final String CHANNEL_ALARM_HEAT = "alarm#heat";
     public static final String CHANNEL_ALARM_WATER = "alarm#water";
+    public static final String CHANNEL_CO_PPM = "alarm#coPpm";
 
     /**
      * Returns the thing type for an X-Sense model code or null for unsupported models.
