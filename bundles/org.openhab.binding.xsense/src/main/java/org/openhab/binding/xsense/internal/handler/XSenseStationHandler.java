@@ -61,6 +61,24 @@ public class XSenseStationHandler extends XSenseBridgeHandler {
         return config.stationSn;
     }
 
+    @Override
+    public void initialize() {
+        super.initialize();
+        updateLocalDetectors();
+    }
+
+    /**
+     * Applies the serial number of this station or of a detector attached to it to the local MQTT subscriptions.
+     */
+    void updateLocalDetectors() {
+        if (getBridge() instanceof Bridge bridge && bridge.getHandler() instanceof XSenseHomeHandler homeHandler) {
+            XSenseAccountHandler accountHandler = homeHandler.getAccountHandler();
+            if (accountHandler != null) {
+                accountHandler.updateLocalDetectors();
+            }
+        }
+    }
+
     /**
      * Requests an inventory refresh via the home handler.
      */

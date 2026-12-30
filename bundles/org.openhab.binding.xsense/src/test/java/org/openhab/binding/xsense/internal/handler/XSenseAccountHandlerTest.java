@@ -21,11 +21,13 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -36,9 +38,14 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.MockedStatic;
 import org.openhab.binding.xsense.internal.XSenseBindingConstants;
 import org.openhab.binding.xsense.internal.config.XSenseBindingConfiguration;
+import org.openhab.binding.xsense.internal.config.XSenseMqttConfiguration;
+import org.openhab.binding.xsense.internal.mqtt.XSenseLocalMqttClient;
+import org.openhab.binding.xsense.internal.mqtt.XSenseLocalMqttClient.Detector;
+import org.openhab.binding.xsense.internal.mqtt.XSenseLocalState;
 import org.openhab.core.common.ThreadPoolManager;
 import org.openhab.core.config.core.Configuration;
 import org.openhab.core.i18n.LocaleProvider;
@@ -48,6 +55,7 @@ import org.openhab.core.thing.Thing;
 import org.openhab.core.thing.ThingStatus;
 import org.openhab.core.thing.ThingStatusDetail;
 import org.openhab.core.thing.ThingStatusInfo;
+import org.openhab.core.thing.binding.ThingHandler;
 import org.openhab.core.thing.binding.ThingHandlerCallback;
 import org.openhab.core.thing.binding.builder.BridgeBuilder;
 
@@ -126,6 +134,7 @@ public class XSenseAccountHandlerTest {
     public void houseWithoutIdKeepsTheStateOfAMissingHome() throws Exception {
         XSenseHomeHandler homeHandler = mock(XSenseHomeHandler.class);
         when(homeHandler.getHouseId()).thenReturn("h1");
+        when(homeHandler.getThing()).thenReturn(mock(Bridge.class));
         Thing home = mock(Thing.class);
         when(home.getHandler()).thenReturn(homeHandler);
         // A user label, because the default label would be extended and the spy replaced by a new thing
@@ -348,6 +357,162 @@ public class XSenseAccountHandlerTest {
         verify(scheduler).execute(any());
     }
 
+    private final XSenseSensorHandler sensor = mock(XSenseSensorHandler.class);
+    private final List<XSenseLocalMqttClient> localClients = new ArrayList<>();
+    private final List<XSenseMqttConfiguration> brokers = new ArrayList<>();
+    private final List<Runnable> localListeners = new ArrayList<>();
+
+    /** Creates the account with one smoke detector, whose things exist before the first cloud request. */
+    private XSenseAccountHandler accountWithDetector(String id, String stationSn, XSenseSensorHandler sensor) {
+        when(sensor.isSmokeDetector()).thenReturn(true);
+        when(sensor.getDeviceSn()).thenReturn("D1");
+        Bridge stationThing = bridgeOf(sensor);
+        XSenseStationHandler station = mock(XSenseStationHandler.class);
+        when(station.getStationSn()).thenReturn(stationSn);
+        when(station.getThing()).thenReturn(stationThing);
+        Bridge homeThing = bridgeOf(station);
+        XSenseHomeHandler home = mock(XSenseHomeHandler.class);
+        when(home.getHouseId()).thenReturn("h1");
+        when(home.getThing()).thenReturn(homeThing);
+        Bridge account = spy(BridgeBuilder.create(XSenseBindingConstants.THING_TYPE_ACCOUNT, id)
+                .withLabel("My Alarm System").withConfiguration(bridge.getConfiguration()).build());
+        List<Thing> homes = bridgeOf(home).getThings();
+        doReturn(homes).when(account).getThings();
+        doAnswer(invocation -> {
+            Thing thing = invocation.getArgument(0);
+            thing.setStatusInfo(invocation.getArgument(1));
+            return null;
+        }).when(callback).statusUpdated(any(), any());
+        XSenseAccountHandler accountHandler = createHandler(account, scheduler);
+        accountHandler.setCallback(callback);
+        return accountHandler;
+    }
+
+    private static XSenseMqttConfiguration broker(String host) {
+        return new XSenseMqttConfiguration(host, 0, "", "", false);
+    }
+
+    @Test
+    public void localStatesReachTheSensorsWithoutAffectingTheAccount() throws Exception {
+        bindingConfig.mqtt = broker("broker");
+        XSenseAccountHandler accountHandler = accountWithDetector("test", "SN1", sensor);
+        Thing account = accountHandler.getThing();
+        ContentResponse houses = response(apiResponse("[{\"houseId\":\"h1\"}]"));
+        ContentResponse stations = response(apiResponse("{\"stations\":[]}"));
+        when(request.send()).thenReturn(clientInfo, challenge, tokens, houses, stations)
+                .thenThrow(new TimeoutException());
+
+        accountHandler.initialize();
+        XSenseLocalMqttClient client = localClients.get(0);
+        verify(client).start();
+        // Before the first cloud request
+        verify(client).setDetectors(Set.of(new Detector("SN1", "D1")));
+        XSenseLocalState alarm = new XSenseLocalState(true, true);
+        when(client.getState(new Detector("SN1", "D1"))).thenReturn(alarm);
+        Runnable stateChanged = localListeners.get(0);
+        stateChanged.run();
+        verify(sensor).updateLocalState(alarm);
+
+        executedTask(1).run();
+        Runnable poll = pollTask();
+        poll.run();
+        assertEquals(ThingStatus.ONLINE, account.getStatus());
+        assertEquals("@text/online.mqtt-disconnected", account.getStatusInfo().getDescription());
+
+        when(client.isConnected()).thenReturn(true);
+        stateChanged.run();
+        stateChanged.run();
+        executedTask(2).run();
+        assertEquals(ThingStatus.ONLINE, account.getStatus());
+        assertNull(account.getStatusInfo().getDescription());
+
+        when(client.isConnected()).thenReturn(false);
+        stateChanged.run();
+        executedTask(3).run();
+        assertEquals("@text/online.mqtt-disconnected", account.getStatusInfo().getDescription());
+
+        poll.run();
+        assertEquals(ThingStatus.OFFLINE, account.getStatus());
+        clearInvocations(sensor);
+        stateChanged.run();
+        verify(sensor).updateLocalState(alarm);
+        assertEquals(ThingStatus.OFFLINE, account.getStatus());
+
+        clearInvocations(sensor);
+        accountHandler.dispose();
+        verify(client).close();
+        verify(sensor).updateLocalState(XSenseLocalState.UNKNOWN);
+        clearInvocations(sensor);
+        stateChanged.run();
+        verify(sensor, never()).updateLocalState(any());
+    }
+
+    @Test
+    public void accountsUseTheSameBrokerWithTheirOwnClientAndDetectors() {
+        bindingConfig.mqtt = broker("broker");
+        XSenseAccountHandler first = accountWithDetector("a1", "SN1", sensor);
+        XSenseAccountHandler second = accountWithDetector("a2", "SN2", mock(XSenseSensorHandler.class));
+
+        first.initialize();
+        second.initialize();
+        assertEquals(List.of(broker("broker"), broker("broker")), brokers);
+        verify(localClients.get(0)).setDetectors(Set.of(new Detector("SN1", "D1")));
+        verify(localClients.get(1)).setDetectors(Set.of(new Detector("SN2", "D1")));
+
+        first.dispose();
+        verify(localClients.get(0)).close();
+        verify(localClients.get(1), never()).close();
+    }
+
+    @Test
+    public void noBrokerMeansNoConnection() {
+        XSenseAccountHandler accountHandler = accountWithDetector("test", "SN1", sensor);
+
+        accountHandler.initialize();
+        accountHandler.updateLocalDetectors();
+
+        assertEquals(List.of(), localClients);
+        verify(sensor, never()).updateLocalState(argThat(state -> !XSenseLocalState.UNKNOWN.equals(state)));
+    }
+
+    @Test
+    public void changedBrokerReplacesTheConnectionOfAnActiveAccount() {
+        XSenseAccountHandler accountHandler = accountWithDetector("test", "SN1", sensor);
+        bindingConfig.mqtt = broker("first");
+        accountHandler.localMqttConfigurationChanged();
+        Runnable restart = executedTask(1);
+        restart.run();
+        assertEquals(List.of(), localClients, "not initialized yet");
+
+        accountHandler.initialize();
+        bindingConfig.mqtt = broker("second");
+        restart.run();
+        assertEquals(List.of(broker("first"), broker("second")), brokers);
+        InOrder order = inOrder(localClients.get(0), localClients.get(1));
+        order.verify(localClients.get(0)).close();
+        order.verify(localClients.get(1)).start();
+        order.verify(localClients.get(1)).setDetectors(Set.of(new Detector("SN1", "D1")));
+
+        bindingConfig.mqtt = XSenseMqttConfiguration.DISABLED;
+        clearInvocations(sensor);
+        restart.run();
+        verify(localClients.get(1)).close();
+        verify(sensor).updateLocalState(XSenseLocalState.UNKNOWN);
+
+        bindingConfig.mqtt = broker("third");
+        accountHandler.dispose();
+        restart.run();
+        assertEquals(2, localClients.size());
+    }
+
+    private static Bridge bridgeOf(ThingHandler child) {
+        Thing thing = mock(Thing.class);
+        when(thing.getHandler()).thenReturn(child);
+        Bridge parent = mock(Bridge.class);
+        when(parent.getThings()).thenReturn(List.of(thing));
+        return parent;
+    }
+
     private XSenseAccountHandler scheduledHandler() {
         XSenseAccountHandler scheduledHandler = createHandler(bridge, scheduler);
         scheduledHandler.setCallback(callback);
@@ -371,7 +536,17 @@ public class XSenseAccountHandlerTest {
         try (MockedStatic<ThreadPoolManager> pools = mockStatic(ThreadPoolManager.class)) {
             pools.when(() -> ThreadPoolManager.getScheduledPool(anyString())).thenReturn(scheduler);
             return new XSenseAccountHandler(bridge, httpClient, () -> bindingConfig, mock(TranslationProvider.class),
-                    mock(LocaleProvider.class));
+                    mock(LocaleProvider.class)) {
+                @Override
+                XSenseLocalMqttClient createLocalClient(XSenseMqttConfiguration mqttConfig, Runnable listener) {
+                    XSenseLocalMqttClient client = mock(XSenseLocalMqttClient.class);
+                    when(client.getState(any())).thenReturn(XSenseLocalState.UNKNOWN);
+                    brokers.add(mqttConfig);
+                    localListeners.add(listener);
+                    localClients.add(client);
+                    return client;
+                }
+            };
         }
     }
 }

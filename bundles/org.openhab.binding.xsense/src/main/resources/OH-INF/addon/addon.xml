@@ -8,9 +8,39 @@
 	<description>Integrates X-Sense smoke and water leak detectors connected through an X-Sense base station (e.g.
 		SBS50)
 		using the X-Sense cloud.</description>
-	<connection>cloud</connection>
+	<connection>hybrid</connection>
 
 	<config-description>
+		<parameter name="mqttHost" type="text">
+			<context>network-address</context>
+			<label>MQTT Broker Host</label>
+			<description>Host name or IP address of the MQTT broker the base stations publish to. If not set, local MQTT is not
+				used.</description>
+			<advanced>true</advanced>
+		</parameter>
+		<parameter name="mqttPort" type="integer" min="1" max="65535">
+			<label>MQTT Broker Port</label>
+			<description>Port of the MQTT broker. If not set, 1883 is used, or 8883 with TLS.</description>
+			<advanced>true</advanced>
+		</parameter>
+		<parameter name="mqttUser" type="text">
+			<label>MQTT User Name</label>
+			<description>User name for the MQTT broker. If not set, the binding connects without authentication.</description>
+			<advanced>true</advanced>
+		</parameter>
+		<parameter name="mqttPassword" type="text">
+			<context>password</context>
+			<label>MQTT Password</label>
+			<description>Password for the MQTT broker.</description>
+			<advanced>true</advanced>
+		</parameter>
+		<parameter name="mqttSecure" type="boolean">
+			<label>MQTT TLS</label>
+			<description>Connects to the MQTT broker using TLS. The broker needs a certificate that is trusted by the Java
+				runtime.</description>
+			<default>false</default>
+			<advanced>true</advanced>
+		</parameter>
 		<parameter name="refreshInterval" type="integer" unit="s" min="30">
 			<label>Default Refresh Interval</label>
 			<description>Default interval in seconds for polling the device inventory from the X-Sense cloud. Used by all

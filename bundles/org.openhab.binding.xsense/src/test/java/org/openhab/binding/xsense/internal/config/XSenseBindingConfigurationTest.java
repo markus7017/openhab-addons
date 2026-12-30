@@ -20,6 +20,7 @@ import java.util.stream.Stream;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -45,5 +46,35 @@ public class XSenseBindingConfigurationTest {
     @MethodSource("refreshIntervals")
     public void refreshIntervalIsReadFromTheConfiguration(@Nullable Map<String, Object> properties, int expected) {
         assertEquals(expected, XSenseBindingConfiguration.fromConfig(properties).refreshInterval);
+    }
+
+    static Stream<Arguments> brokers() {
+        XSenseMqttConfiguration configured = new XSenseMqttConfiguration("broker", 8884, "openhab", " pw ", true);
+        return Stream.of(Arguments.of(null, XSenseMqttConfiguration.DISABLED),
+                Arguments.of(Map.of(), XSenseMqttConfiguration.DISABLED),
+                Arguments.of(Map.of("mqttHost", " "), XSenseMqttConfiguration.DISABLED),
+                Arguments.of(Map.of("mqttHost", "broker", "mqttPort", new BigDecimal(8884), "mqttUser", "openhab",
+                        "mqttPassword", " pw ", "mqttSecure", true), configured),
+                Arguments.of(Map.of("mqttHost", " broker ", "mqttPort", " 8884 ", "mqttUser", "openhab", "mqttPassword",
+                        " pw ", "mqttSecure", "true"), configured),
+                Arguments.of(Map.of("mqttHost", "broker", "mqttPort", 65536),
+                        new XSenseMqttConfiguration("broker", 0, "", "", false)),
+                Arguments.of(Map.of("mqttHost", "broker", "mqttPort", "x"),
+                        new XSenseMqttConfiguration("broker", 0, "", "", false)));
+    }
+
+    @ParameterizedTest
+    @MethodSource("brokers")
+    public void brokerIsReadFromTheConfiguration(@Nullable Map<String, Object> properties,
+            XSenseMqttConfiguration expected) {
+        XSenseMqttConfiguration mqtt = XSenseBindingConfiguration.fromConfig(properties).mqtt;
+        assertEquals(expected, mqtt);
+        assertEquals(!expected.host().isEmpty(), mqtt.isEnabled());
+    }
+
+    @Test
+    public void credentialsAreNotPartOfTheText() {
+        String text = new XSenseMqttConfiguration("broker", 1883, "someone", "secret", false).toString();
+        assertFalse(text.contains("someone") || text.contains("secret"), text);
     }
 }

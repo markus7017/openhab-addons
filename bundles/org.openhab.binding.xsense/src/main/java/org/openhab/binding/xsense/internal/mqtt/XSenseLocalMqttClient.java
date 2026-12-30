@@ -1,0 +1,334 @@
+/*
+ * Copyright (c) 2010-2026 Contributors to the openHAB project
+ *
+ * See the NOTICE file(s) distributed with this work for additional
+ * information.
+ *
+ * This program and the accompanying materials are made available under the
+ * terms of the Eclipse Public License 2.0 which is available at
+ * http://www.eclipse.org/legal/epl-2.0
+ *
+ * SPDX-License-Identifier: EPL-2.0
+ */
+package org.openhab.binding.xsense.internal.mqtt;
+
+import java.nio.charset.StandardCharsets;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.LongSupplier;
+import java.util.regex.Pattern;
+
+import javax.net.ssl.TrustManager;
+
+import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jdt.annotation.Nullable;
+import org.openhab.binding.xsense.internal.config.XSenseMqttConfiguration;
+import org.openhab.core.io.transport.mqtt.MqttBrokerConnection;
+import org.openhab.core.io.transport.mqtt.MqttBrokerConnection.MqttVersion;
+import org.openhab.core.io.transport.mqtt.MqttBrokerConnection.Protocol;
+import org.openhab.core.io.transport.mqtt.MqttConnectionObserver;
+import org.openhab.core.io.transport.mqtt.MqttConnectionState;
+import org.openhab.core.io.transport.mqtt.MqttMessageSubscriber;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParseException;
+import com.google.gson.JsonParser;
+import com.google.gson.JsonPrimitive;
+
+/**
+ * The {@link XSenseLocalMqttClient} receives the states an SBS50 base station publishes for Home Assistant on the MQTT
+ * broker of the user. Only the topics of the given detectors are subscribed, so messages of unknown devices are never
+ * received and the number of kept reports is limited.
+ *
+ * @author Markus Michels - Initial contribution
+ */
+@NonNullByDefault
+public class XSenseLocalMqttClient implements MqttMessageSubscriber, MqttConnectionObserver {
+
+    // The base station repeats all states every 15 minutes
+    static final long REPORT_VALIDITY_MIN = 35;
+    // Well below the repetition interval, but longer than a retained message delivered twice by overlapping
+    // subscriptions of the transport takes
+    static final long RETAINED_DELIVERY_SEC = 60;
+    static final int MAX_PAYLOAD_BYTES = 2048;
+
+    private static final int CONNECT_TIMEOUT_MS = 10000;
+    private static final int QOS_AT_LEAST_ONCE = 1;
+    private static final String STATE_SUFFIX = "/state";
+    // Excludes the topic separator and the wildcards
+    private static final Pattern SERIAL_NUMBER = Pattern.compile("[0-9A-Za-z]{1,32}");
+
+    /**
+     * Identifies a smoke detector by the serial numbers of its base station and its own.
+     */
+    public record Detector(String stationSn, String deviceSn) {
+    }
+
+    /**
+     * @param live whether the base station sent the report during this connection. The transport doesn't tell retained
+     *            messages from live ones, so this is only known when another report has been received before
+     */
+    private record Report(String status, long time, boolean live) {
+    }
+
+    private final Logger logger = LoggerFactory.getLogger(XSenseLocalMqttClient.class);
+    private final MqttBrokerConnection connection;
+    private final Runnable listener;
+    private final LongSupplier nanoTime;
+    private final ScheduledFuture<?> expiryJob;
+
+    // The subscribed topics with their latest report, null until one is received. Guarded by itself
+    private final Map<String, @Nullable Report> reports = new HashMap<>();
+    private volatile boolean closed;
+    private final AtomicBoolean stopped = new AtomicBoolean();
+
+    /**
+     * Creates the client for the configured broker. Every client uses its own generated client id.
+     *
+     * @param listener called without any lock whenever a state may have changed, also because it expired
+     */
+    public XSenseLocalMqttClient(XSenseMqttConfiguration config, ScheduledExecutorService scheduler,
+            Runnable listener) {
+        this(createConnection(config, scheduler), scheduler, listener, System::nanoTime);
+    }
+
+    XSenseLocalMqttClient(MqttBrokerConnection connection, ScheduledExecutorService scheduler, Runnable listener,
+            LongSupplier nanoTime) {
+        this.connection = connection;
+        this.listener = listener;
+        this.nanoTime = nanoTime;
+        expiryJob = scheduler.scheduleWithFixedDelay(this::notifyListener, 1, 1, TimeUnit.MINUTES);
+    }
+
+    static MqttBrokerConnection createConnection(XSenseMqttConfiguration config, ScheduledExecutorService scheduler) {
+        MqttBrokerConnection connection = new MqttBrokerConnection(Protocol.TCP, MqttVersion.V3, config.host(),
+                config.port() > 0 ? config.port() : null, config.secure(), null);
+        // Without own trust managers the transport accepts any certificate, an empty list selects those of the JVM
+        connection.setTrustManagers(new TrustManager[0]);
+        if (!config.user().isEmpty()) {
+            connection.setCredentials(config.user(), config.password());
+        }
+        connection.setQos(QOS_AT_LEAST_ONCE);
+        connection.setTimeoutExecutor(scheduler, CONNECT_TIMEOUT_MS);
+        return connection;
+    }
+
+    /**
+     * Connects to the broker. The transport repeats failed attempts and restores the subscriptions on every connect.
+     */
+    public void start() {
+        connection.addConnectionObserver(this);
+        connection.start();
+    }
+
+    /**
+     * Disconnects from the broker. The listener is not called for messages that arrive later.
+     */
+    public void close() {
+        closed = true;
+        expiryJob.cancel(false);
+        if (connection.connectionState() == MqttConnectionState.CONNECTING) {
+            // The transport can't abort the attempt and would leave the connection open if stopped now, so
+            // connectionStateChanged() stops it. Without topics a rejected subscription can't prevent that call
+            Set<String> topics;
+            synchronized (reports) {
+                topics = Set.copyOf(reports.keySet());
+            }
+            topics.forEach(topic -> connection.unsubscribe(topic, this));
+            // Unless the attempt ended before the topics were removed
+            if (connection.connectionState() != MqttConnectionState.CONNECTING) {
+                stopConnection();
+            }
+        } else {
+            stopConnection();
+        }
+    }
+
+    private void stopConnection() {
+        if (stopped.compareAndSet(false, true)) {
+            connection.removeConnectionObserver(this);
+            connection.stop();
+        }
+    }
+
+    /**
+     * Asks the transport, because it doesn't report the connection to its observers if the broker rejects one of the
+     * subscriptions. The alarms of the other topics must still be used then.
+     */
+    public boolean isConnected() {
+        return !closed && connection.connectionState() == MqttConnectionState.CONNECTED;
+    }
+
+    /**
+     * Subscribes to the topics of the given smoke detectors and drops those of all others. Must not be called
+     * concurrently.
+     */
+    public void setDetectors(Collection<Detector> detectors) {
+        Set<String> topics = new HashSet<>();
+        for (Detector detector : detectors) {
+            String stationSn = detector.stationSn;
+            String deviceSn = detector.deviceSn;
+            if (SERIAL_NUMBER.matcher(stationSn).matches() && SERIAL_NUMBER.matcher(deviceSn).matches()) {
+                topics.add(availabilityTopic(stationSn));
+                topics.add(onlineTopic(stationSn, deviceSn));
+                topics.add(smokeAlarmTopic(stationSn, deviceSn));
+            } else {
+                logger.debug("Local MQTT: serial number {} or {} is not valid", stationSn, deviceSn);
+            }
+        }
+
+        Set<String> added = new HashSet<>(topics);
+        Set<String> removed;
+        synchronized (reports) {
+            removed = new HashSet<>(reports.keySet());
+            removed.removeAll(topics);
+            added.removeAll(reports.keySet());
+            added.forEach(topic -> reports.put(topic, null));
+            reports.keySet().removeAll(removed);
+        }
+        if (closed) {
+            return;
+        }
+        // Outside the lock, because the transport may deliver a retained message right away
+        removed.forEach(topic -> connection.unsubscribe(topic, this));
+        added.forEach(topic -> connection.subscribe(topic, this));
+        if (!added.isEmpty() || !removed.isEmpty()) {
+            logger.debug("Local MQTT: {} topic(s) added, {} removed", added.size(), removed.size());
+        }
+    }
+
+    /**
+     * Returns the current state of a detector. A reported alarm is only dropped when the broker or the base station is
+     * gone or the report expired. No alarm is only returned when the detector is known to be connected and the base
+     * station has reported it during this connection, because a retained report may be from before an alarm.
+     */
+    public XSenseLocalState getState(Detector detector) {
+        String stationSn = detector.stationSn;
+        String deviceSn = detector.deviceSn;
+        synchronized (reports) {
+            Report availability = reports.get(availabilityTopic(stationSn));
+            String station = availability != null ? availability.status : "";
+            if (!isConnected() || "offline".equals(station)) {
+                return XSenseLocalState.UNKNOWN;
+            }
+            Boolean online = !"online".equals(station) ? null
+                    : toBoolean(currentStatus(onlineTopic(stationSn, deviceSn), "Online"), "Online", "Offline");
+            Boolean alarm = toBoolean(currentStatus(smokeAlarmTopic(stationSn, deviceSn), "Cleared"), "Detected",
+                    "Cleared");
+            if (Boolean.FALSE.equals(alarm) && !Boolean.TRUE.equals(online)) {
+                alarm = null;
+            }
+            return new XSenseLocalState(online, alarm);
+        }
+    }
+
+    /**
+     * @param normalStatus the status that is only trusted in a live report
+     */
+    private String currentStatus(String topic, String normalStatus) {
+        Report report = reports.get(topic);
+        return report != null && nanoTime.getAsLong() - report.time < TimeUnit.MINUTES.toNanos(REPORT_VALIDITY_MIN)
+                && (report.live || !normalStatus.equals(report.status)) ? report.status : "";
+    }
+
+    private static @Nullable Boolean toBoolean(String status, String trueStatus, String falseStatus) {
+        return trueStatus.equals(status) ? Boolean.TRUE : falseStatus.equals(status) ? Boolean.FALSE : null;
+    }
+
+    @Override
+    public void processMessage(String topic, byte[] payload) {
+        String status = topic.endsWith(STATE_SUFFIX) ? parseStatus(payload)
+                : payload.length <= MAX_PAYLOAD_BYTES ? new String(payload, StandardCharsets.UTF_8) : "";
+        synchronized (reports) {
+            if (closed || !reports.containsKey(topic)) {
+                return;
+            }
+            long now = nanoTime.getAsLong();
+            Report previous = reports.get(topic);
+            boolean live = previous != null && (previous.live || !previous.status.equals(status)
+                    || now - previous.time >= TimeUnit.SECONDS.toNanos(RETAINED_DELIVERY_SEC));
+            reports.put(topic, new Report(status, now, live));
+            if ("offline".equals(status)) {
+                distrustReports(topic);
+            }
+        }
+        notifyListener();
+    }
+
+    /**
+     * Handles the reports of a lost base station like retained ones, because an alarm may start before it is back.
+     */
+    private void distrustReports(String availabilityTopic) {
+        String nodePrefix = "/" + availabilityTopic.split("/")[2] + "_";
+        reports.replaceAll((topic, report) -> report != null && topic.contains(nodePrefix)
+                ? new Report(report.status, report.time, false)
+                : report);
+    }
+
+    /**
+     * Returns the status of a state message or an empty string when the message is unusable.
+     */
+    private static String parseStatus(byte[] payload) {
+        if (payload.length <= MAX_PAYLOAD_BYTES) {
+            try {
+                if (JsonParser.parseString(new String(payload, StandardCharsets.UTF_8)) instanceof JsonObject state
+                        && state.get("status") instanceof JsonPrimitive status) {
+                    return status.getAsString();
+                }
+            } catch (JsonParseException e) {
+                // Unusable like any other unexpected content
+            }
+        }
+        return "";
+    }
+
+    @Override
+    public void connectionStateChanged(MqttConnectionState state, @Nullable Throwable error) {
+        if (closed) {
+            if (state != MqttConnectionState.CONNECTING) {
+                stopConnection();
+            }
+            return;
+        }
+        logger.debug("Local MQTT: broker connection is {}{}", state, error != null ? ": " + error.getMessage() : "");
+        if (state != MqttConnectionState.CONNECTED) {
+            // The broker sends the retained messages again after the next connect
+            synchronized (reports) {
+                reports.replaceAll((topic, report) -> null);
+            }
+        }
+        notifyListener();
+    }
+
+    private void notifyListener() {
+        if (!closed) {
+            listener.run();
+        }
+    }
+
+    private static String availabilityTopic(String stationSn) {
+        return "xsense/sbs50/SBS50" + stationSn + "/availability";
+    }
+
+    private static String onlineTopic(String stationSn, String deviceSn) {
+        return detectorTopic(stationSn, deviceSn, "online");
+    }
+
+    private static String smokeAlarmTopic(String stationSn, String deviceSn) {
+        return detectorTopic(stationSn, deviceSn, "smokealarm");
+    }
+
+    private static String detectorTopic(String stationSn, String deviceSn, String entity) {
+        String node = "SBS50" + stationSn + "_" + deviceSn;
+        return "homeassistant/binary_sensor/" + node + "/" + node + "_" + entity + STATE_SUFFIX;
+    }
+}

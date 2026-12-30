@@ -15,6 +15,7 @@
 
 		<channel-groups>
 			<channel-group id="info" typeId="info"/>
+			<channel-group id="alarm" typeId="alarm-smoke"/>
 		</channel-groups>
 
 		<representation-property>serialNumber</representation-property>

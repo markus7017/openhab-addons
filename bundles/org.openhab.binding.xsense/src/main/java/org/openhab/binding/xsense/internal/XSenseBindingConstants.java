@@ -73,6 +73,7 @@ public class XSenseBindingConstants {
 
     // Channels
     public static final String CHANNEL_PATH = "info#path";
+    public static final String CHANNEL_ALARM_SMOKE = "alarm#smoke";
 
     /**
      * Returns the thing type for an X-Sense model code or null for unsupported models.
