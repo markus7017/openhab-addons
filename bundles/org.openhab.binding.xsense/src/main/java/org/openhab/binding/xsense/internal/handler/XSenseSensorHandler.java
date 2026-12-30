@@ -80,6 +80,12 @@ public class XSenseSensorHandler extends BaseThingHandler {
             return;
         }
         disconnected = false;
+        Bridge bridge = getBridge();
+        if (bridge != null && bridge.getStatus() == ThingStatus.OFFLINE) {
+            updateLiveChannels(XSenseDeviceState.EMPTY);
+            updateStatus(ThingStatusDetail.BRIDGE_OFFLINE);
+            return;
+        }
         updateStatus(ThingStatus.UNKNOWN);
         requestRefresh();
     }
@@ -248,10 +254,14 @@ public class XSenseSensorHandler extends BaseThingHandler {
         String deviceType = device.deviceType;
         if (deviceType != null) {
             properties.put(Thing.PROPERTY_MODEL_ID, deviceType);
+        } else if (getThing().getProperties().containsKey(Thing.PROPERTY_MODEL_ID)) {
+            updateProperty(Thing.PROPERTY_MODEL_ID, null);
         }
         String roomName = device.roomName;
         if (roomName != null) {
             properties.put(PROPERTY_ROOM_NAME, roomName);
+        } else if (getThing().getProperties().containsKey(PROPERTY_ROOM_NAME)) {
+            updateProperty(PROPERTY_ROOM_NAME, null);
         }
         properties.put(Thing.PROPERTY_SERIAL_NUMBER, config.deviceSn);
         properties.put(Thing.PROPERTY_VENDOR, "X-Sense");

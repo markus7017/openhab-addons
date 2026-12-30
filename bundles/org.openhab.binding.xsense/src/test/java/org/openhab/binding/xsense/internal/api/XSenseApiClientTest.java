@@ -400,4 +400,19 @@ public class XSenseApiClientTest {
         assertEquals(Instant.EPOCH, XSenseApiClient.parseAwsExpiration("not-a-date"));
         assertEquals(Instant.EPOCH, XSenseApiClient.parseAwsExpiration("2026-07-12 10:15:00"));
     }
+
+    @Test
+    public void failedLoginDropsThePreviousSession() throws Exception {
+        ContentResponse clientInfo = response(200, CLIENT_INFO_OK);
+        ContentResponse challenge = response(200, CHALLENGE_OK);
+        ContentResponse tokens = response(200, authenticationResult("token", "refresh", "3600"));
+        ContentResponse unavailable = response(503, "");
+        when(request.send()).thenReturn(clientInfo, challenge, tokens, unavailable);
+        client.login("user@example.com", "pw");
+        assertTrue(client.isLoggedIn());
+
+        loginFailure();
+
+        assertFalse(client.isLoggedIn());
+    }
 }
