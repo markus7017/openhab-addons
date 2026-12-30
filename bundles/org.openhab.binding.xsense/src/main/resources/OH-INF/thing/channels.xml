@@ -21,6 +21,14 @@
 		</channels>
 	</channel-group-type>
 
+	<channel-group-type id="alarm-water">
+		<label>Alarm</label>
+		<description>Alarm status of the detector.</description>
+		<channels>
+			<channel id="water" typeId="water-alarm"/>
+		</channels>
+	</channel-group-type>
+
 	<!-- Channel Types -->
 	<channel-type id="path" advanced="true">
 		<item-type>String</item-type>
@@ -38,6 +46,18 @@
 		<tags>
 			<point>Alarm</point>
 			<property>Smoke</property>
+		</tags>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="water-alarm">
+		<item-type>Switch</item-type>
+		<label>Water Leak Alarm</label>
+		<description>Indicates whether the detector reports a water leak.</description>
+		<category>Water</category>
+		<tags>
+			<point>Alarm</point>
+			<property>Water</property>
 		</tags>
 		<state readOnly="true"/>
 	</channel-type>

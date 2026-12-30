@@ -29,6 +29,7 @@ import org.openhab.binding.xsense.internal.api.dto.XSenseApiDto.Device;
 import org.openhab.binding.xsense.internal.api.dto.XSenseApiDto.House;
 import org.openhab.binding.xsense.internal.api.dto.XSenseApiDto.Station;
 import org.openhab.binding.xsense.internal.api.dto.XSenseApiDto.StationList;
+import org.openhab.binding.xsense.internal.api.dto.XSenseDeviceState;
 import org.openhab.binding.xsense.internal.mqtt.XSenseLocalState;
 import org.openhab.core.config.core.Configuration;
 import org.openhab.core.library.types.OnOffType;
@@ -226,6 +227,7 @@ public class XSenseChildHandlerTest {
         device.deviceSn = "D1";
         device.deviceType = "XS01-M";
         device.deviceName = "Kitchen";
+        device.state = new XSenseDeviceState(true, false, null, null, null, null, null);
         handler.updateFromInventory(device, stationPath);
         assertLastStatus(ThingStatus.ONLINE, ThingStatusDetail.NONE);
         assertEquals("XS01-M", handler.getThing().getProperties().get(Thing.PROPERTY_MODEL_ID));
@@ -252,6 +254,7 @@ public class XSenseChildHandlerTest {
         XSenseSensorHandler handler = sensorHandler();
         Device device = new Device();
         device.deviceSn = "D1";
+        device.state = new XSenseDeviceState(true, false, null, null, null, null, null);
         handler.updateFromInventory(device, HOME_PATH);
         clearInvocations(callback);
 

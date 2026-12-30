@@ -6,8 +6,13 @@ Sensors are connected through the X-Sense SBS50 Base Station, which links the ba
 ## Scope and Cloud Usage
 
 The binding polls the X-Sense cloud over HTTPS, using the credentials of your X-Sense account, for the device inventory: homes, base stations and sensors with their names, models, rooms and the online state of the base stations.
-Alarm states and sensor values (smoke/water alarm, battery, signal strength) are not part of this inventory; they will be added together with the cloud's real-time (MQTT) interface in a follow-up release.
-With [Local MQTT](#local-mqtt) smoke alarms are received from the base station without the cloud.
+With every poll it also reads the state that each base station reports for its sensors: smoke/water alarm.
+
+**Alarms are polled, not pushed.**
+An alarm is visible in openHAB only after the next poll, by default after up to 5 minutes, and only while the internet connection and the X-Sense cloud are available.
+Use the binding for additional notifications and automations, never as a replacement for the acoustic alarm of the detectors or the notifications of the X-Sense app.
+A lower `refreshInterval` (at least 30 seconds) shortens the delay.
+With [Local MQTT](#local-mqtt) smoke alarms are received from the base station without this delay and without the cloud.
 
 Things are organized as `account` → `home` → `station` → sensor, with any number of each.
 
@@ -139,6 +144,26 @@ The thing status reflects the inventory: a home, base station or sensor that is 
 
 These channels depend on the thing type:
 
-| Channel       | Thing Types | Type   | Read/Write | Description               |
-|---------------|-------------|--------|------------|---------------------------|
-| `alarm#smoke` | `smoke`     | Switch | R          | `ON` during a smoke alarm |
+| Channel       | Thing Types | Type   | Read/Write | Description                         |
+|---------------|-------------|--------|------------|-------------------------------------|
+| `alarm#smoke` | `smoke`     | Switch | R          | `ON` during a smoke alarm           |
+| `alarm#water` | `water`     | Switch | R          | `ON` while a water leak is detected |
+
+### Sensor States
+
+If there is no current report for a sensor, its `alarm` channels are `UNDEF` instead of keeping an outdated value.
+Rules should therefore handle `UNDEF`, and it is recommended to monitor the thing status as well:
+
+| Thing Status                    | Meaning                                                                   |
+|---------------------------------|---------------------------------------------------------------------------|
+| `ONLINE`                        | The base station reports the state of the sensor                          |
+| `UNKNOWN`                       | The base station is online, but the state of the sensor could not be read |
+| `OFFLINE` (COMMUNICATION_ERROR) | The base station reports that the sensor is not connected                 |
+| `OFFLINE` (BRIDGE_OFFLINE)      | The base station or the cloud connection is offline                       |
+| `OFFLINE` (GONE)                | The sensor has been removed in the X-Sense app                            |
+
+Example items:
+
+```java
+Switch Kitchen_Smoke "Smoke Alarm Kitchen" { channel="xsense:smoke:myaccount:h1a2b3:sbs50:kitchen:alarm#smoke" }
+```
