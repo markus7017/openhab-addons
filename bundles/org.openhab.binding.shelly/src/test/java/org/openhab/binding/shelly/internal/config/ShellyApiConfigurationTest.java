@@ -124,6 +124,47 @@ public class ShellyApiConfigurationTest {
     }
 
     @Test
+    void switchingBluGatewayOffKeepsRemovalPendingUntilDone() throws Exception {
+        ShellyThingConfiguration thing = thingConfig(DEVICE_IP, false);
+        setField(thing, "enableBluGateway", true);
+        ShellyApiConfiguration config = new ShellyApiConfiguration(thing, bindingConfig(), "", true);
+        assertThat(config.isBluGatewayRemovalPending(), is(false));
+
+        setField(thing, "enableBluGateway", false);
+        config.updateFromThingConfig(thing, bindingConfig(), true);
+        config.updateFromThingConfig(thing, bindingConfig(), true);
+        assertThat(config.isBluGatewayRemovalPending(), is(true));
+
+        config.clearBluGatewayRemoval();
+        config.updateFromThingConfig(thing, bindingConfig(), true);
+        assertThat(config.isBluGatewayRemovalPending(), is(false));
+    }
+
+    @Test
+    void disabledBluGatewayNeedsNoRemoval() {
+        ShellyThingConfiguration thing = thingConfig(DEVICE_IP, false);
+        ShellyApiConfiguration config = new ShellyApiConfiguration(thing, bindingConfig(), "", true);
+
+        config.updateFromThingConfig(thing, bindingConfig(), true);
+
+        assertThat(config.isBluGatewayRemovalPending(), is(false));
+    }
+
+    @Test
+    void enablingBluGatewayAgainCancelsRemoval() throws Exception {
+        ShellyThingConfiguration thing = thingConfig(DEVICE_IP, false);
+        setField(thing, "enableBluGateway", true);
+        ShellyApiConfiguration config = new ShellyApiConfiguration(thing, bindingConfig(), "", true);
+        setField(thing, "enableBluGateway", false);
+        config.updateFromThingConfig(thing, bindingConfig(), true);
+
+        setField(thing, "enableBluGateway", true);
+        config.updateFromThingConfig(thing, bindingConfig(), true);
+
+        assertThat(config.isBluGatewayRemovalPending(), is(false));
+    }
+
+    @Test
     void thingConstructorPropagatesRangeExtender() throws Exception {
         ShellyThingConfiguration thing = new ShellyThingConfiguration();
         setField(thing, "deviceIp", DEVICE_IP + ":10000");

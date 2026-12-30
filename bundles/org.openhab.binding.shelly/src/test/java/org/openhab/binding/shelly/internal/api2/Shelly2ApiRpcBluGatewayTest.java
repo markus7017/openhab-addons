@@ -15,11 +15,13 @@ package org.openhab.binding.shelly.internal.api2;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.empty;
+import static org.hamcrest.Matchers.is;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.openhab.binding.shelly.internal.ShellyBindingConstants.BUNDLE_RESOURCE_SCRIPTS;
 import static org.openhab.binding.shelly.internal.ShellyDevices.THING_TYPE_SHELLYPLUS1PM;
 import static org.openhab.binding.shelly.internal.api2.Shelly2ApiJsonDTO.SHELLYRPC_METHOD_GETCONFIG;
+import static org.openhab.binding.shelly.internal.api2.Shelly2ApiJsonDTO.SHELLYRPC_METHOD_SCRIPT_DELETE;
 import static org.openhab.binding.shelly.internal.api2.Shelly2ApiJsonDTO.SHELLYRPC_METHOD_SCRIPT_GETCODE;
 import static org.openhab.binding.shelly.internal.api2.Shelly2ApiJsonDTO.SHELLYRPC_METHOD_SCRIPT_LIST;
 import static org.openhab.binding.shelly.internal.api2.Shelly2ApiJsonDTO.SHELLYRPC_METHOD_SCRIPT_SETCONFIG;
@@ -65,9 +67,10 @@ import com.google.gson.Gson;
 
 /**
  * Tests for {@link Shelly2ApiRpc#getDeviceProfile}'s BLU Gateway script lifecycle: the
- * {@code oh-blu-scanner.js} script must be removed from the device when the user disables the
- * {@code enableBluGateway} thing configuration, not just installed when it's enabled. A scan
- * ({@link Shelly2ApiRpc#startScan}) restarts the script, so the gateway announces known BLU devices again.
+ * {@code oh-blu-scanner.js} script must be removed from the device when the user switches off the
+ * {@code enableBluGateway} thing configuration, but must not be touched when it was never enabled, because another
+ * openHAB instance could use it. A scan ({@link Shelly2ApiRpc#startScan}) restarts the script, so the gateway announces
+ * known BLU devices again.
  *
  * @author Markus Michels - Initial contribution
  */
@@ -76,12 +79,50 @@ import com.google.gson.Gson;
 public class Shelly2ApiRpcBluGatewayTest {
 
     @Test
-    void disablingBluGatewayRemovesScript() throws Exception {
+    void switchingBluGatewayOffRemovesScriptOnce() throws Exception {
+        Parts parts = buildParts(false, false);
+        setField(parts.config(), "bluGatewayRemovalPending", true);
+        StubApiRpc api = new StubApiRpc(parts.thing(), parts.thingTable(), parts.config(), configWithBle());
+
+        api.getDeviceProfile(THING_TYPE_SHELLYPLUS1PM, deviceInfo());
+        api.getDeviceProfile(THING_TYPE_SHELLYPLUS1PM, deviceInfo());
+
+        assertThat(api.installCalls, contains(new InstallCall(SHELLY2_BLU_GWSCRIPT, false)));
+    }
+
+    @Test
+    void failedRemovalIsRepeated() throws Exception {
+        Parts parts = buildParts(false, false);
+        setField(parts.config(), "bluGatewayRemovalPending", true);
+        StubApiRpc api = new StubApiRpc(parts.thing(), parts.thingTable(), parts.config(), configWithBle());
+        api.installResult = false;
+
+        api.getDeviceProfile(THING_TYPE_SHELLYPLUS1PM, deviceInfo());
+        api.getDeviceProfile(THING_TYPE_SHELLYPLUS1PM, deviceInfo());
+
+        InstallCall removal = new InstallCall(SHELLY2_BLU_GWSCRIPT, false);
+        assertThat(api.installCalls, contains(removal, removal));
+    }
+
+    @Test
+    void disabledBluGatewayDoesNotTouchScript() throws Exception {
         StubApiRpc api = buildApi(configWithBle(), false);
 
         api.getDeviceProfile(THING_TYPE_SHELLYPLUS1PM, deviceInfo());
 
-        assertThat(api.installCalls, contains(new InstallCall(SHELLY2_BLU_GWSCRIPT, false)));
+        assertThat(api.installCalls, empty());
+    }
+
+    @Test
+    void removalReportsWhetherTheScriptWasDeleted() throws Exception {
+        ScriptApiRpc api = buildScriptApi(true);
+
+        assertThat(api.installScript(SHELLY2_BLU_GWSCRIPT, false), is(true));
+        assertThat(api.methods, contains(SHELLYRPC_METHOD_SCRIPT_LIST, SHELLYRPC_METHOD_SCRIPT_STOP,
+                SHELLYRPC_METHOD_SCRIPT_SETCONFIG, SHELLYRPC_METHOD_SCRIPT_DELETE));
+
+        api.failDelete = true;
+        assertThat(api.installScript(SHELLY2_BLU_GWSCRIPT, false), is(false));
     }
 
     @Test
@@ -112,12 +153,12 @@ public class Shelly2ApiRpcBluGatewayTest {
     }
 
     @Test
-    void scanWithBluGatewayDisabledRemovesScript() throws Exception {
+    void scanWithBluGatewayDisabledDoesNotTouchScript() throws Exception {
         StubApiRpc api = buildApi(configWithBle(), false);
 
         api.startScan();
 
-        assertThat(api.scanCalls, contains(new ScanCall(SHELLY2_BLU_GWSCRIPT, false, true)));
+        assertThat(api.scanCalls, empty());
     }
 
     @Test
@@ -264,6 +305,7 @@ public class Shelly2ApiRpcBluGatewayTest {
         private final Shelly2GetConfigResult configResult;
         final List<InstallCall> installCalls = new ArrayList<>();
         final List<ScanCall> scanCalls = new ArrayList<>();
+        boolean installResult = true;
 
         StubApiRpc(ShellyThingInterface thing, ShellyThingTable thingTable, ShellyApiConfiguration config,
                 Shelly2GetConfigResult configResult) {
@@ -282,13 +324,15 @@ public class Shelly2ApiRpcBluGatewayTest {
         }
 
         @Override
-        protected void installScript(String script, boolean install) {
+        protected boolean installScript(String script, boolean install) {
             installCalls.add(new InstallCall(script, install));
+            return installResult;
         }
 
         @Override
-        protected void installScript(String script, boolean install, boolean restart) {
+        protected boolean installScript(String script, boolean install, boolean restart) {
             scanCalls.add(new ScanCall(script, install, restart));
+            return installResult;
         }
     }
 
@@ -300,6 +344,7 @@ public class Shelly2ApiRpcBluGatewayTest {
     private static class ScriptApiRpc extends Shelly2ApiRpc {
         final List<String> methods = new ArrayList<>();
         boolean failStop;
+        boolean failDelete;
         private final ShellyScriptListResponse scriptList = new ShellyScriptListResponse();
         private final ShellyScriptResponse scriptCode = new ShellyScriptResponse();
 
@@ -321,6 +366,9 @@ public class Shelly2ApiRpcBluGatewayTest {
             methods.add(method);
             if (failStop && SHELLYRPC_METHOD_SCRIPT_STOP.equals(method)) {
                 throw new ShellyApiException("Stop failed in test");
+            }
+            if (failDelete && SHELLYRPC_METHOD_SCRIPT_DELETE.equals(method)) {
+                throw new ShellyApiException("Delete failed in test");
             }
             if (SHELLYRPC_METHOD_SCRIPT_LIST.equals(method)) {
                 return (T) scriptList;

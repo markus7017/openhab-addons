@@ -271,6 +271,8 @@ Follow these steps to add the Shelly BLU Device to openHAB:
 `Note:`
 
 - During initialization the script 'oh-blu-scanner.js' gets installed and activated on the Shelly Gateway device.
+- The script is removed from the device when you switch off "BLU Gateway Support" in the Thing configuration.
+  A Thing that never had this option enabled doesn't touch the script, so several openHAB instances can use the same device as long as only one of them enables the option.
 - BLU devices don't report all values in every packet. A channel is created once the device reports its value for the first time, e.g. open/close the window or trigger the motion sensor.
 - Ecowitt WS90: The WS90 is solar-powered and broadcasts continuously — no button press is required to add it to the Inbox.
   It will appear automatically once it is within range of a configured BLU gateway.

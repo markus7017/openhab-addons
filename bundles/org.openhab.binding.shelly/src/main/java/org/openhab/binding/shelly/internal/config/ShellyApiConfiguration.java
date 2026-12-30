@@ -122,6 +122,10 @@ public class ShellyApiConfiguration {
     private boolean enableBluGateway;
 
     // All access must be guarded by "this"
+    /** BLU Gateway support was switched off, but the script hasn't been removed from the device yet */
+    private boolean bluGatewayRemovalPending;
+
+    // All access must be guarded by "this"
     private boolean enableRangeExtender;
 
     /** Local ip addresses used to create callback url */
@@ -356,6 +360,14 @@ public class ShellyApiConfiguration {
         return enableBluGateway;
     }
 
+    public synchronized boolean isBluGatewayRemovalPending() {
+        return bluGatewayRemovalPending;
+    }
+
+    public synchronized void clearBluGatewayRemoval() {
+        bluGatewayRemovalPending = false;
+    }
+
     public synchronized boolean getEnableRangeExtender() {
         return enableRangeExtender;
     }
@@ -420,7 +432,10 @@ public class ShellyApiConfiguration {
         eventsRoller = thingConfig.getEventsRoller();
         eventsSensorReport = thingConfig.getEventsSensorReport();
         enableCoIOT = !gen2 && thingConfig.getEventsCoIoT();
-        enableBluGateway = thingConfig.getEnableBluGateway();
+        boolean enableBlu = thingConfig.getEnableBluGateway();
+        // stays set until the script is removed, the device could be offline when the setting is changed
+        bluGatewayRemovalPending = !enableBlu && (enableBluGateway || bluGatewayRemovalPending);
+        enableBluGateway = enableBlu;
         enableRangeExtender = thingConfig.getEnableRangeExtender();
 
         String bdAddr = thingConfig.getDeviceAddress();

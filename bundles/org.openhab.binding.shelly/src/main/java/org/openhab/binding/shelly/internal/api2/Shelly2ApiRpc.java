@@ -205,11 +205,11 @@ public class Shelly2ApiRpc extends Shelly2ApiClient implements ShellyApiInterfac
     @Override
     public void startScan() {
         try {
-            if (!profile.isBlu) { // Do not try for BLU devices
-                installScript(SHELLY2_BLU_GWSCRIPT, config.getEnableBluGateway(), true);
+            if (!profile.isBlu && config.getEnableBluGateway()) { // Do not try for BLU devices
+                installScript(SHELLY2_BLU_GWSCRIPT, true, true);
             }
         } catch (ShellyApiException e) {
-            logger.trace("{}: Unable to start/stop {}", thingName, SHELLY2_BLU_GWSCRIPT);
+            logger.trace("{}: Unable to restart {}", thingName, SHELLY2_BLU_GWSCRIPT);
         }
     }
 
@@ -282,8 +282,11 @@ public class Shelly2ApiRpc extends Shelly2ApiClient implements ShellyApiInterfac
                             getThing().reinitializeThing();
                         }
                     }
-                } else {
-                    installScript(SHELLY2_BLU_GWSCRIPT, false);
+                } else if (config.isBluGatewayRemovalPending()) {
+                    // Only the openHAB instance that installed the script removes it, others could still use it
+                    if (installScript(SHELLY2_BLU_GWSCRIPT, false)) {
+                        config.clearBluGatewayRemoval();
+                    }
                 }
             }
         } catch (ShellyApiException e) {
@@ -315,8 +318,8 @@ public class Shelly2ApiRpc extends Shelly2ApiClient implements ShellyApiInterfac
         }
     }
 
-    protected void installScript(String script, boolean install) throws ShellyApiException {
-        installScript(script, install, false);
+    protected boolean installScript(String script, boolean install) throws ShellyApiException {
+        return installScript(script, install, false);
     }
 
     /**
@@ -327,9 +330,10 @@ public class Shelly2ApiRpc extends Shelly2ApiClient implements ShellyApiInterfac
      * @param restart true to restart the script even if the current version is already running. The restart empties
      *            the scanner's device cache, so already known BLU devices announce themselves again when they send
      *            their next packet. The Inbox scan uses this.
+     * @return true if the script is installed or removed as requested
      * @throws ShellyApiException on API errors
      */
-    protected void installScript(String script, boolean install, boolean restart) throws ShellyApiException {
+    protected boolean installScript(String script, boolean install, boolean restart) throws ShellyApiException {
         try {
             ShellyScriptListResponse scriptList = apiRequest(
                     new Shelly2RpcRequest().withMethod(SHELLYRPC_METHOD_SCRIPT_LIST), ShellyScriptListResponse.class);
@@ -351,13 +355,14 @@ public class Shelly2ApiRpc extends Shelly2ApiClient implements ShellyApiInterfac
             }
 
             if (!install) {
-                if (ourId != -1) {
-                    startScript(ourId, false);
-                    enableScript(script, ourId, false);
-                    deleteScript(ourId);
-                    logger.debug("{}: Script {} was disabled, id={}", thingName, script, ourId);
+                if (ourId == -1) {
+                    return true;
                 }
-                return;
+                startScript(ourId, false);
+                enableScript(script, ourId, false);
+                boolean deleted = deleteScript(ourId);
+                logger.debug("{}: Script {} was disabled, id={}, deleted={}", thingName, script, ourId, deleted);
+                return deleted;
             }
 
             // a user-supplied file overrides the version bundled in the JAR, e.g. to enable DEBUG/TRACE
@@ -406,6 +411,7 @@ public class Shelly2ApiRpc extends Shelly2ApiClient implements ShellyApiInterfac
                             logger.debug("{}: Restarting script {}", thingName, script);
                             if (!startScript(ourId, false) || !startScript(ourId, true)) {
                                 logger.warn("{}: Failed to restart script {}", thingName, script);
+                                return false;
                             }
                         } else {
                             // Same version already running — nothing to do; leave it undisturbed so no
@@ -413,15 +419,16 @@ public class Shelly2ApiRpc extends Shelly2ApiClient implements ShellyApiInterfac
                             logger.debug("{}: Script {} already running with current version, leaving it", thingName,
                                     script);
                         }
-                        return;
+                        return true;
                     } else {
                         // Same version but not running — start it
                         logger.debug("{}: Script {} installed but not running, starting it", thingName, script);
                         enableScript(script, ourId, true);
                         if (!startScript(ourId, true)) {
                             logger.warn("{}: Failed to start script {}", thingName, script);
+                            return false;
                         }
-                        return;
+                        return true;
                     }
                 } catch (ShellyApiException e) {
                     logger.debug("{}: Unable to read current script code -> force update (device returned: {})",
@@ -463,7 +470,7 @@ public class Shelly2ApiRpc extends Shelly2ApiClient implements ShellyApiInterfac
                     logger.debug("{}: Script has been created, id={}", thingName, ourId);
                 } else {
                     logger.warn("{}: Too many scripts installed on this device, cannot install {}", thingName, script);
-                    return;
+                    return false;
                 }
             }
 
@@ -490,14 +497,17 @@ public class Shelly2ApiRpc extends Shelly2ApiClient implements ShellyApiInterfac
 
             if (!startScript(ourId, true)) {
                 logger.warn("{}: Failed to start script {} after installation", thingName, script);
+                return false;
             }
+            return true;
         } catch (ShellyApiException e) {
             ShellyApiResult res = e.getApiResult();
             if (res.httpCode == HttpStatus.NOT_FOUND_404) { // Shely 4Pro
                 logger.debug("{}: Script {} was not installed, device doesn't support scripts", thingName, script);
-            } else {
-                logger.debug("{}: Unable to install script {}: {}", thingName, script, res.toString());
+                return !install;
             }
+            logger.debug("{}: Unable to install script {}: {}", thingName, script, res.toString());
+            return false;
         }
     }
 
