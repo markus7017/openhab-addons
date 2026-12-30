@@ -319,6 +319,17 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
     }
 
     /**
+     * Forces a new cloud login in the background (X-Sense Manager action), replacing a pending
+     * backoff reconnect.
+     */
+    public void reconnect() {
+        if (!disposed) {
+            stopJob(reconnectJob, false);
+            scheduler.execute(this::connect);
+        }
+    }
+
+    /**
      * Requests a new safe mode (arm/disarm) for a base station by writing the appMode device
      * shadow through the AWS IoT REST API, the same request the X-Sense app issues. The new state
      * is not applied optimistically; it is confirmed by the next inventory poll.

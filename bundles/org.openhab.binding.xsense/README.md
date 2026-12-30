@@ -289,3 +289,10 @@ The channel exists for `smoke`, `co`, `smokeco`, `heat`, `water`, `listener`, `k
 It is supported for all models of these thing types except the SWS54 water leak detector and the SKP01 keypad; for those a warning is logged.
 The result is shown in the X-Sense app, the cloud does not report it.
 Like muting, the self test has not been verified with all models yet.
+
+## X-Sense Manager
+
+The binding provides a built-in status page at `http://<openhab-ip>:8080/xsense/manager` (also available via HTTPS on port 8443).
+Sign in with an openHAB administrator account to open it.
+It shows the full account → home → station → device tree with thing status, core configuration (credentials masked) and the unique id of every entity.
+Per account the page offers two actions: **Rescan** (refresh inventory and discovery results) and **Reconnect** (force a new cloud login).
