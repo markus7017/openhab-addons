@@ -80,12 +80,6 @@ public class XSenseSensorHandler extends BaseThingHandler {
             return;
         }
         disconnected = false;
-        Bridge bridge = getBridge();
-        if (bridge != null && bridge.getStatus() == ThingStatus.OFFLINE) {
-            updateLiveChannels(XSenseDeviceState.EMPTY);
-            updateStatus(ThingStatusDetail.BRIDGE_OFFLINE);
-            return;
-        }
         updateStatus(ThingStatus.UNKNOWN);
         requestRefresh();
     }
