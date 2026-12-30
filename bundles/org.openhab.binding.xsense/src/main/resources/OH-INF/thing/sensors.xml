@@ -104,4 +104,137 @@
 		<config-description-ref uri="thing-type:xsense:sensor"/>
 	</thing-type>
 
+	<thing-type id="listener">
+		<supported-bridge-type-refs>
+			<bridge-type-ref id="station"/>
+		</supported-bridge-type-refs>
+
+		<label>X-Sense Alarm Listener</label>
+		<description>X-Sense alarm listener reporting the sound of existing smoke/CO alarms (e.g. SAL51,
+			SAL100).</description>
+		<semantic-equipment-tag>AlarmDevice</semantic-equipment-tag>
+
+		<channel-groups>
+			<channel-group id="info" typeId="info"/>
+		</channel-groups>
+
+		<representation-property>serialNumber</representation-property>
+
+		<config-description-ref uri="thing-type:xsense:sensor"/>
+	</thing-type>
+
+	<thing-type id="driveway">
+		<supported-bridge-type-refs>
+			<bridge-type-ref id="station"/>
+		</supported-bridge-type-refs>
+
+		<label>X-Sense Driveway Alarm</label>
+		<description>X-Sense driveway alarm (e.g. SDA51).</description>
+		<semantic-equipment-tag>AlarmDevice</semantic-equipment-tag>
+
+		<channel-groups>
+			<channel-group id="info" typeId="info"/>
+		</channel-groups>
+
+		<representation-property>serialNumber</representation-property>
+
+		<config-description-ref uri="thing-type:xsense:sensor"/>
+	</thing-type>
+
+	<thing-type id="mailbox">
+		<supported-bridge-type-refs>
+			<bridge-type-ref id="station"/>
+		</supported-bridge-type-refs>
+
+		<label>X-Sense Mailbox Alarm</label>
+		<description>X-Sense mailbox alarm (e.g. SMA51, SMA11).</description>
+		<semantic-equipment-tag>AlarmDevice</semantic-equipment-tag>
+
+		<channel-groups>
+			<channel-group id="info" typeId="info"/>
+		</channel-groups>
+
+		<representation-property>serialNumber</representation-property>
+
+		<config-description-ref uri="thing-type:xsense:sensor"/>
+	</thing-type>
+
+	<thing-type id="door">
+		<supported-bridge-type-refs>
+			<bridge-type-ref id="station"/>
+		</supported-bridge-type-refs>
+
+		<label>X-Sense Door/Window Sensor</label>
+		<description>X-Sense door and window entry sensor (e.g. SDS0A, SES01).</description>
+		<semantic-equipment-tag>ContactSensor</semantic-equipment-tag>
+
+		<channel-groups>
+			<channel-group id="info" typeId="info"/>
+			<channel-group id="device" typeId="device"/>
+			<channel-group id="sensor" typeId="sensor-door"/>
+		</channel-groups>
+
+		<representation-property>serialNumber</representation-property>
+
+		<config-description-ref uri="thing-type:xsense:sensor"/>
+	</thing-type>
+
+	<thing-type id="motion">
+		<supported-bridge-type-refs>
+			<bridge-type-ref id="station"/>
+		</supported-bridge-type-refs>
+
+		<label>X-Sense Motion Sensor</label>
+		<description>X-Sense motion sensor (e.g. SMS0A).</description>
+		<semantic-equipment-tag>MotionDetector</semantic-equipment-tag>
+
+		<channel-groups>
+			<channel-group id="info" typeId="info"/>
+			<channel-group id="device" typeId="device"/>
+			<channel-group id="sensor" typeId="sensor-motion"/>
+		</channel-groups>
+
+		<representation-property>serialNumber</representation-property>
+
+		<config-description-ref uri="thing-type:xsense:sensor"/>
+	</thing-type>
+
+	<thing-type id="strobe">
+		<supported-bridge-type-refs>
+			<bridge-type-ref id="station"/>
+		</supported-bridge-type-refs>
+
+		<label>X-Sense Strobe Light</label>
+		<description>X-Sense security strobe light (e.g. SSL51). Switching the light requires the upcoming live
+			connection and
+			is not supported yet.</description>
+		<semantic-equipment-tag>Siren</semantic-equipment-tag>
+
+		<channel-groups>
+			<channel-group id="info" typeId="info"/>
+		</channel-groups>
+
+		<representation-property>serialNumber</representation-property>
+
+		<config-description-ref uri="thing-type:xsense:sensor"/>
+	</thing-type>
+
+	<thing-type id="keypad">
+		<supported-bridge-type-refs>
+			<bridge-type-ref id="station"/>
+		</supported-bridge-type-refs>
+
+		<label>X-Sense Security Keypad</label>
+		<description>X-Sense security keypad (e.g. SKP0A) for arming and disarming the base station.</description>
+		<semantic-equipment-tag>Keypad</semantic-equipment-tag>
+
+		<channel-groups>
+			<channel-group id="info" typeId="info"/>
+		</channel-groups>
+
+		<representation-property>serialNumber</representation-property>
+
+		<config-description-ref uri="thing-type:xsense:sensor"/>
+	</thing-type>
+
 </thing:thing-descriptions>

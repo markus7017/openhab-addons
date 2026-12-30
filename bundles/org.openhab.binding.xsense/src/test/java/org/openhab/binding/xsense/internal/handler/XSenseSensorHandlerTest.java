@@ -30,6 +30,7 @@ import org.openhab.binding.xsense.internal.api.dto.XSenseDeviceState;
 import org.openhab.core.config.core.Configuration;
 import org.openhab.core.library.types.DecimalType;
 import org.openhab.core.library.types.OnOffType;
+import org.openhab.core.library.types.OpenClosedType;
 import org.openhab.core.library.types.QuantityType;
 import org.openhab.core.thing.Bridge;
 import org.openhab.core.thing.ChannelUID;
@@ -117,7 +118,9 @@ public class XSenseSensorHandlerTest {
                 THING_TYPE_CO, Map.of(CHANNEL_ALARM_CO, OnOffType.ON, CHANNEL_CO_PPM, QuantityType.valueOf("80 ppm")), //
                 THING_TYPE_SMOKECO, Map.of(CHANNEL_ALARM, OnOffType.ON, CHANNEL_CO_PPM, QuantityType.valueOf("80 ppm")), //
                 THING_TYPE_HEAT, Map.of(CHANNEL_ALARM_HEAT, OnOffType.ON), //
-                THING_TYPE_WATER, Map.of(CHANNEL_ALARM_WATER, OnOffType.ON));
+                THING_TYPE_WATER, Map.of(CHANNEL_ALARM_WATER, OnOffType.ON), //
+                THING_TYPE_DOOR, Map.of(CHANNEL_CONTACT, OpenClosedType.OPEN), //
+                THING_TYPE_MOTION, Map.of(CHANNEL_MOTION, OnOffType.ON));
         expected.forEach((thingType, channels) -> {
             states.clear();
             handler(thingType).updateFromInventory(device(ALARM), PATH);
@@ -175,6 +178,16 @@ public class XSenseSensorHandlerTest {
         handler.bridgeStatusChanged(ThingStatusInfoBuilder.create(ThingStatus.OFFLINE).build());
         assertUndefined();
         assertStatus(handler, ThingStatus.OFFLINE, ThingStatusDetail.BRIDGE_OFFLINE);
+    }
+
+    @Test
+    public void sensorWithoutLiveChannelsFollowsTheInventory() {
+        XSenseSensorHandler handler = handler(THING_TYPE_KEYPAD);
+
+        handler.updateFromInventory(device(null), PATH);
+
+        assertLiveStates(Map.of());
+        assertStatus(handler, ThingStatus.ONLINE, ThingStatusDetail.NONE);
     }
 
     @Test

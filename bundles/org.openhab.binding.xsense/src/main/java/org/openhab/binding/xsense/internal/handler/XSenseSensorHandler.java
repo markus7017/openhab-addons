@@ -29,6 +29,7 @@ import org.openhab.binding.xsense.internal.config.XSenseDeviceConfiguration;
 import org.openhab.binding.xsense.internal.mqtt.XSenseLocalState;
 import org.openhab.core.library.types.DecimalType;
 import org.openhab.core.library.types.OnOffType;
+import org.openhab.core.library.types.OpenClosedType;
 import org.openhab.core.library.types.QuantityType;
 import org.openhab.core.library.types.StringType;
 import org.openhab.core.library.unit.Units;
@@ -70,7 +71,11 @@ public class XSenseSensorHandler extends BaseThingHandler {
             THING_TYPE_SMOKECO,
             Map.of(CHANNEL_ALARM, XSenseSensorHandler::alarm, CHANNEL_CO_PPM, XSenseSensorHandler::coPpm),
             THING_TYPE_HEAT, Map.of(CHANNEL_ALARM_HEAT, XSenseSensorHandler::alarm), //
-            THING_TYPE_WATER, Map.of(CHANNEL_ALARM_WATER, XSenseSensorHandler::alarm));
+            THING_TYPE_WATER, Map.of(CHANNEL_ALARM_WATER, XSenseSensorHandler::alarm), //
+            THING_TYPE_DOOR,
+            Map.of(CHANNEL_CONTACT,
+                    state -> toState(state.open(), open -> open ? OpenClosedType.OPEN : OpenClosedType.CLOSED)),
+            THING_TYPE_MOTION, Map.of(CHANNEL_MOTION, state -> toState(state.motion(), OnOffType::from)));
 
     // Live channels common to all thing types in LIVE_CHANNELS
     private static final Map<String, Function<XSenseDeviceState, State>> DEVICE_CHANNELS = Map.of(CHANNEL_BATTERY,
