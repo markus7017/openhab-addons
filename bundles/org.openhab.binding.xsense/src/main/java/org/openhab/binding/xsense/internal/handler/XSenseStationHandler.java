@@ -23,7 +23,6 @@ import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.xsense.internal.XSenseBindingConstants;
 import org.openhab.binding.xsense.internal.api.XSenseApiException;
-import org.openhab.binding.xsense.internal.api.XSenseDtoUtil;
 import org.openhab.binding.xsense.internal.api.XSenseSafeMode;
 import org.openhab.binding.xsense.internal.api.dto.XSenseApiDto.Device;
 import org.openhab.binding.xsense.internal.api.dto.XSenseApiDto.House;
@@ -31,17 +30,13 @@ import org.openhab.binding.xsense.internal.api.dto.XSenseApiDto.Station;
 import org.openhab.binding.xsense.internal.config.XSenseStationConfiguration;
 import org.openhab.core.library.types.StringType;
 import org.openhab.core.thing.Bridge;
-import org.openhab.core.thing.Channel;
 import org.openhab.core.thing.ChannelUID;
 import org.openhab.core.thing.Thing;
 import org.openhab.core.thing.ThingStatus;
 import org.openhab.core.thing.ThingStatusDetail;
-import org.openhab.core.thing.ThingStatusInfo;
-import org.openhab.core.thing.binding.BaseBridgeHandler;
 import org.openhab.core.thing.binding.ThingHandler;
 import org.openhab.core.types.Command;
 import org.openhab.core.types.RefreshType;
-import org.openhab.core.types.State;
 import org.openhab.core.types.UnDefType;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -54,40 +49,27 @@ import org.slf4j.LoggerFactory;
  * @author Markus Michels - Initial contribution
  */
 @NonNullByDefault
-public class XSenseStationHandler extends BaseBridgeHandler {
+public class XSenseStationHandler extends XSenseBridgeHandler {
 
     private final Logger logger = LoggerFactory.getLogger(XSenseStationHandler.class);
 
     // Written in initialize(), read via getStationSn() from the home handler's update path
     private volatile XSenseStationConfiguration config = new XSenseStationConfiguration();
-    private final XSenseChannelState channelState = new XSenseChannelState();
-    private final XSenseChannelLabeler labeler = new XSenseChannelLabeler();
 
     public XSenseStationHandler(Bridge bridge) {
         super(bridge);
     }
 
     @Override
-    public void initialize() {
+    protected @Nullable String readConfiguration() {
         config = getConfigAs(XSenseStationConfiguration.class);
-        if (config.stationSn.isBlank()) {
-            updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "@text/offline.config-error-station-sn");
-            return;
-        }
-        Bridge bridge = getBridge();
-        if (bridge != null && bridge.getStatus() == ThingStatus.OFFLINE) {
-            updateStatus(ThingStatusDetail.BRIDGE_OFFLINE);
-            return;
-        }
-        updateStatus(ThingStatus.UNKNOWN);
-        requestRefresh();
+        return config.stationSn.isBlank() ? "@text/offline.config-error-station-sn" : null;
     }
 
     @Override
     public void handleCommand(ChannelUID channelUID, Command command) {
+        super.handleCommand(channelUID, command);
         if (command instanceof RefreshType) {
-            channelState.invalidate(channelUID.getId());
-            requestRefresh();
             return;
         }
         if (CHANNEL_SAFE_MODE.equals(channelUID.getId())) {
@@ -167,19 +149,6 @@ public class XSenseStationHandler extends BaseBridgeHandler {
         return bridge != null && bridge.getHandler() instanceof XSenseHomeHandler handler ? handler : null;
     }
 
-    @Override
-    public void bridgeStatusChanged(ThingStatusInfo bridgeStatusInfo) {
-        if (bridgeStatusInfo.getStatus() == ThingStatus.ONLINE) {
-            // An incomplete inventory doesn't update this thing, so the outdated status is cleared here
-            if (getThing().getStatusInfo().getStatusDetail() == ThingStatusDetail.BRIDGE_OFFLINE) {
-                updateStatus(ThingStatus.UNKNOWN);
-            }
-            requestRefresh();
-        } else {
-            updateStatus(ThingStatusDetail.BRIDGE_OFFLINE);
-        }
-    }
-
     public String getStationSn() {
         return config.stationSn;
     }
@@ -187,6 +156,7 @@ public class XSenseStationHandler extends BaseBridgeHandler {
     /**
      * Requests an inventory refresh via the home handler.
      */
+    @Override
     public void requestRefresh() {
         Bridge bridge = getBridge();
         if (bridge != null && bridge.getHandler() instanceof XSenseHomeHandler homeHandler) {
@@ -264,37 +234,7 @@ public class XSenseStationHandler extends BaseBridgeHandler {
                     config.stationSn);
             return;
         }
-        boolean complete = devices.stream().noneMatch(device -> XSenseDtoUtil.isMissingId(device.deviceSn));
-        for (Thing thing : getThing().getThings()) {
-            ThingHandler handler = thing.getHandler();
-            if (handler instanceof XSenseSensorHandler sensorHandler) {
-                Device device = findDevice(devices, sensorHandler.getDeviceSn());
-                if (device != null || complete) {
-                    sensorHandler.updateFromInventory(device, path);
-                }
-            }
-        }
-    }
-
-    private static @Nullable Device findDevice(List<Device> devices, String deviceSn) {
-        for (Device device : devices) {
-            if (deviceSn.equals(device.deviceSn)) {
-                return device;
-            }
-        }
-        return null;
-    }
-
-    private void applyChannelLabels(@Nullable String name) {
-        List<Channel> channels = labeler.relabel(getThing(), name);
-        if (channels != null) {
-            updateThing(editThing().withChannels(channels).build());
-        }
-    }
-
-    private void updateChannel(String channelId, State state) {
-        if (channelState.update(channelId, state)) {
-            updateState(channelId, state);
-        }
+        updateChildren(getThing().getThings(), XSenseSensorHandler.class, devices, device -> device.deviceSn,
+                XSenseSensorHandler::getDeviceSn, (handler, device) -> handler.updateFromInventory(device, path));
     }
 }
