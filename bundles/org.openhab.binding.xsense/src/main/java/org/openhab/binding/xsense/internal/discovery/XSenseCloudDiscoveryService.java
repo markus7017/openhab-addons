@@ -19,7 +19,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.Pattern;
 
@@ -70,8 +69,6 @@ public class XSenseCloudDiscoveryService extends AbstractThingHandlerDiscoverySe
 
     private final Logger logger = LoggerFactory.getLogger(XSenseCloudDiscoveryService.class);
 
-    // The home and station UIDs results were published for, needed to remove these results again
-    private final Set<ThingUID> publishedBridges = ConcurrentHashMap.newKeySet();
     private final AtomicBoolean scanRequested = new AtomicBoolean();
     private volatile boolean backgroundDiscoveryActive;
 
@@ -105,10 +102,7 @@ public class XSenseCloudDiscoveryService extends AbstractThingHandlerDiscoverySe
     public void dispose() {
         super.dispose();
         thingHandler.setCloudDataListener(null);
-        Instant now = Instant.now();
-        removeOlderResults(now, thingHandler.getThing().getUID());
-        publishedBridges.forEach(bridgeUID -> removeOlderResults(now, bridgeUID));
-        publishedBridges.clear();
+        removeOlderResults(Instant.now(), thingHandler.getThing().getUID());
     }
 
     @Override
@@ -220,8 +214,6 @@ public class XSenseCloudDiscoveryService extends AbstractThingHandlerDiscoverySe
         thingDiscovered(DiscoveryResultBuilder.create(stationUID).withBridge(homeUID).withLabel(label)
                 .withProperties(properties).withRepresentationProperty(Thing.PROPERTY_SERIAL_NUMBER).build());
 
-        publishedBridges.add(homeUID);
-        publishedBridges.add(stationUID);
         publishDevices(homeName, station, stationUID);
     }
 
