@@ -24,10 +24,15 @@ import org.openhab.binding.xsense.internal.api.dto.XSenseApiDto.House;
 import org.openhab.binding.xsense.internal.api.dto.XSenseApiDto.Station;
 import org.openhab.binding.xsense.internal.api.dto.XSenseApiDto.StationList;
 import org.openhab.binding.xsense.internal.config.XSenseHomeConfiguration;
+import org.openhab.core.library.types.OnOffType;
 import org.openhab.core.library.types.StringType;
 import org.openhab.core.thing.Bridge;
+import org.openhab.core.thing.ChannelUID;
+import org.openhab.core.thing.Thing;
 import org.openhab.core.thing.ThingStatus;
 import org.openhab.core.thing.ThingStatusDetail;
+import org.openhab.core.thing.binding.ThingHandler;
+import org.openhab.core.types.Command;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -45,6 +50,8 @@ public class XSenseHomeHandler extends XSenseBridgeHandler {
 
     // Written in initialize(), read via getHouseId() from the account handler's poll thread
     private volatile XSenseHomeConfiguration config = new XSenseHomeConfiguration();
+    // Latest house data from the inventory poll, needed by station handlers for shadow commands
+    private volatile @Nullable House house;
 
     public XSenseHomeHandler(Bridge bridge) {
         super(bridge);
@@ -54,6 +61,38 @@ public class XSenseHomeHandler extends XSenseBridgeHandler {
     protected @Nullable String readConfiguration() {
         config = getConfigAs(XSenseHomeConfiguration.class);
         return config.houseId.isBlank() ? "@text/offline.config-error-house-id" : null;
+    }
+
+    @Override
+    public void handleCommand(ChannelUID channelUID, Command command) {
+        super.handleCommand(channelUID, command);
+        if (CHANNEL_MUTE_ALL.equals(channelUID.getId()) && command == OnOffType.ON) {
+            scheduler.execute(this::muteAllStations);
+            // Momentary action: there is no cloud readback state, so bounce the switch back to
+            // OFF immediately rather than latching it on.
+            updateState(channelUID, OnOffType.OFF);
+        }
+    }
+
+    /**
+     * Cascades a mute-all request to every station below this home, which in turn mutes every
+     * mute-capable device attached to it.
+     */
+    private void muteAllStations() {
+        for (Thing thing : getThing().getThings()) {
+            ThingHandler handler = thing.getHandler();
+            if (handler instanceof XSenseStationHandler stationHandler) {
+                stationHandler.muteAllDevices();
+            }
+        }
+    }
+
+    /**
+     * Returns the house data of the last inventory poll, or null before the first poll or after
+     * the house disappeared from the account.
+     */
+    public @Nullable House getHouse() {
+        return house;
     }
 
     /**
@@ -91,6 +130,7 @@ public class XSenseHomeHandler extends XSenseBridgeHandler {
      *            the path channel
      */
     public void updateFromInventory(@Nullable House house, @Nullable StationList stationList, String accountId) {
+        this.house = house;
         if (house == null) {
             updateStatus(ThingStatusDetail.GONE, "@text/offline.home-not-found");
             return;

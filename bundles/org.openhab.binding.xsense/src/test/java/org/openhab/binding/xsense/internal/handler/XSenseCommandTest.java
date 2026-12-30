@@ -1,0 +1,135 @@
+/*
+ * Copyright (c) 2010-2026 Contributors to the openHAB project
+ *
+ * See the NOTICE file(s) distributed with this work for additional
+ * information.
+ *
+ * This program and the accompanying materials are made available under the
+ * terms of the Eclipse Public License 2.0 which is available at
+ * http://www.eclipse.org/legal/epl-2.0
+ *
+ * SPDX-License-Identifier: EPL-2.0
+ */
+package org.openhab.binding.xsense.internal.handler;
+
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.*;
+import static org.openhab.binding.xsense.internal.XSenseBindingConstants.*;
+
+import java.util.List;
+import java.util.Map;
+
+import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.openhab.binding.xsense.internal.api.dto.XSenseApiDto.House;
+import org.openhab.core.config.core.Configuration;
+import org.openhab.core.library.types.OnOffType;
+import org.openhab.core.thing.Bridge;
+import org.openhab.core.thing.ChannelUID;
+import org.openhab.core.thing.Thing;
+import org.openhab.core.thing.ThingTypeUID;
+import org.openhab.core.thing.ThingUID;
+import org.openhab.core.thing.binding.BridgeHandler;
+import org.openhab.core.thing.binding.ThingHandler;
+import org.openhab.core.thing.binding.ThingHandlerCallback;
+import org.openhab.core.thing.binding.builder.BridgeBuilder;
+import org.openhab.core.thing.binding.builder.ChannelBuilder;
+import org.openhab.core.thing.binding.builder.ThingBuilder;
+
+/**
+ * Tests the mute commands from the channel to the account handler.
+ *
+ * @author Markus Michels - Initial contribution
+ */
+@NonNullByDefault
+public class XSenseCommandTest {
+
+    private static final int TIMEOUT_MS = 10_000;
+    private static final ThingUID HOME_UID = new ThingUID(BINDING_ID, "home", "h1");
+    private static final ThingUID STATION_UID = new ThingUID(BINDING_ID, "station", "SN1");
+
+    private final House house = new House();
+    private final XSenseAccountHandler accountHandler = mock(XSenseAccountHandler.class);
+    private final XSenseHomeHandler homeHandler = mock(XSenseHomeHandler.class);
+    private final Bridge station = spy(BridgeBuilder.create(THING_TYPE_STATION, STATION_UID).withBridge(HOME_UID)
+            .withConfiguration(new Configuration(Map.of(CONFIG_STATION_SN, "SN1"))).build());
+    private final XSenseStationHandler stationHandler = new XSenseStationHandler(station);
+
+    @BeforeEach
+    public void setUp() {
+        when(homeHandler.getAccountHandler()).thenReturn(accountHandler);
+        when(homeHandler.getHouse()).thenReturn(house);
+        stationHandler.setCallback(callback(homeHandler));
+        stationHandler.initialize();
+        clearInvocations(homeHandler);
+    }
+
+    private static ThingHandlerCallback callback(BridgeHandler bridgeHandler) {
+        Bridge bridge = mock(Bridge.class);
+        when(bridge.getHandler()).thenReturn(bridgeHandler);
+        ThingHandlerCallback callback = mock(ThingHandlerCallback.class);
+        when(callback.getBridge(any())).thenReturn(bridge);
+        return callback;
+    }
+
+    private XSenseSensorHandler sensorHandler(ThingTypeUID thingType, String deviceSn, String model, String channel,
+            ThingHandlerCallback callback) {
+        ThingUID uid = new ThingUID(thingType, deviceSn);
+        Thing thing = ThingBuilder.create(thingType, uid).withBridge(STATION_UID)
+                .withConfiguration(new Configuration(Map.of(CONFIG_DEVICE_SN, deviceSn)))
+                .withProperties(Map.of(Thing.PROPERTY_MODEL_ID, model))
+                .withChannel(ChannelBuilder.create(new ChannelUID(uid, channel)).build()).build();
+        XSenseSensorHandler handler = new XSenseSensorHandler(thing);
+        handler.setCallback(callback);
+        handler.initialize();
+        return handler;
+    }
+
+    private static Thing thing(ThingHandler handler) {
+        Thing thing = mock(Thing.class);
+        when(thing.getHandler()).thenReturn(handler);
+        return thing;
+    }
+
+    @Test
+    public void nothingIsSentWithoutHomeDataOrDeviceModel() throws Exception {
+        stationHandler.muteDevice("D1", null);
+        when(homeHandler.getHouse()).thenReturn(null);
+        stationHandler.muteDevice("D1", "XS01-M");
+
+        verify(accountHandler, never()).muteDevice(any(), any(), any(), any());
+    }
+
+    @Test
+    public void muteIsSentAndTheSwitchReturnsToOff() throws Exception {
+        ThingHandlerCallback callback = callback(stationHandler);
+        XSenseSensorHandler sensor = sensorHandler(THING_TYPE_SMOKE, "D1", "XS01-M", CHANNEL_MUTE, callback);
+        ChannelUID mute = new ChannelUID(sensor.getThing().getUID(), CHANNEL_MUTE);
+
+        sensor.handleCommand(mute, OnOffType.ON);
+
+        verify(callback).stateUpdated(mute, OnOffType.OFF);
+        verify(accountHandler, timeout(TIMEOUT_MS)).muteDevice(house, "SN1", "XS01-M", "D1");
+    }
+
+    @Test
+    public void muteAllReachesOnlySensorsWithAMuteChannel() throws Exception {
+        ThingHandlerCallback callback = callback(stationHandler);
+        List<Thing> sensors = List.of(thing(sensorHandler(THING_TYPE_DOOR, "D1", "SDS0A", CHANNEL_CONTACT, callback)),
+                thing(sensorHandler(THING_TYPE_SMOKE, "D2", "XS01-M", CHANNEL_MUTE, callback)),
+                thing(sensorHandler(THING_TYPE_WATER, "D3", "SWS51", CHANNEL_MUTE, callback)));
+        doReturn(sensors).when(station).getThings();
+        Bridge home = spy(BridgeBuilder.create(THING_TYPE_HOME, HOME_UID).build());
+        List<Thing> stations = List.of(thing(stationHandler));
+        doReturn(stations).when(home).getThings();
+        XSenseHomeHandler handler = new XSenseHomeHandler(home);
+        handler.setCallback(mock(ThingHandlerCallback.class));
+
+        handler.handleCommand(new ChannelUID(HOME_UID, CHANNEL_MUTE_ALL), OnOffType.ON);
+
+        verify(accountHandler, timeout(TIMEOUT_MS)).muteDevice(house, "SN1", "SWS51", "D3");
+        verify(accountHandler, timeout(TIMEOUT_MS)).muteDevice(house, "SN1", "XS01-M", "D2");
+        verify(accountHandler, times(2)).muteDevice(any(), any(), any(), any());
+    }
+}

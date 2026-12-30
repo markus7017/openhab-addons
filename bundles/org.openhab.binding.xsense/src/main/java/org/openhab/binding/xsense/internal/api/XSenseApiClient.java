@@ -214,6 +214,21 @@ public class XSenseApiClient {
     }
 
     /**
+     * Returns the internal cloud user id (the Cognito USER_ID_FOR_SRP captured during login),
+     * required in shadow command payloads.
+     */
+    public String getUserId() throws XSenseApiException {
+        String userId;
+        synchronized (sessionLock) {
+            userId = cognitoUsername;
+        }
+        if (userId == null) {
+            throw new XSenseApiException("User id not available, not logged in", true);
+        }
+        return userId;
+    }
+
+    /**
      * Temporary AWS credentials for the IoT shadow API (bizCode 101003), complete and with a parsed expiration.
      */
     private record AwsSession(String accessKeyId, String secretAccessKey, String sessionToken, Instant expiry) {
@@ -251,11 +266,21 @@ public class XSenseApiClient {
     }
 
     /**
-     * Reads a named device shadow through the AWS IoT data plane REST API.
+     * Writes a named device shadow through the AWS IoT data plane REST API.
      *
      * @param mqttRegion AWS region of the house (House.mqttRegion)
      * @param thingName AWS IoT thing name, e.g. {@link XSenseShadowRequests#stationThingName}
      * @param shadowName named shadow, e.g. {@link XSenseStationShadow#SHADOW_NAME_MAIN_PAGE}
+     * @param body the shadow update JSON body
+     */
+    public void updateStationShadow(String mqttRegion, String thingName, String shadowName, String body)
+            throws XSenseApiException {
+        shadowRequest(HttpMethod.POST, mqttRegion, thingName, shadowName, body);
+    }
+
+    /**
+     * Reads a named device shadow, the counterpart of {@link #updateStationShadow}.
+     *
      * @return the shadow document
      */
     public JsonObject getStationShadow(String mqttRegion, String thingName, String shadowName)
