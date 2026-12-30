@@ -21,6 +21,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -64,10 +66,9 @@ public class XSenseCloudDiscoveryService extends AbstractThingHandlerDiscoverySe
 
     private static final int SCAN_TIMEOUT_SEC = 30;
     private static final Pattern INVALID_UID_CHARACTERS = Pattern.compile("[^a-zA-Z0-9_-]");
-    private static final Set<ThingTypeUID> DISCOVERABLE_THING_TYPES = Set.of(THING_TYPE_HOME, THING_TYPE_STATION,
-            THING_TYPE_SMOKE, THING_TYPE_CO, THING_TYPE_SMOKECO, THING_TYPE_HEAT, THING_TYPE_WATER,
-            THING_TYPE_THERMOHYGRO, THING_TYPE_LISTENER, THING_TYPE_DRIVEWAY, THING_TYPE_MAILBOX, THING_TYPE_DOOR,
-            THING_TYPE_MOTION, THING_TYPE_STROBE, THING_TYPE_KEYPAD);
+    private static final Set<ThingTypeUID> DISCOVERABLE_THING_TYPES = Stream
+            .concat(Stream.of(THING_TYPE_HOME, THING_TYPE_STATION), SENSOR_THING_TYPES.stream())
+            .collect(Collectors.toUnmodifiableSet());
 
     private final Logger logger = LoggerFactory.getLogger(XSenseCloudDiscoveryService.class);
 

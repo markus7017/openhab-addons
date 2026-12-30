@@ -17,6 +17,9 @@ import static org.openhab.binding.xsense.internal.XSenseBindingConstants.*;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.openhab.core.thing.ThingTypeUID;
 
 /**
  * Tests for {@link XSenseBindingConstants}.
@@ -26,42 +29,15 @@ import org.junit.jupiter.api.Test;
 @NonNullByDefault
 public class XSenseBindingConstantsTest {
 
-    @Test
-    public void knownDeviceTypesMapToThingTypes() {
-        assertEquals(THING_TYPE_SMOKE, thingTypeForDeviceType("XS01-M"));
-        assertEquals(THING_TYPE_SMOKE, thingTypeForDeviceType("XS0B-MR"));
-        assertEquals(THING_TYPE_CO, thingTypeForDeviceType("XC01-M"));
-        assertEquals(THING_TYPE_SMOKECO, thingTypeForDeviceType("SC07-MR"));
-        assertEquals(THING_TYPE_SMOKECO, thingTypeForDeviceType("XP0A-MR"));
-        assertEquals(THING_TYPE_HEAT, thingTypeForDeviceType("XH02-M"));
-        assertEquals(THING_TYPE_WATER, thingTypeForDeviceType("SWS51"));
-        assertEquals(THING_TYPE_THERMOHYGRO, thingTypeForDeviceType("STH51"));
-    }
-
-    @Test
-    public void securityAccessoryDeviceTypesMapToThingTypes() {
-        assertEquals(THING_TYPE_LISTENER, thingTypeForDeviceType("SAL51"));
-        assertEquals(THING_TYPE_LISTENER, thingTypeForDeviceType("SAL100"));
-        assertEquals(THING_TYPE_DRIVEWAY, thingTypeForDeviceType("SDA51"));
-        assertEquals(THING_TYPE_MAILBOX, thingTypeForDeviceType("SMA51"));
-        assertEquals(THING_TYPE_MAILBOX, thingTypeForDeviceType("SMA11"));
-        assertEquals(THING_TYPE_DOOR, thingTypeForDeviceType("SDS0A"));
-        assertEquals(THING_TYPE_DOOR, thingTypeForDeviceType("SES01"));
-        assertEquals(THING_TYPE_MOTION, thingTypeForDeviceType("SMS0A"));
-        assertEquals(THING_TYPE_STROBE, thingTypeForDeviceType("SSL51"));
-        assertEquals(THING_TYPE_KEYPAD, thingTypeForDeviceType("SKP0A"));
-    }
-
-    @Test
-    public void securityAccessoryThingTypesAreSensorThingTypes() {
-        assertTrue(SENSOR_THING_TYPES.contains(THING_TYPE_LISTENER));
-        assertTrue(SENSOR_THING_TYPES.contains(THING_TYPE_DRIVEWAY));
-        assertTrue(SENSOR_THING_TYPES.contains(THING_TYPE_MAILBOX));
-        assertTrue(SENSOR_THING_TYPES.contains(THING_TYPE_DOOR));
-        assertTrue(SENSOR_THING_TYPES.contains(THING_TYPE_MOTION));
-        assertTrue(SENSOR_THING_TYPES.contains(THING_TYPE_STROBE));
-        assertTrue(SENSOR_THING_TYPES.contains(THING_TYPE_KEYPAD));
-        assertEquals(13, SENSOR_THING_TYPES.size());
+    @ParameterizedTest
+    @CsvSource({ "XS01-M,smoke", "XS0B-MR,smoke", "XS0D-MR,smoke", "XC01-M,co", "SC07-MR,smokeco", "XP0A-MR,smokeco",
+            "XH02-M,heat", "SWS51,water", "SWS54,water", "STH51,thermohygro", "STH0A,thermohygro", "STH0B,thermohygro",
+            "SAL51,listener", "SAL100,listener", "SDA51,driveway", "SMA51,mailbox", "SMA11,mailbox", "SDS0A,door",
+            "SES01,door", "SMS0A,motion", "SSL51,strobe", "SKP0A,keypad" })
+    public void deviceTypesMapToSensorThingTypes(String deviceType, String thingTypeId) {
+        ThingTypeUID thingTypeUID = new ThingTypeUID(BINDING_ID, thingTypeId);
+        assertEquals(thingTypeUID, thingTypeForDeviceType(deviceType));
+        assertTrue(SENSOR_THING_TYPES.contains(thingTypeUID));
     }
 
     @Test

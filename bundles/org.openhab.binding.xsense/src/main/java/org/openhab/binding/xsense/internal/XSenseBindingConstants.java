@@ -14,6 +14,8 @@ package org.openhab.binding.xsense.internal;
 
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -57,10 +59,9 @@ public class XSenseBindingConstants {
             THING_TYPE_DRIVEWAY, THING_TYPE_MAILBOX, THING_TYPE_DOOR, THING_TYPE_MOTION, THING_TYPE_STROBE,
             THING_TYPE_KEYPAD);
 
-    public static final Set<ThingTypeUID> SUPPORTED_THING_TYPES = Set.of(THING_TYPE_ACCOUNT, THING_TYPE_HOME,
-            THING_TYPE_STATION, THING_TYPE_SMOKE, THING_TYPE_CO, THING_TYPE_SMOKECO, THING_TYPE_HEAT, THING_TYPE_WATER,
-            THING_TYPE_THERMOHYGRO, THING_TYPE_LISTENER, THING_TYPE_DRIVEWAY, THING_TYPE_MAILBOX, THING_TYPE_DOOR,
-            THING_TYPE_MOTION, THING_TYPE_STROBE, THING_TYPE_KEYPAD);
+    public static final Set<ThingTypeUID> SUPPORTED_THING_TYPES = Stream
+            .concat(Stream.of(THING_TYPE_ACCOUNT, THING_TYPE_HOME, THING_TYPE_STATION), SENSOR_THING_TYPES.stream())
+            .collect(Collectors.toUnmodifiableSet());
 
     /**
      * Maps the X-Sense device type (model code as reported by the cloud API) to the thing type.
@@ -99,11 +100,9 @@ public class XSenseBindingConstants {
     public static final String CONFIG_STATION_SN = "stationSn";
 
     // Thing properties
-    public static final String PROPERTY_DEVICE_TYPE = "deviceType";
     public static final String PROPERTY_HOUSE_ID = "houseId";
     public static final String PROPERTY_HOUSE_NAME = "houseName";
     public static final String PROPERTY_ROOM_NAME = "roomName";
-    public static final String PROPERTY_STATION_SN = "stationSn";
     public static final String PROPERTY_UNIQUE_ID = "uniqueId";
 
     // Channels
