@@ -43,6 +43,7 @@ public class XSenseBindingConstants {
     public static final ThingTypeUID THING_TYPE_SMOKECO = new ThingTypeUID(BINDING_ID, "smokeco");
     public static final ThingTypeUID THING_TYPE_HEAT = new ThingTypeUID(BINDING_ID, "heat");
     public static final ThingTypeUID THING_TYPE_WATER = new ThingTypeUID(BINDING_ID, "water");
+    public static final ThingTypeUID THING_TYPE_THERMOHYGRO = new ThingTypeUID(BINDING_ID, "thermohygro");
 
     // Security-accessory Thing Type UIDs
     public static final ThingTypeUID THING_TYPE_LISTENER = new ThingTypeUID(BINDING_ID, "listener");
@@ -54,8 +55,9 @@ public class XSenseBindingConstants {
     public static final ThingTypeUID THING_TYPE_KEYPAD = new ThingTypeUID(BINDING_ID, "keypad");
 
     public static final Set<ThingTypeUID> SENSOR_THING_TYPES = Set.of(THING_TYPE_SMOKE, THING_TYPE_CO,
-            THING_TYPE_SMOKECO, THING_TYPE_HEAT, THING_TYPE_WATER, THING_TYPE_LISTENER, THING_TYPE_DRIVEWAY,
-            THING_TYPE_MAILBOX, THING_TYPE_DOOR, THING_TYPE_MOTION, THING_TYPE_STROBE, THING_TYPE_KEYPAD);
+            THING_TYPE_SMOKECO, THING_TYPE_HEAT, THING_TYPE_WATER, THING_TYPE_THERMOHYGRO, THING_TYPE_LISTENER,
+            THING_TYPE_DRIVEWAY, THING_TYPE_MAILBOX, THING_TYPE_DOOR, THING_TYPE_MOTION, THING_TYPE_STROBE,
+            THING_TYPE_KEYPAD);
 
     public static final Set<ThingTypeUID> SUPPORTED_THING_TYPES = Stream
             .concat(Stream.of(THING_TYPE_ACCOUNT, THING_TYPE_HOME, THING_TYPE_STATION), SENSOR_THING_TYPES.stream())
@@ -63,8 +65,7 @@ public class XSenseBindingConstants {
 
     /**
      * Maps the X-Sense device type (model code as reported by the cloud API) to the thing type.
-     * Models not listed here are reported by the discovery service as unsupported, including
-     * models supported by other X-Sense sensor lines (thermo-hygrometer) planned for a follow-up release.
+     * Models not listed here are reported by the discovery service as unsupported.
      */
     private static final Map<String, ThingTypeUID> DEVICE_TYPE_TO_THING_TYPE = Map.ofEntries(
             Map.entry("XS01-M", THING_TYPE_SMOKE), //
@@ -76,6 +77,9 @@ public class XSenseBindingConstants {
             Map.entry("XH02-M", THING_TYPE_HEAT), //
             Map.entry("SWS51", THING_TYPE_WATER), //
             Map.entry("SWS54", THING_TYPE_WATER), //
+            Map.entry("STH51", THING_TYPE_THERMOHYGRO), //
+            Map.entry("STH0A", THING_TYPE_THERMOHYGRO), //
+            Map.entry("STH0B", THING_TYPE_THERMOHYGRO), //
             Map.entry("SAL51", THING_TYPE_LISTENER), //
             Map.entry("SAL100", THING_TYPE_LISTENER), //
             Map.entry("SDA51", THING_TYPE_DRIVEWAY), //

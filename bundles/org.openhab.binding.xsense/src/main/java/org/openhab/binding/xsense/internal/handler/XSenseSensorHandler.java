@@ -51,7 +51,7 @@ import org.slf4j.LoggerFactory;
 
 /**
  * The {@link XSenseSensorHandler} represents a sensor attached to an X-Sense base station (smoke,
- * CO, heat or water leak detector). It maintains the thing status and properties from the
+ * CO, heat, water leak or thermo-hygrometer). It maintains the thing status and properties from the
  * cloud inventory and the alarm and measurement channels from the live state reported by the station.
  * A smoke detector is also updated from the local MQTT broker.
  *
