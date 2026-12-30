@@ -6,7 +6,6 @@ The base station can be armed and disarmed through the binding (see [Arming and 
 
 ## Scope and Cloud Usage
 
-The X-Sense system does not provide a documented local API.
 Communication is therefore performed through the X-Sense cloud services using the credentials of your X-Sense account.
 The binding polls the device inventory via the cloud REST API: homes, base stations and sensors, their names, models, rooms and the online state of the base stations.
 With every poll it also reads the state that each base station reports for its sensors: smoke/CO/heat/water alarm, CO level, door/motion state, battery and signal strength.
@@ -18,7 +17,7 @@ Use the binding for additional notifications and automations, never as a replace
 A lower `refreshInterval` (at least 30 seconds) shortens the delay.
 
 All cloud communication uses HTTPS.
-A future version may add local communication once a local API becomes available.
+The local MQTT output of the SBS50 base station is not used yet; a future version may combine it with the cloud.
 
 The binding maps the X-Sense cloud data model to a four level thing hierarchy: `account` → `home` → `station` → sensor.
 Multiple accounts, multiple homes per account, multiple base stations per home and multiple sensors per station are supported.
@@ -26,9 +25,8 @@ Multiple accounts, multiple homes per account, multiple base stations per home a
 ## Getting Started
 
 1. In the X-Sense app, make sure the base station is running the latest firmware.
-1. In the X-Sense app, open the base station's settings and enable **Connect with Home Assistant**.
-   This unlocks the cloud data access used by third-party integrations.
-1. Create a dedicated X-Sense cloud account for openHAB and share your home with it in the X-Sense app, rather than reusing your primary account.
+1. Create a second X-Sense account for openHAB in the X-Sense app and share your home with it.
+   This is required: one account cannot stay signed in to the app and the binding at the same time.
 1. In openHAB, add an `account` bridge thing with that account's email and password.
 1. Once the `account` bridge is online, your home appears in the inbox — add it.
 1. Adding the `home` thing surfaces its base stations together with their smoke/water sensors — add the `station` first, then the sensors.
