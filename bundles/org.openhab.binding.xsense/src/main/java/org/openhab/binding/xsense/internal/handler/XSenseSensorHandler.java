@@ -29,7 +29,9 @@ import org.openhab.binding.xsense.internal.config.XSenseDeviceConfiguration;
 import org.openhab.binding.xsense.internal.mqtt.XSenseLocalState;
 import org.openhab.core.library.types.DecimalType;
 import org.openhab.core.library.types.OnOffType;
+import org.openhab.core.library.types.QuantityType;
 import org.openhab.core.library.types.StringType;
+import org.openhab.core.library.unit.Units;
 import org.openhab.core.thing.Bridge;
 import org.openhab.core.thing.Channel;
 import org.openhab.core.thing.ChannelUID;
@@ -45,9 +47,9 @@ import org.openhab.core.types.State;
 import org.openhab.core.types.UnDefType;
 
 /**
- * The {@link XSenseSensorHandler} represents a sensor attached to an X-Sense base station (smoke
- * or water leak detector). It maintains the thing status and properties from the cloud inventory
- * and the alarm channels from the live state reported by the station.
+ * The {@link XSenseSensorHandler} represents a sensor attached to an X-Sense base station (smoke,
+ * CO, heat or water leak detector). It maintains the thing status and properties from the
+ * cloud inventory and the alarm and measurement channels from the live state reported by the station.
  * A smoke detector is also updated from the local MQTT broker.
  *
  * @author Markus Michels - Initial contribution
@@ -63,6 +65,11 @@ public class XSenseSensorHandler extends BaseThingHandler {
     private static final Map<ThingTypeUID, Map<String, Function<XSenseDeviceState, State>>> LIVE_CHANNELS = Map.of(
             // The smoke alarm is combined with the local one, see XSenseSmokeAlarm
             THING_TYPE_SMOKE, Map.of(), //
+            THING_TYPE_CO,
+            Map.of(CHANNEL_ALARM_CO, XSenseSensorHandler::alarm, CHANNEL_CO_PPM, XSenseSensorHandler::coPpm),
+            THING_TYPE_SMOKECO,
+            Map.of(CHANNEL_ALARM, XSenseSensorHandler::alarm, CHANNEL_CO_PPM, XSenseSensorHandler::coPpm),
+            THING_TYPE_HEAT, Map.of(CHANNEL_ALARM_HEAT, XSenseSensorHandler::alarm), //
             THING_TYPE_WATER, Map.of(CHANNEL_ALARM_WATER, XSenseSensorHandler::alarm));
 
     // Live channels common to all thing types in LIVE_CHANNELS
@@ -237,6 +244,10 @@ public class XSenseSensorHandler extends BaseThingHandler {
 
     private static State alarm(XSenseDeviceState state) {
         return toState(state.alarm(), OnOffType::from);
+    }
+
+    private static State coPpm(XSenseDeviceState state) {
+        return toState(state.coPpm(), ppm -> new QuantityType<>(ppm, Units.PARTS_PER_MILLION));
     }
 
     boolean isSmokeDetector() {
