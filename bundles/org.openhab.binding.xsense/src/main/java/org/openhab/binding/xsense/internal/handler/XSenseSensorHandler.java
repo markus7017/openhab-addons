@@ -32,6 +32,7 @@ import org.openhab.core.library.types.OnOffType;
 import org.openhab.core.library.types.OpenClosedType;
 import org.openhab.core.library.types.QuantityType;
 import org.openhab.core.library.types.StringType;
+import org.openhab.core.library.unit.SIUnits;
 import org.openhab.core.library.unit.Units;
 import org.openhab.core.thing.Bridge;
 import org.openhab.core.thing.Channel;
@@ -87,7 +88,11 @@ public class XSenseSensorHandler extends BaseThingHandler {
                     Map.entry(THING_TYPE_DRIVEWAY, Map.of(CHANNEL_ALARM, XSenseSensorHandler::alarm)),
                     Map.entry(THING_TYPE_MAILBOX, Map.of(CHANNEL_ALARM, XSenseSensorHandler::alarm)),
                     Map.entry(THING_TYPE_KEYPAD,
-                            Map.of(CHANNEL_ARMED, state -> toState(state.armed(), OnOffType::from))));
+                            Map.of(CHANNEL_ARMED, state -> toState(state.armed(), OnOffType::from))),
+                    Map.entry(THING_TYPE_THERMOHYGRO, Map.of(CHANNEL_TEMPERATURE,
+                            state -> toState(state.temperature(), value -> new QuantityType<>(value, SIUnits.CELSIUS)),
+                            CHANNEL_HUMIDITY,
+                            state -> toState(state.humidity(), value -> new QuantityType<>(value, Units.PERCENT)))));
 
     // Live channels common to all thing types in LIVE_CHANNELS
     private static final Map<String, Function<XSenseDeviceState, State>> DEVICE_CHANNELS = Map.of(CHANNEL_BATTERY,

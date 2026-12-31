@@ -227,7 +227,7 @@ public class XSenseChildHandlerTest {
         device.deviceSn = "D1";
         device.deviceType = "XS01-M";
         device.deviceName = "Kitchen";
-        device.state = new XSenseDeviceState(true, false, null, null, null, null, null, null);
+        device.state = new XSenseDeviceState(true, false, null, null, null, null, null, null, null, null);
         handler.updateFromInventory(device, stationPath);
         assertLastStatus(ThingStatus.ONLINE, ThingStatusDetail.NONE);
         assertEquals("XS01-M", handler.getThing().getProperties().get(Thing.PROPERTY_MODEL_ID));
@@ -254,7 +254,7 @@ public class XSenseChildHandlerTest {
         XSenseSensorHandler handler = sensorHandler();
         Device device = new Device();
         device.deviceSn = "D1";
-        device.state = new XSenseDeviceState(true, false, null, null, null, null, null, null);
+        device.state = new XSenseDeviceState(true, false, null, null, null, null, null, null, null, null);
         handler.updateFromInventory(device, HOME_PATH);
         clearInvocations(callback);
 
@@ -294,7 +294,7 @@ public class XSenseChildHandlerTest {
         XSenseSensorHandler handler = sensorHandler();
         Device device = new Device();
         device.deviceSn = "D1";
-        device.state = new XSenseDeviceState(false, true, null, null, null, null, null, null);
+        device.state = new XSenseDeviceState(false, true, null, null, null, null, null, null, null, null);
         device.stateTime = 1;
         handler.updateFromInventory(device, HOME_PATH);
         assertLastStatus(ThingStatus.OFFLINE, ThingStatusDetail.COMMUNICATION_ERROR);
@@ -303,7 +303,7 @@ public class XSenseChildHandlerTest {
         assertLastStatus(ThingStatus.ONLINE, ThingStatusDetail.NONE);
         clearInvocations(callback);
 
-        device.state = new XSenseDeviceState(true, false, null, null, null, null, null, null);
+        device.state = new XSenseDeviceState(true, false, null, null, null, null, null, null, null, null);
         device.stateTime = 3;
         handler.updateFromInventory(device, HOME_PATH);
         handler.bridgeStatusChanged(new ThingStatusInfo(ThingStatus.OFFLINE, ThingStatusDetail.NONE, null));

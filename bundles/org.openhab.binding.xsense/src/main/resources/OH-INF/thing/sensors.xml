@@ -120,6 +120,8 @@
 
 		<channel-groups>
 			<channel-group id="info" typeId="info"/>
+			<channel-group id="device" typeId="device"/>
+			<channel-group id="sensor" typeId="sensor-thermohygro"/>
 			<channel-group id="control" typeId="control-test"/>
 		</channel-groups>
 

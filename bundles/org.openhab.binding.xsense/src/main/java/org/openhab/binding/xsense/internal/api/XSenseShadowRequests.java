@@ -13,7 +13,10 @@
 package org.openhab.binding.xsense.internal.api;
 
 import java.time.Instant;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
@@ -88,6 +91,9 @@ public class XSenseShadowRequests {
     }
 
     private static final String SHADOW_NAME_SELF_TEST_PREFIX = "2nd_selftest_";
+    private static final String SHADOW_NAME_TEMPERATURE_DATA = "2nd_apptempdata";
+    private static final DateTimeFormatter REQUEST_TIME_FORMAT = DateTimeFormatter.ofPattern("yyyyMMddHHmmss")
+            .withZone(ZoneOffset.UTC);
     private static final Map<String, String> SOURCE_APP = Map.of("userParam", "source=1");
     private static final SelfTestDefinition SELF_TEST_SECOND_GEN = new SelfTestDefinition("app2ndSelfTest", SOURCE_APP);
     private static final SelfTestDefinition SELF_TEST_LISTENER = new SelfTestDefinition("listenerSelfTest", Map.of());
@@ -197,7 +203,32 @@ public class XSenseShadowRequests {
         return shadowUpdate(SHADOW_NAME_SELF_TEST_PREFIX + deviceSn, desired);
     }
 
-    private static ShadowUpdate shadowUpdate(String shadowName, Map<String, String> desired) {
+    /**
+     * Builds the request that makes the station report the values of its thermo-hygrometers for the given time, as
+     * the X-Sense app does while it shows them.
+     *
+     * @param stationSn serial number of the station
+     * @param deviceSns serial numbers of the thermo-hygrometers
+     * @param userId the cloud user id (Cognito SRP user id) issuing the request
+     * @param minutes how long the station reports
+     * @param time time of the request
+     */
+    public static ShadowUpdate temperatureData(String stationSn, List<String> deviceSns, String userId, int minutes,
+            Instant time) {
+        Map<String, Object> desired = new LinkedHashMap<>();
+        desired.put("shadow", "appTempData");
+        desired.put("deviceSN", deviceSns);
+        desired.put("source", "1");
+        desired.put("report", "1");
+        desired.put("reportDst", "1");
+        desired.put("timeoutM", String.valueOf(minutes));
+        desired.put("userId", userId);
+        desired.put("time", REQUEST_TIME_FORMAT.format(time));
+        desired.put("stationSN", stationSn);
+        return shadowUpdate(SHADOW_NAME_TEMPERATURE_DATA, desired);
+    }
+
+    private static ShadowUpdate shadowUpdate(String shadowName, Map<String, ?> desired) {
         return new ShadowUpdate(shadowName, GSON.toJson(Map.of("state", Map.of("desired", desired))));
     }
 }

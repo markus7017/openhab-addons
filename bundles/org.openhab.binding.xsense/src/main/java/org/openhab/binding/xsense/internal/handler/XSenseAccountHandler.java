@@ -13,6 +13,7 @@
 package org.openhab.binding.xsense.internal.handler;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -567,6 +568,7 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
                 || onLine != 1 || !XSenseBindingConstants.STATION_TYPE_SBS50.equals(station.category)) {
             return;
         }
+        requestTemperatureData(house, stationSn, devices);
         try {
             // Before the request, so a local report received meanwhile counts as the newer one
             long stateTime = System.nanoTime();
@@ -585,6 +587,34 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
                 throw e;
             }
             logger.debug("{}: station {}: reading device states failed: {}", logId(), stationSn, e.getMessage());
+        }
+    }
+
+    /**
+     * Asks the station to report the values of its thermo-hygrometers until the next poll; they only report while
+     * requested. A failure only costs these values, so only an expired session is passed on.
+     */
+    private void requestTemperatureData(House house, String stationSn, List<Device> devices) throws XSenseApiException {
+        List<String> thermoHygrometers = new ArrayList<>();
+        for (Device device : devices) {
+            if (device.deviceSn instanceof String deviceSn && device.deviceType instanceof String type
+                    && XSenseBindingConstants.THING_TYPE_THERMOHYGRO
+                            .equals(XSenseBindingConstants.thingTypeForDeviceType(type))) {
+                thermoHygrometers.add(deviceSn);
+            }
+        }
+        if (thermoHygrometers.isEmpty()) {
+            return;
+        }
+        int minutes = (int) Math.ceil(effectiveRefreshInterval() / 60.0) + 1;
+        try {
+            writeShadow(house, stationSn, XSenseShadowRequests.temperatureData(stationSn, thermoHygrometers,
+                    apiClient.getUserId(), minutes, Instant.now()));
+        } catch (XSenseApiException e) {
+            if (e.isAuthenticationFailure()) {
+                throw e;
+            }
+            logger.debug("{}: station {}: requesting temperature data failed: {}", logId(), stationSn, e.getMessage());
         }
     }
 

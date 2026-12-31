@@ -15,6 +15,7 @@ package org.openhab.binding.xsense.internal.api;
 import static org.junit.jupiter.api.Assertions.*;
 
 import java.time.Instant;
+import java.util.List;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.Test;
@@ -76,6 +77,17 @@ public class XSenseShadowRequestsTest {
                                 + extra + "}}}"),
                 XSenseShadowRequests.selfTest(model, "12345678", "87654321", "user-abc",
                         Instant.parse("2026-01-01T00:00:00Z")));
+    }
+
+    @Test
+    public void temperatureDataMatchesAppPayloadVerbatim() {
+        assertEquals(
+                new ShadowUpdate("2nd_apptempdata",
+                        "{\"state\":{\"desired\":{\"shadow\":\"appTempData\",\"deviceSN\":[\"00000001\",\"00000002\"],"
+                                + "\"source\":\"1\",\"report\":\"1\",\"reportDst\":\"1\",\"timeoutM\":\"6\","
+                                + "\"userId\":\"user-abc\",\"time\":\"20260101123000\",\"stationSN\":\"12345678\"}}}"),
+                XSenseShadowRequests.temperatureData("12345678", List.of("00000001", "00000002"), "user-abc", 6,
+                        Instant.parse("2026-01-01T12:30:00Z")));
     }
 
     @Test
