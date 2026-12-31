@@ -280,7 +280,8 @@ Send one of these modes (case-insensitive) to the channel `security#safeMode` of
 | Home     | Perimeter protection (e.g. door/window sensors) is active |
 | Away     | Full protection including motion sensors is active        |
 
-The channel shows the new mode once the cloud confirms it, the binding polls right after sending the command.
+The channel shows the new mode only once the cloud confirms it, the binding polls right after sending the command.
+The linked item keeps the previous mode until then, also when the command is rejected.
 If the command fails, a warning is logged and the previous mode remains.
 Arming and muting are still experimental, please report failures.
 
