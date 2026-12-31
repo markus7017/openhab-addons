@@ -349,7 +349,8 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
      * @throws XSenseApiException if the house lacks the AWS IoT region or the request fails
      */
     public void setStationSafeMode(House house, String stationSn, XSenseSafeMode mode) throws XSenseApiException {
-        writeShadow(house, stationSn, XSenseShadowRequests.appMode(mode, stationSn, apiClient.getUserId()));
+        XSenseApiClient client = apiClient;
+        writeShadow(client, house, stationSn, XSenseShadowRequests.appMode(mode, stationSn, client.getUserId()));
     }
 
     /**
@@ -366,11 +367,12 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
      */
     public void muteDevice(House house, String stationSn, String deviceModel, String deviceSn)
             throws XSenseApiException {
-        ShadowUpdate update = XSenseShadowRequests.mute(deviceModel, stationSn, deviceSn, apiClient.getUserId());
+        XSenseApiClient client = apiClient;
+        ShadowUpdate update = XSenseShadowRequests.mute(deviceModel, stationSn, deviceSn, client.getUserId());
         if (update == null) {
             throw new XSenseApiException("Device model " + deviceModel + " has no known mute mechanism");
         }
-        writeShadow(house, stationSn, update);
+        writeShadow(client, house, stationSn, update);
     }
 
     /**
@@ -386,20 +388,28 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
      */
     public void selfTestDevice(House house, String stationSn, String deviceModel, String deviceSn)
             throws XSenseApiException {
-        ShadowUpdate update = XSenseShadowRequests.selfTest(deviceModel, stationSn, deviceSn, apiClient.getUserId(),
+        XSenseApiClient client = apiClient;
+        ShadowUpdate update = XSenseShadowRequests.selfTest(deviceModel, stationSn, deviceSn, client.getUserId(),
                 Instant.now());
         if (update == null) {
             throw new XSenseApiException("Device model " + deviceModel + " has no known self test");
         }
-        writeShadow(house, stationSn, update);
+        writeShadow(client, house, stationSn, update);
     }
 
-    private void writeShadow(House house, String stationSn, ShadowUpdate update) throws XSenseApiException {
+    /**
+     * Writes a shadow with the client the request was built with, so a request never combines two sessions.
+     */
+    private void writeShadow(XSenseApiClient client, House house, String stationSn, ShadowUpdate update)
+            throws XSenseApiException {
         String mqttRegion = house.mqttRegion;
         if (mqttRegion == null || mqttRegion.isBlank()) {
             throw new XSenseApiException("Home provides no AWS IoT region (mqttRegion)");
         }
-        apiClient.updateStationShadow(mqttRegion,
+        if (isOutdated(client)) {
+            throw new XSenseApiException("The account was reinitialized");
+        }
+        client.updateStationShadow(mqttRegion,
                 XSenseShadowRequests.stationThingName(XSenseBindingConstants.STATION_TYPE_SBS50, stationSn),
                 update.shadowName(), update.body());
     }
@@ -527,7 +537,7 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
                             stations != null ? stations.stream().map(s -> s.stationSn).toList() : List.of());
                     if (stations != null) {
                         for (Station station : stations) {
-                            readDeviceStates(house, station);
+                            readDeviceStates(client, house, station);
                         }
                     }
                     newStations.put(houseId, stationList);
@@ -569,7 +579,7 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
      * Reads the live states of the sensors attached to a station. If that fails, the inventory is still valid and only
      * the live states are missing, so only an expired session is passed on.
      */
-    private void readDeviceStates(House house, Station station) throws XSenseApiException {
+    private void readDeviceStates(XSenseApiClient client, House house, Station station) throws XSenseApiException {
         String mqttRegion = house.mqttRegion;
         String stationSn = station.stationSn;
         List<Device> devices = station.devices;
@@ -578,11 +588,11 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
                 || onLine != 1 || !XSenseBindingConstants.STATION_TYPE_SBS50.equals(station.category)) {
             return;
         }
-        requestTemperatureData(house, stationSn, devices);
+        requestTemperatureData(client, house, stationSn, devices);
         try {
             // Before the request, so a local report received meanwhile counts as the newer one
             long stateTime = System.nanoTime();
-            JsonObject shadow = apiClient.getStationShadow(mqttRegion,
+            JsonObject shadow = client.getStationShadow(mqttRegion,
                     XSenseShadowRequests.stationThingName(XSenseBindingConstants.STATION_TYPE_SBS50, stationSn),
                     XSenseStationShadow.SHADOW_NAME_MAIN_PAGE);
             Map<String, XSenseDeviceState> states = XSenseStationShadow.deviceStates(shadow, devices);
@@ -604,7 +614,8 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
      * Asks the station to report the values of its thermo-hygrometers until the next poll; they only report while
      * requested. A failure only costs these values, so only an expired session is passed on.
      */
-    private void requestTemperatureData(House house, String stationSn, List<Device> devices) throws XSenseApiException {
+    private void requestTemperatureData(XSenseApiClient client, House house, String stationSn, List<Device> devices)
+            throws XSenseApiException {
         List<String> thermoHygrometers = new ArrayList<>();
         for (Device device : devices) {
             if (device.deviceSn instanceof String deviceSn && device.deviceType instanceof String type
@@ -618,8 +629,8 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
         }
         int minutes = (int) Math.ceil(effectiveRefreshInterval() / 60.0) + 1;
         try {
-            writeShadow(house, stationSn, XSenseShadowRequests.temperatureData(stationSn, thermoHygrometers,
-                    apiClient.getUserId(), minutes, Instant.now()));
+            writeShadow(client, house, stationSn, XSenseShadowRequests.temperatureData(stationSn, thermoHygrometers,
+                    client.getUserId(), minutes, Instant.now()));
         } catch (XSenseApiException e) {
             if (e.isAuthenticationFailure()) {
                 throw e;
