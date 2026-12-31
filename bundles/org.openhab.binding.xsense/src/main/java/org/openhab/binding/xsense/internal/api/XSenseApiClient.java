@@ -81,6 +81,9 @@ public class XSenseApiClient {
     // AWS IoT data plane (device shadow REST API), region taken from the house's mqttRegion
     private static final String IOT_URL_FORMAT = "https://%s.x-sense-iot.com/things/%s/shadow?name=%s";
     private static final String IOT_SERVICE = "iotdata";
+    /** Path of the WebSocket URL of the live connection. */
+    public static final String LIVE_PATH = "/mqtt";
+    private static final Pattern HOST_PATTERN = Pattern.compile("[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)+");
     private static final String IOT_CONTENT_TYPE = "application/x-amz-json-1.0";
     // Mimics the X-Sense app; the same value is sent by the Home Assistant integration
     private static final String IOT_USER_AGENT = "aws-sdk-iOS/2.26.5 iOS/17.3 nl_NL";
@@ -280,6 +283,23 @@ public class XSenseApiClient {
     public void updateStationShadow(String mqttRegion, String thingName, String shadowName, String body)
             throws XSenseApiException {
         shadowRequest(HttpMethod.POST, mqttRegion, thingName, shadowName, body);
+    }
+
+    /**
+     * Returns the query string of a presigned WebSocket URL for the live connection to the AWS IoT endpoint of a home,
+     * signed with the temporary AWS credentials of the account. It is valid for a few minutes, so it is created again
+     * for every connection attempt.
+     *
+     * @param mqttRegion AWS IoT region of the home
+     * @param host AWS IoT endpoint of the home (mqttServer)
+     */
+    public String liveConnectionQuery(String mqttRegion, String host) throws XSenseApiException {
+        if (!REGION_PATTERN.matcher(mqttRegion).matches() || !HOST_PATTERN.matcher(host).matches()) {
+            throw new XSenseApiException("Home provides an invalid AWS IoT region or endpoint");
+        }
+        AwsSession session = getAwsSession();
+        return new XSenseAwsSigV4(mqttRegion, IOT_SERVICE).presignQuery(host, LIVE_PATH, session.accessKeyId,
+                session.secretAccessKey, session.sessionToken, Instant.now());
     }
 
     /**

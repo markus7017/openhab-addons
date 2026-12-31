@@ -105,6 +105,13 @@ public class XSenseHomeHandler extends XSenseBridgeHandler {
     }
 
     /**
+     * Passes an event of the home received through the live connection to the trigger channel, unchanged.
+     */
+    void triggerEvent(String payload) {
+        triggerChannel(CHANNEL_EVENT, payload);
+    }
+
+    /**
      * Requests an inventory refresh from the account handler.
      */
     @Override

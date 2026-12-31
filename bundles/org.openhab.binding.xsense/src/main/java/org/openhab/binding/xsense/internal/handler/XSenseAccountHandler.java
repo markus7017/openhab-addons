@@ -48,6 +48,9 @@ import org.openhab.binding.xsense.internal.config.XSenseAccountConfiguration;
 import org.openhab.binding.xsense.internal.config.XSenseBindingConfiguration;
 import org.openhab.binding.xsense.internal.config.XSenseMqttConfiguration;
 import org.openhab.binding.xsense.internal.discovery.XSenseCloudDiscoveryService;
+import org.openhab.binding.xsense.internal.live.XSenseLiveConnection;
+import org.openhab.binding.xsense.internal.live.XSenseLiveConnection.QuerySupplier;
+import org.openhab.binding.xsense.internal.live.XSenseLiveTopics;
 import org.openhab.binding.xsense.internal.mqtt.XSenseLocalMqttClient;
 import org.openhab.binding.xsense.internal.mqtt.XSenseLocalMqttClient.Detector;
 import org.openhab.binding.xsense.internal.mqtt.XSenseLocalState;
@@ -70,6 +73,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParseException;
+import com.google.gson.JsonParser;
 
 /**
  * The {@link XSenseAccountHandler} manages the connection to the X-Sense cloud account: it owns the
@@ -142,6 +147,9 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
 
     // Latest inventory snapshot, replaced atomically after each poll
     private volatile Inventory inventory = Inventory.EMPTY;
+    // Live connection per house id
+    private final Map<String, XSenseLiveConnection> liveConnections = new HashMap<>();
+    private final Object liveLock = new Object();
 
     public XSenseAccountHandler(Bridge bridge, HttpClient httpClient,
             Supplier<XSenseBindingConfiguration> bindingConfig, TranslationProvider i18nProvider,
@@ -246,6 +254,7 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
         synchronized (localStateLock) {
             forEachSmokeDetector((sensor, detector) -> sensor.updateLocalState(XSenseLocalState.UNKNOWN));
         }
+        closeLiveConnections();
         stopJob(pollJob, true);
         pollJob = null;
         stopJob(reconnectJob, true);
@@ -574,6 +583,7 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
                 return;
             }
             inventory = new Inventory(List.copyOf(newHouses), Map.copyOf(newStations));
+            updateLiveConnections();
             retryDelay = RETRY_DELAY_MIN_SEC;
             updateStatus(ThingStatus.ONLINE, onlineDescription());
             notifyHomeHandlers();
@@ -662,6 +672,153 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
                 throw e;
             }
             logger.debug("{}: station {}: requesting temperature data failed: {}", logId(), stationSn, e.getMessage());
+        }
+    }
+
+    /**
+     * Opens a live connection for every home with an AWS IoT endpoint, subscribes it to the current base stations and
+     * closes the connections of homes that are gone. Called after every successful poll, which also retries a
+     * connection that could not be signed.
+     */
+    private void updateLiveConnections() {
+        Inventory snapshot = inventory;
+        synchronized (liveLock) {
+            Set<String> active = new HashSet<>();
+            if (config.liveUpdates && !disposed) {
+                for (House house : snapshot.houses) {
+                    String houseId = house.houseId;
+                    String host = house.mqttServer;
+                    String region = house.mqttRegion;
+                    StationList stationList = houseId != null ? snapshot.stationsByHouseId.get(houseId) : null;
+                    if (houseId == null || host == null || host.isBlank() || region == null || region.isBlank()) {
+                        continue;
+                    }
+                    List<String> stationThings = new ArrayList<>();
+                    List<Station> stations = stationList != null ? stationList.stations : null;
+                    for (Station station : stations != null ? stations : List.<Station> of()) {
+                        if (station.stationSn instanceof String stationSn
+                                && XSenseBindingConstants.STATION_TYPE_SBS50.equals(station.category)) {
+                            stationThings.add(XSenseShadowRequests
+                                    .stationThingName(XSenseBindingConstants.STATION_TYPE_SBS50, stationSn));
+                        }
+                    }
+                    XSenseLiveConnection connection = liveConnections.get(houseId);
+                    if (connection != null && !connection.getHost().equals(host)) {
+                        connection.close();
+                        connection = null;
+                    }
+                    if (connection == null) {
+                        connection = createLiveConnection(host, () -> apiClient.liveConnectionQuery(region, host),
+                                (topic, payload) -> scheduler.execute(() -> applyLiveMessage(houseId, topic, payload)));
+                        liveConnections.put(houseId, connection);
+                    }
+                    connection.setTopics(XSenseLiveTopics.forHouse(houseId, stationThings));
+                    connection.start();
+                    active.add(houseId);
+                }
+            }
+            liveConnections.entrySet().removeIf(entry -> {
+                if (active.contains(entry.getKey())) {
+                    return false;
+                }
+                entry.getValue().close();
+                return true;
+            });
+        }
+    }
+
+    private void closeLiveConnections() {
+        synchronized (liveLock) {
+            liveConnections.values().forEach(XSenseLiveConnection::close);
+            liveConnections.clear();
+        }
+    }
+
+    XSenseLiveConnection createLiveConnection(String host, QuerySupplier query,
+            XSenseLiveConnection.Listener listener) {
+        return new XSenseLiveConnection(host, query, listener, scheduler);
+    }
+
+    /**
+     * Applies a message of the live connection of a home to the inventory and passes it to the things: the sensor
+     * states of a station shadow update, the presence of a base station, or an event of the home. A shadow update
+     * only contains the changed values, so they are applied on top of the known ones.
+     */
+    void applyLiveMessage(String houseId, String topic, String payload) {
+        XSenseLiveTopics.Topic parsed = XSenseLiveTopics.parse(topic);
+        if (parsed == null) {
+            return;
+        }
+        synchronized (workLock) {
+            if (disposed) {
+                return;
+            }
+            switch (parsed.kind()) {
+                case EVENT -> triggerHomeEvent(houseId, payload);
+                case PRESENCE -> {
+                    Station station = findStation(houseId, parsed.target());
+                    if (station != null) {
+                        station.onLine = "connected".equals(parsed.detail()) ? 1 : 0;
+                        logger.debug("{}: station {} {} (live)", logId(), station.stationSn, parsed.detail());
+                        notifyHomeHandlers();
+                    }
+                }
+                case SHADOW_UPDATE -> applyShadowUpdate(findStation(houseId, parsed.target()), payload);
+            }
+        }
+    }
+
+    private void applyShadowUpdate(@Nullable Station station, String payload) {
+        List<Device> devices = station != null ? station.devices : null;
+        if (devices == null) {
+            return;
+        }
+        JsonObject shadow;
+        try {
+            shadow = JsonParser.parseString(payload) instanceof JsonObject object ? object : null;
+        } catch (JsonParseException e) {
+            shadow = null;
+        }
+        if (shadow == null) {
+            logger.debug("{}: ignoring an unusable live shadow update", logId());
+            return;
+        }
+        Map<String, XSenseDeviceState> states = XSenseStationShadow.deviceStates(shadow, devices);
+        if (states.isEmpty()) {
+            return;
+        }
+        long now = System.nanoTime();
+        for (Device device : devices) {
+            XSenseDeviceState update = states.get(device.deviceSn);
+            if (update != null) {
+                XSenseDeviceState current = device.state;
+                device.state = current != null ? current.update(update) : update;
+                device.stateTime = now;
+            }
+        }
+        logger.debug("{}: {} device state(s) updated (live)", logId(), states.size());
+        notifyHomeHandlers();
+    }
+
+    private @Nullable Station findStation(String houseId, String thingName) {
+        StationList stationList = inventory.stationsByHouseId.get(houseId);
+        List<Station> stations = stationList != null ? stationList.stations : null;
+        if (stations != null) {
+            for (Station station : stations) {
+                if (station.stationSn instanceof String stationSn && thingName.equals(
+                        XSenseShadowRequests.stationThingName(XSenseBindingConstants.STATION_TYPE_SBS50, stationSn))) {
+                    return station;
+                }
+            }
+        }
+        return null;
+    }
+
+    private void triggerHomeEvent(String houseId, String payload) {
+        for (Thing thing : getThing().getThings()) {
+            if (thing.getHandler() instanceof XSenseHomeHandler home && houseId.equals(home.getHouseId())) {
+                home.triggerEvent(payload);
+            }
         }
     }
 

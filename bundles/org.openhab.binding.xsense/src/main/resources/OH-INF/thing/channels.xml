@@ -155,6 +155,14 @@
 		</channels>
 	</channel-group-type>
 
+	<channel-group-type id="home-events">
+		<label>Events</label>
+		<description>Events of the home received through the live connection.</description>
+		<channels>
+			<channel id="event" typeId="home-event"/>
+		</channels>
+	</channel-group-type>
+
 	<channel-group-type id="security">
 		<label>Security</label>
 		<description>Security mode of the base station.</description>
@@ -344,6 +352,13 @@
 		<tags>
 			<point>Switch</point>
 		</tags>
+	</channel-type>
+
+	<channel-type id="home-event">
+		<kind>trigger</kind>
+		<label>Home Event</label>
+		<description>Triggers with the unchanged JSON payload of every event the X-Sense cloud sends for the home.</description>
+		<event/>
 	</channel-type>
 
 	<channel-type id="mute-all">

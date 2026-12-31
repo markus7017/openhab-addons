@@ -10,10 +10,11 @@ The binding polls the X-Sense cloud over HTTPS, using the credentials of your X-
 With every poll it also reads the state that each base station reports for its sensors: smoke/CO/heat/water alarm, CO level, door/motion state, battery and signal strength.
 Switching strobe lights is not supported yet.
 
-**Alarms are polled, not pushed.**
-An alarm is visible in openHAB only after the next poll, by default after up to 5 minutes, and only while the internet connection and the X-Sense cloud are available.
+**Alarms depend on the cloud.**
+With [Live Updates](#live-updates), which are enabled by default, the cloud passes state changes on as they happen; without them an alarm is visible in openHAB only after the next poll, by default after up to 5 minutes.
+Either way this only works while the internet connection and the X-Sense cloud are available.
 Use the binding for additional notifications and automations, never as a replacement for the acoustic alarm of the detectors or the notifications of the X-Sense app.
-A lower `refreshInterval` (at least 30 seconds) shortens the delay.
+A lower `refreshInterval` (at least 30 seconds) shortens the delay of polling.
 With [Local MQTT](#local-mqtt) smoke alarms are received from the base station without this delay and without the cloud.
 
 Things are organized as `account` → `home` → `station` → sensor, with any number of each.
@@ -148,14 +149,15 @@ Unsupported device models are logged on debug level, please report them so suppo
 
 ## Thing Configuration
 
-| Thing       | Name            | Type    | Description                                                   | Default         | Required | Advanced |
-|-------------|-----------------|---------|---------------------------------------------------------------|-----------------|----------|----------|
-| `account`   | email           | text    | Email address of your X-Sense account                         | N/A             | yes      | no       |
-| `account`   | password        | text    | Password of your X-Sense account                              | N/A             | yes      | no       |
-| `account`   | refreshInterval | integer | Interval in seconds for polling the device inventory (min 30) | binding default | no       | yes      |
-| `home`      | houseId         | text    | Identifier of the home in the X-Sense cloud                   | N/A             | yes      | no       |
-| `station`   | stationSn       | text    | Serial number of the base station                             | N/A             | yes      | no       |
-| all sensors | deviceSn        | text    | Serial number of the sensor                                   | N/A             | yes      | no       |
+| Thing       | Name            | Type    | Description                                                             | Default         | Required | Advanced |
+|-------------|-----------------|---------|-------------------------------------------------------------------------|-----------------|----------|----------|
+| `account`   | email           | text    | Email address of your X-Sense account                                   | N/A             | yes      | no       |
+| `account`   | password        | text    | Password of your X-Sense account                                        | N/A             | yes      | no       |
+| `account`   | refreshInterval | integer | Interval in seconds for polling the device inventory (min 30)           | binding default | no       | yes      |
+| `account`   | liveUpdates     | boolean | Receive state changes as they happen, see [Live Updates](#live-updates) | true            | no       | no       |
+| `home`      | houseId         | text    | Identifier of the home in the X-Sense cloud                             | N/A             | yes      | no       |
+| `station`   | stationSn       | text    | Serial number of the base station                                       | N/A             | yes      | no       |
+| all sensors | deviceSn        | text    | Serial number of the sensor                                             | N/A             | yes      | no       |
 
 ### Full Example (`.things` file)
 
@@ -215,6 +217,7 @@ These channels depend on the thing type, where "sensors with states" are `smoke`
 | `security#safeMode`  | `station`                   | String               | R/W        | Security mode, see [Arming and Disarming](#arming-and-disarming)         |
 | `control#mute`       | sensors with an alarm       | Switch               | W          | Mutes an active alarm, see [Muting Alarms](#muting-alarms)               |
 | `control#muteAll`    | `home`                      | Switch               | W          | Mutes the active alarms of all sensors in the home                       |
+| `events#event`       | `home`                      | Trigger              | R          | Events of the home, see [Live Updates](#live-updates)                    |
 | `control#selfTest`   | see [Self Test](#self-test) | Switch               | W          | Starts the self test of the device                                       |
 
 ### Sensor States
@@ -238,6 +241,27 @@ Switch               Kitchen_Smoke   "Smoke Alarm Kitchen"     { channel="xsense
 Number               Kitchen_Battery "Battery Kitchen [%d %%]" { channel="xsense:smoke:myaccount:h1a2b3:sbs50:kitchen:device#battery" }
 Number:Dimensionless Garage_CO       "CO Garage [%.0f ppm]"    { channel="xsense:co:myaccount:h1a2b3:sbs50:garage:alarm#coPpm", unit="ppm" }
 ```
+
+### Live Updates
+
+With `liveUpdates` enabled, the `account` thing keeps a connection to the AWS IoT endpoint of the X-Sense cloud for every home, as the X-Sense app does.
+It receives the state changes the base stations report and whether they are connected, so alarms and other states change without waiting for the next poll.
+Polling continues as a fallback with the configured `refreshInterval`.
+If the live connection is lost, the binding reconnects on its own; the thing status does not change, because polling still works.
+
+The `events#event` trigger channel of the `home` thing passes every event the cloud sends for the home with its unchanged JSON payload.
+The format of these events is not documented, so check the payloads in the event log before using them in rules:
+
+```java
+rule "X-Sense home event"
+when
+    Channel "xsense:home:myaccount:h1a2b3:events#event" triggered
+then
+    logInfo("xsense", "Event: " + receivedEvent)
+end
+```
+
+Live updates have not been verified with all models yet.
 
 ### Temperature and Humidity
 

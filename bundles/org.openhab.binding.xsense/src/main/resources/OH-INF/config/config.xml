@@ -21,6 +21,11 @@
 				the binding configuration applies.</description>
 			<advanced>true</advanced>
 		</parameter>
+		<parameter name="liveUpdates" type="boolean">
+			<label>Live Updates</label>
+			<description>Receives state changes from the X-Sense cloud as soon as they happen, in addition to polling.</description>
+			<default>true</default>
+		</parameter>
 	</config-description>
 
 	<config-description uri="thing-type:xsense:home">

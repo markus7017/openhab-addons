@@ -42,6 +42,15 @@ public class XSenseDeviceStateTest {
     }
 
     @Test
+    public void updateReplacesOnlyTheReportedValues() {
+        XSenseDeviceState current = new XSenseDeviceState(true, true, 3, 2, 80, null, null, null, 21.5, null);
+        XSenseDeviceState update = new XSenseDeviceState(null, false, null, 1, null, null, null, null, null, 50.0);
+
+        assertEquals(new XSenseDeviceState(true, false, 3, 1, 80, null, null, null, 21.5, 50.0),
+                current.update(update));
+    }
+
+    @Test
     public void thermoHygrometersReportTemperatureAndHumidity() {
         assertEquals(new XSenseDeviceState(null, null, 3, null, null, null, null, null, 21.5, 48.0), state("""
                 {"batInfo":"3","b":"21.5","c":"48"}
