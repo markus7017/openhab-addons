@@ -83,19 +83,4 @@ public class XSenseAwsSigV4Test {
         assertEquals("a%20b%2Fc%3D1%26x", XSenseAwsSigV4.uriEncode("a b/c=1&x"));
         assertEquals("%E2%82%AC", XSenseAwsSigV4.uriEncode("€"));
     }
-
-    @Test
-    public void presignedQueryMatchesTheAppAlgorithm() throws Exception {
-        // Reference computed with presign_url of the HA client (python_xsense/aws_signer.py)
-        String query = new XSenseAwsSigV4("eu-central-1", "iotdata").presignQuery(
-                "a1b2c3-ats.iot.eu-central-1.amazonaws.com", "/mqtt", "AKIDEXAMPLE",
-                "wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY", "IQoJb3JpZ2luX2Vj/abc+def==",
-                Instant.parse("2026-01-01T12:30:00Z"));
-
-        assertEquals("X-Amz-Algorithm=AWS4-HMAC-SHA256"
-                + "&X-Amz-Credential=AKIDEXAMPLE%2F20260101%2Feu-central-1%2Fiotdata%2Faws4_request"
-                + "&X-Amz-Date=20260101T123000Z&X-Amz-SignedHeaders=host"
-                + "&X-Amz-Security-Token=IQoJb3JpZ2luX2Vj/abc%2Bdef%3D%3D"
-                + "&X-Amz-Signature=361cd7c46a9c8502888ec337ecf28e3fab97d0b8c191d7ce6287e6baf643a699", query);
-    }
 }

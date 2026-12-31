@@ -51,7 +51,7 @@ import org.openhab.binding.xsense.internal.config.XSenseBindingConfiguration;
 import org.openhab.binding.xsense.internal.config.XSenseMqttConfiguration;
 import org.openhab.binding.xsense.internal.discovery.XSenseCloudDiscoveryService;
 import org.openhab.binding.xsense.internal.live.XSenseLiveConnection;
-import org.openhab.binding.xsense.internal.live.XSenseLiveConnection.QuerySupplier;
+import org.openhab.binding.xsense.internal.live.XSenseLiveConnection.HeaderSupplier;
 import org.openhab.binding.xsense.internal.live.XSenseLiveTopics;
 import org.openhab.binding.xsense.internal.mqtt.XSenseLocalMqttClient;
 import org.openhab.binding.xsense.internal.mqtt.XSenseLocalMqttClient.Detector;
@@ -718,7 +718,7 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
                         connection = null;
                     }
                     if (connection == null) {
-                        connection = createLiveConnection(host, () -> apiClient.liveConnectionQuery(region, host),
+                        connection = createLiveConnection(host, () -> apiClient.liveConnectionHeaders(region, host),
                                 (topic, payload) -> liveMessageReceived(houseId, topic, payload));
                         liveConnections.put(houseId, connection);
                     }
@@ -735,7 +735,7 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
             });
             current = List.copyOf(liveConnections.values());
         }
-        // Outside liveLock, because signing the URL may need a cloud request and dispose() must not wait for it
+        // Outside liveLock, because signing the handshake may need a cloud request and dispose() must not wait for it
         current.forEach(XSenseLiveConnection::start);
     }
 
@@ -747,9 +747,9 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
         liveMessages.clear();
     }
 
-    XSenseLiveConnection createLiveConnection(String host, QuerySupplier query,
+    XSenseLiveConnection createLiveConnection(String host, HeaderSupplier headers,
             XSenseLiveConnection.Listener listener) {
-        return new XSenseLiveConnection(host, query, listener, scheduler);
+        return new XSenseLiveConnection(host, headers, listener, scheduler);
     }
 
     private void liveMessageReceived(String houseId, String topic, String payload) {

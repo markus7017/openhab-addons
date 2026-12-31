@@ -49,7 +49,7 @@ import org.openhab.binding.xsense.internal.api.dto.XSenseDeviceState;
 import org.openhab.binding.xsense.internal.config.XSenseBindingConfiguration;
 import org.openhab.binding.xsense.internal.config.XSenseMqttConfiguration;
 import org.openhab.binding.xsense.internal.live.XSenseLiveConnection;
-import org.openhab.binding.xsense.internal.live.XSenseLiveConnection.QuerySupplier;
+import org.openhab.binding.xsense.internal.live.XSenseLiveConnection.HeaderSupplier;
 import org.openhab.binding.xsense.internal.mqtt.XSenseLocalMqttClient;
 import org.openhab.binding.xsense.internal.mqtt.XSenseLocalMqttClient.Detector;
 import org.openhab.binding.xsense.internal.mqtt.XSenseLocalState;
@@ -815,7 +815,7 @@ public class XSenseAccountHandlerTest {
                 }
 
                 @Override
-                XSenseLiveConnection createLiveConnection(String host, QuerySupplier query,
+                XSenseLiveConnection createLiveConnection(String host, HeaderSupplier headers,
                         XSenseLiveConnection.Listener listener) {
                     XSenseLiveConnection connection = mock(XSenseLiveConnection.class);
                     when(connection.getHost()).thenReturn(host);

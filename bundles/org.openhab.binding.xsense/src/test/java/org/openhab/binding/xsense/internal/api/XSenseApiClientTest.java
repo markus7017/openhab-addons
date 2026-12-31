@@ -22,6 +22,8 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeoutException;
 
@@ -339,6 +341,28 @@ public class XSenseApiClientTest {
         assertThrows(XSenseApiException.class,
                 () -> client.getStationShadow("evil.example/", "SBS50sn", "2nd_mainpage"));
         verify(httpClient, never()).newRequest(contains("evil.example"));
+    }
+
+    @Test
+    public void liveConnectionHeadersSignTheHandshakeWithTheSessionToken() throws Exception {
+        loginAndReceiveShadow();
+
+        Map<String, String> headers = client.liveConnectionHeaders("eu-central-1", "live.example.com");
+
+        assertEquals(Set.of("X-Amz-Security-Token", "X-Amz-Date", "Authorization"), headers.keySet());
+        assertEquals("session-token", headers.get("X-Amz-Security-Token"));
+        String authorization = String.valueOf(headers.get("Authorization"));
+        assertTrue(authorization.contains("/eu-central-1/iotdata/aws4_request"));
+        assertTrue(authorization.contains("SignedHeaders=host;x-amz-date;x-amz-security-token,"));
+    }
+
+    @ParameterizedTest
+    @CsvSource({ "evil.example/,live.example.com", "eu-central-1,live.example.com/path", "eu-central-1,localhost" })
+    public void liveConnectionIsNotSignedForAnInvalidRegionOrHost(String region, String host) throws Exception {
+        loginAndReceiveShadow();
+
+        assertThrows(XSenseApiException.class, () -> client.liveConnectionHeaders(region, host));
+        verifyNoInteractions(httpClient);
     }
 
     @Test

@@ -14,6 +14,7 @@ package org.openhab.binding.xsense.internal.live;
 
 import java.nio.charset.StandardCharsets;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ScheduledExecutorService;
@@ -41,11 +42,14 @@ import com.hivemq.client.mqtt.mqtt3.message.publish.Mqtt3Publish;
 
 /**
  * The {@link XSenseLiveConnection} receives the shadow updates, presence changes and events of one home from the AWS
- * IoT endpoint of the X-Sense cloud, through MQTT over a WebSocket with a presigned URL like the X-Sense app.
+ * IoT endpoint of the X-Sense cloud, through MQTT over a WebSocket.
  *
- * The core MQTT transport can't be used, because it doesn't support a query string in the WebSocket URL. The URL is
- * only valid for a few minutes and signing it may need a cloud request, so after a disconnect a new client with a
- * freshly signed URL is started from the scheduler instead of reconnecting the old one.
+ * The WebSocket handshake is signed with HTTP headers. The presigned URL of the X-Sense app can't be used, because the
+ * MQTT client encodes the percent signs of the query string again, which the cloud rejects with HTTP 403.
+ *
+ * The core MQTT transport can't be used, because it doesn't support additional headers. The signature is only valid for
+ * a few minutes and creating it may need a cloud request, so after a disconnect a new client with a fresh signature is
+ * started from the scheduler instead of reconnecting the old one.
  *
  * @author Markus Michels - Initial contribution
  */
@@ -53,11 +57,11 @@ import com.hivemq.client.mqtt.mqtt3.message.publish.Mqtt3Publish;
 public class XSenseLiveConnection {
 
     /**
-     * Supplies the query string of a freshly presigned URL.
+     * Supplies the HTTP headers of a freshly signed WebSocket handshake.
      */
     @FunctionalInterface
-    public interface QuerySupplier {
-        String get() throws XSenseApiException;
+    public interface HeaderSupplier {
+        Map<String, String> get() throws XSenseApiException;
     }
 
     /**
@@ -81,7 +85,7 @@ public class XSenseLiveConnection {
 
     private final Logger logger = LoggerFactory.getLogger(XSenseLiveConnection.class);
     private final String host;
-    private final QuerySupplier query;
+    private final HeaderSupplier headers;
     private final Listener listener;
     private final ScheduledExecutorService scheduler;
     private final Object lock = new Object();
@@ -90,7 +94,7 @@ public class XSenseLiveConnection {
     private @Nullable Mqtt3AsyncClient client;
     // Guarded by lock
     private Set<String> topics = Set.of();
-    // Guarded by lock, set while the URL is signed
+    // Guarded by lock, set while the handshake is signed
     private boolean starting;
     // Guarded by lock, null while not connected
     private @Nullable Long connectedSince;
@@ -100,10 +104,10 @@ public class XSenseLiveConnection {
     private @Nullable ScheduledFuture<?> restartJob;
     private volatile boolean closed;
 
-    public XSenseLiveConnection(String host, QuerySupplier query, Listener listener,
+    public XSenseLiveConnection(String host, HeaderSupplier headers, Listener listener,
             ScheduledExecutorService scheduler) {
         this.host = host;
-        this.query = query;
+        this.headers = headers;
         this.listener = listener;
         this.scheduler = scheduler;
     }
@@ -113,8 +117,8 @@ public class XSenseLiveConnection {
     }
 
     /**
-     * Connects unless a client exists or a new attempt is scheduled already. If the URL can't be signed, the attempt
-     * is repeated later. The caller may have to wait for a cloud request, {@link #close()} doesn't.
+     * Connects unless a client exists or a new attempt is scheduled already. If the handshake can't be signed, the
+     * attempt is repeated later. The caller may have to wait for a cloud request, {@link #close()} doesn't.
      */
     public void start() {
         synchronized (lock) {
@@ -153,9 +157,9 @@ public class XSenseLiveConnection {
         }
     }
 
-    private MqttClientTransportConfig transportConfig() throws XSenseApiException {
+    MqttClientTransportConfig transportConfig() throws XSenseApiException {
         MqttWebSocketConfig webSocket = MqttWebSocketConfig.builder().serverPath(XSenseApiClient.LIVE_PATH.substring(1))
-                .queryString(query.get()).build();
+                .httpHeaders(headers.get()).build();
         return MqttClientTransportConfig.builder().serverHost(host).serverPort(PORT).sslWithDefaultConfig()
                 .webSocketConfig(webSocket).build();
     }

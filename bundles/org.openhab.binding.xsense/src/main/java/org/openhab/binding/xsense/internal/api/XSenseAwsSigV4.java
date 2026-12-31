@@ -94,34 +94,6 @@ public class XSenseAwsSigV4 {
     }
 
     /**
-     * Builds the query string of a presigned WebSocket URL for AWS IoT, as the X-Sense app connects: the parameters in
-     * this order, signed for the host header only, and the session token added unsigned before the signature.
-     *
-     * @param host host name of the AWS IoT endpoint
-     * @param path path of the WebSocket URL, e.g. "/mqtt"
-     * @param accessKeyId AWS access key id
-     * @param secretAccessKey AWS secret access key
-     * @param sessionToken AWS session token of the temporary credentials
-     * @param signingTime the signing timestamp (injectable for tests)
-     * @return the query string without the leading "?"
-     * @throws XSenseApiException if the JVM lacks the required crypto algorithms
-     */
-    public String presignQuery(String host, String path, String accessKeyId, String secretAccessKey,
-            String sessionToken, Instant signingTime) throws XSenseApiException {
-        String amzDate = AMZ_DATE_FORMAT.format(signingTime);
-        String dateStamp = amzDate.substring(0, 8);
-        String scope = dateStamp + "/" + region + "/" + service + "/aws4_request";
-        String query = "X-Amz-Algorithm=" + ALGORITHM + "&X-Amz-Credential=" + uriEncode(accessKeyId + "/" + scope)
-                + "&X-Amz-Date=" + amzDate + "&X-Amz-SignedHeaders=host";
-        String canonicalRequest = "GET\n" + path + "\n" + query + "\nhost:" + host + "\n\nhost\n" + hexSha256("");
-        String stringToSign = ALGORITHM + "\n" + amzDate + "\n" + scope + "\n" + hexSha256(canonicalRequest);
-        String signature = HexFormat.of().formatHex(hmacSha256(signingKey(secretAccessKey, dateStamp), stringToSign));
-        // The app leaves the slashes of the token unencoded
-        return query + "&X-Amz-Security-Token=" + uriEncode(sessionToken).replace("%2F", "/") + "&X-Amz-Signature="
-                + signature;
-    }
-
-    /**
      * Builds the canonical request: method, path, sorted query string, sorted lowercase headers,
      * signed header names and the hex-encoded SHA-256 of the body.
      */
