@@ -35,6 +35,9 @@ import com.google.gson.JsonPrimitive;
  * @param coPpm carbon monoxide concentration in ppm
  * @param open whether a door or window is open
  * @param motion whether motion is detected
+ * @param armed whether a keypad reports the security system as armed
+ * @param temperature temperature in °C
+ * @param humidity relative humidity in percent
  *
  * @author Andreas Rothstein - Initial contribution
  */
@@ -44,11 +47,11 @@ public record XSenseDeviceState(@Nullable Boolean online, @Nullable Boolean alar
         @Nullable Boolean armed, @Nullable Double temperature, @Nullable Double humidity) {
 
     public static final int MAX_LEVEL = 3;
+    public static final XSenseDeviceState EMPTY = new XSenseDeviceState(null, null, null, null, null, null, null, null,
+            null, null);
     private static final double MIN_TEMPERATURE = -50;
     private static final double MAX_TEMPERATURE = 100;
     private static final double MAX_HUMIDITY = 100;
-    public static final XSenseDeviceState EMPTY = new XSenseDeviceState(null, null, null, null, null, null, null, null,
-            null, null);
 
     /**
      * Decodes the record of one sensor. The values are located in the record itself or in its nested status object.
