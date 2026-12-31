@@ -151,18 +151,6 @@ public class XSenseStationHandler extends XSenseBridgeHandler {
                 config.stationSn, deviceModel, deviceSn));
     }
 
-    /**
-     * Cascades a mute-all request to every mute-capable device attached to this station.
-     */
-    void muteAllDevices() {
-        for (Thing thing : getThing().getThings()) {
-            ThingHandler handler = thing.getHandler();
-            if (handler instanceof XSenseSensorHandler sensorHandler) {
-                sensorHandler.muteIfSupported();
-            }
-        }
-    }
-
     public String getStationSn() {
         return config.stationSn;
     }

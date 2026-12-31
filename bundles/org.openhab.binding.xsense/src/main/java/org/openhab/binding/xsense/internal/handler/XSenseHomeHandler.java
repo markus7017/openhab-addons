@@ -28,10 +28,8 @@ import org.openhab.core.library.types.OnOffType;
 import org.openhab.core.library.types.StringType;
 import org.openhab.core.thing.Bridge;
 import org.openhab.core.thing.ChannelUID;
-import org.openhab.core.thing.Thing;
 import org.openhab.core.thing.ThingStatus;
 import org.openhab.core.thing.ThingStatusDetail;
-import org.openhab.core.thing.binding.ThingHandler;
 import org.openhab.core.types.Command;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -69,23 +67,19 @@ public class XSenseHomeHandler extends XSenseBridgeHandler {
     public void handleCommand(ChannelUID channelUID, Command command) {
         super.handleCommand(channelUID, command);
         if (CHANNEL_MUTE_ALL.equals(channelUID.getId()) && command == OnOffType.ON) {
-            scheduler.execute(this::muteAllStations);
+            scheduler.execute(this::muteAll);
             // Momentary action: there is no cloud readback state, so bounce the switch back to
             // OFF immediately rather than latching it on.
             updateState(channelUID, OnOffType.OFF);
         }
     }
 
-    /**
-     * Cascades a mute-all request to every station below this home, which in turn mutes every
-     * mute-capable device attached to it.
-     */
-    private void muteAllStations() {
-        for (Thing thing : getThing().getThings()) {
-            ThingHandler handler = thing.getHandler();
-            if (handler instanceof XSenseStationHandler stationHandler) {
-                stationHandler.muteAllDevices();
-            }
+    private void muteAll() {
+        XSenseAccountHandler accountHandler = getAccountHandler();
+        if (accountHandler != null) {
+            accountHandler.muteAll(config.houseId);
+        } else {
+            logger.warn("xsense-{}: cannot mute all alarms, account not available", config.houseId);
         }
     }
 

@@ -243,6 +243,20 @@ public class XSenseAccountHandlerTest {
     }
 
     @Test
+    public void muteAllMutesEveryDeviceOfTheHomeThatCanBeMuted() throws Exception {
+        initializeWithStation(
+                "[{\"deviceSn\":\"sn1\",\"deviceType\":\"XS01-M\"},{\"deviceSn\":\"sn2\",\"deviceType\":\"SWS0A\"},"
+                        + "{\"deviceSn\":\"sn3\",\"deviceType\":\"XC01-M\"}]",
+                response(AWS_CREDENTIALS_OK), response("{}"));
+        assertReached(ThingStatus.ONLINE, ThingStatusDetail.NONE);
+
+        handler.muteAll("h1");
+
+        verify(httpClient, times(2))
+                .newRequest("https://eu-central-1.x-sense-iot.com/things/SBS50st1/shadow?name=2nd_appmute");
+    }
+
+    @Test
     public void unreadableLiveStatesKeepTheAccountOnline() throws Exception {
         initializeWithStation(response(AWS_CREDENTIALS_OK), response("no json"));
 
