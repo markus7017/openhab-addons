@@ -60,6 +60,8 @@ public class XSenseHomeHandler extends XSenseBridgeHandler {
     @Override
     protected @Nullable String readConfiguration() {
         config = getConfigAs(XSenseHomeConfiguration.class);
+        // Commands must not use the data of a previously configured home until the next inventory
+        house = null;
         return config.houseId.isBlank() ? "@text/offline.config-error-house-id" : null;
     }
 
