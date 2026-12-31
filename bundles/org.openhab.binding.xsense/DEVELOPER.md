@@ -86,7 +86,7 @@ There is no synchronous confirmation, so channels are not updated optimistically
 - If the shadow can't be read, the inventory is still applied and only the sensor channels change to `UNDEF`.
 
 The combined smoke/CO detectors report a single alarm code, so there are no separate smoke and CO alarm channels.
-Temperature and humidity have to be requested from the station first and are not supported yet.
+Thermo-hygrometers report temperature and humidity only while the values are requested with a shadow update, see `XSenseShadowRequests`.
 
 ### MQTT over WSS
 

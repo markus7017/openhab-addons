@@ -240,9 +240,7 @@
 		</supported-bridge-type-refs>
 
 		<label>X-Sense Strobe Light</label>
-		<description>X-Sense security strobe light (e.g. SSL51). Switching the light requires the upcoming live
-			connection and
-			is not supported yet.</description>
+		<description>X-Sense security strobe light (e.g. SSL51). Switching the light is not supported yet.</description>
 		<semantic-equipment-tag>Siren</semantic-equipment-tag>
 
 		<channel-groups>
