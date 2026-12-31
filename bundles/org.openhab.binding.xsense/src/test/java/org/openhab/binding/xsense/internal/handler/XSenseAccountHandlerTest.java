@@ -19,8 +19,10 @@ import static org.openhab.binding.xsense.internal.api.CloudResponses.*;
 
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
@@ -41,6 +43,9 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.MockedStatic;
 import org.openhab.binding.xsense.internal.XSenseBindingConstants;
+import org.openhab.binding.xsense.internal.api.dto.XSenseApiDto.Device;
+import org.openhab.binding.xsense.internal.api.dto.XSenseApiDto.Station;
+import org.openhab.binding.xsense.internal.api.dto.XSenseDeviceState;
 import org.openhab.binding.xsense.internal.config.XSenseBindingConfiguration;
 import org.openhab.binding.xsense.internal.config.XSenseMqttConfiguration;
 import org.openhab.binding.xsense.internal.mqtt.XSenseLocalMqttClient;
@@ -175,6 +180,56 @@ public class XSenseAccountHandlerTest {
 
         assertReached(ThingStatus.OFFLINE, ThingStatusDetail.COMMUNICATION_ERROR);
         assertReached(ThingStatus.ONLINE, ThingStatusDetail.NONE);
+    }
+
+    private void initializeWithStation(ContentResponse... shadowResponses) throws Exception {
+        bindingConfig.refreshInterval = 3600;
+        ContentResponse clientInfo = response(CLIENT_INFO_OK);
+        ContentResponse challenge = response(CHALLENGE_OK);
+        ContentResponse tokens = response(authenticationResult("token", "refresh", "3600"));
+        ContentResponse houses = response(apiResponse("[{\"houseId\":\"h1\",\"mqttRegion\":\"eu-central-1\"}]"));
+        ContentResponse stations = response(apiResponse("""
+                {"stations":[{"stationSn":"st1","category":"SBS50","onLine":1,
+                 "devices":[{"deviceSn":"sn1","deviceId":"id1"},{"deviceSn":"sn2","deviceId":"id2"}]}]}
+                """));
+        when(request.send()).thenReturn(clientInfo, challenge, tokens, houses, stations).thenReturn(shadowResponses[0],
+                Arrays.copyOfRange(shadowResponses, 1, shadowResponses.length));
+
+        handler.initialize();
+    }
+
+    private List<Device> devices() {
+        List<Station> stations = Objects.requireNonNull(handler.getInventory().stationsByHouseId().get("h1")).stations;
+        return Objects.requireNonNull(Objects.requireNonNull(stations).get(0).devices);
+    }
+
+    @Test
+    public void liveStatesAreAddedToTheInventory() throws Exception {
+        initializeWithStation(response(AWS_CREDENTIALS_OK), response("""
+                {"state":{"reported":{"devs":{"sn1":{"online":"1","status":{"alarmStatus":"1"}}}}}}
+                """));
+
+        assertReached(ThingStatus.ONLINE, ThingStatusDetail.NONE);
+        verify(httpClient).newRequest("https://eu-central-1.x-sense-iot.com/things/SBS50st1/shadow?name=2nd_mainpage");
+        assertEquals(new XSenseDeviceState(true, true, null, null, null, null, null), devices().get(0).state);
+        assertNull(devices().get(1).state);
+    }
+
+    @Test
+    public void unreadableLiveStatesKeepTheAccountOnline() throws Exception {
+        initializeWithStation(response(AWS_CREDENTIALS_OK), response("no json"));
+
+        assertReached(ThingStatus.ONLINE, ThingStatusDetail.NONE);
+        assertNull(devices().get(0).state);
+        assertFalse(reached(ThingStatus.OFFLINE, ThingStatusDetail.COMMUNICATION_ERROR));
+    }
+
+    @Test
+    public void expiredSessionWhileReadingLiveStatesTriggersReconnect() throws Exception {
+        initializeWithStation(response("{\"reCode\":500,\"errCode\":\"10000020\",\"reMsg\":\"x\"}"));
+
+        assertReached(ThingStatus.OFFLINE, ThingStatusDetail.COMMUNICATION_ERROR);
+        assertFalse(reached(ThingStatus.ONLINE, ThingStatusDetail.NONE));
     }
 
     @Test
