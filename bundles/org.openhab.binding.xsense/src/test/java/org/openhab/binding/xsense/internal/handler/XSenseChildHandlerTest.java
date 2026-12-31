@@ -147,6 +147,19 @@ public class XSenseChildHandlerTest {
     }
 
     @Test
+    public void reinitializedHomeForgetsThePreviousHouse() {
+        XSenseHomeHandler handler = homeHandler();
+        handler.initialize();
+        handler.updateFromInventory(house(), stationList(List.of()), "acc");
+        assertNotNull(handler.getHouse());
+
+        handler.dispose();
+        handler.initialize();
+
+        assertNull(handler.getHouse());
+    }
+
+    @Test
     public void incompleteInventoryKeepsTheStationState() {
         XSenseStationHandler stationHandler = mock(XSenseStationHandler.class);
         when(stationHandler.getStationSn()).thenReturn("SN1");
