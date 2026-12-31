@@ -47,48 +47,41 @@ public class XSenseShadowRequests {
     /**
      * Per-model mute request: {@code topic} is the named shadow written (the REST/MQTT "page"),
      * {@code shadow} is the JSON "shadow" field inside the desired state, {@code extra} carries the
-     * remaining model-specific fields (e.g. muteType, userParam, silenceTime). Field names and
-     * values mirror the X-Sense app verbatim, since the cloud side validates them per model.
+     * remaining model-specific fields in the order of the app, {@code timestamp} whether the request carries the
+     * time. Field names and values mirror the X-Sense app verbatim, since the cloud side validates them per model.
      */
-    private record MuteDefinition(String topic, String shadow, Map<String, String> extra) {
+    private record MuteDefinition(String topic, String shadow, Map<String, String> extra, boolean timestamp) {
+        MuteDefinition(String topic, String shadow, Map<String, String> extra) {
+            this(topic, shadow, extra, true);
+        }
     }
 
-    private static final MuteDefinition MUTE_SMOKE = new MuteDefinition("2nd_appmute", "appMute", Map.of());
+    // The app sends muteType 1 instead of 0 only for a CO alarm above 210 ppm by the "0" standard, which the binding
+    // does not know, so it always sends 0
+    private static final MuteDefinition MUTE_SMOKE = new MuteDefinition("2nd_appmute", "appMute",
+            orderedMap("muteType", "0"));
+    private static final MuteDefinition MUTE_SECOND_GEN = new MuteDefinition("2nd_appmute", "app2ndMute",
+            orderedMap("userParam", "source=1", "muteType", "0"));
+    private static final MuteDefinition MUTE_XP0A = new MuteDefinition("2nd_appmute", "appXp0amrMute",
+            orderedMap("userParam", "source=1", "muteType", "0"));
     private static final MuteDefinition MUTE_WATER = new MuteDefinition("2nd_appwater", "appWater",
             orderedMap("silenceTime", "", "setType", "0"));
     private static final MuteDefinition MUTE_LISTENER = new MuteDefinition("2nd_appmute", "appListener",
-            Map.of("muteType", "1"));
+            orderedMap("muteType", "0"));
     private static final MuteDefinition MUTE_MAILBOX = new MuteDefinition("2nd_appmailmute", "appMailMute",
-            Map.of("muteType", "1"));
-
-    private static final MuteDefinition MUTE_SMOKE_RF = new MuteDefinition("2nd_appmute", "appMute",
-            Map.of("muteType", "0"));
-    // The app sends muteType 1 only for a CO alarm above 210 ppm by the "0" standard, which is not known here
-    private static final MuteDefinition MUTE_SECOND_GEN = new MuteDefinition("2nd_appmute", "app2ndMute",
-            orderedMap("muteType", "0", "userParam", "source=1"));
+            orderedMap("muteType", "1"));
+    private static final MuteDefinition MUTE_CO_SECOND_GEN = new MuteDefinition("2nd_appmute", "app2ndMute",
+            orderedMap("muteType", "0"));
 
     // Device model code (Thing.PROPERTY_MODEL_ID) -> mute shadow request. Models without a mute
-    // channel (door, motion, keypad, strobe, thermo-hygro) are intentionally not listed here.
+    // channel (door, motion, keypad, strobe, thermo-hygro) and models the app does not mute remotely
+    // (SWS0A, XS0AD-MN without proximity check) are intentionally not listed here.
     private static final Map<String, MuteDefinition> MUTE_DEFINITIONS = Map.ofEntries( //
             Map.entry("XS01-M", MUTE_SMOKE), //
-            Map.entry("XS0B-MR", MUTE_SMOKE), //
             Map.entry("XS0D-MR", MUTE_SMOKE), //
-            Map.entry("XC01-M", new MuteDefinition("2nd_appmute", "appCoMute", Map.of("muteType", "1"))),
-            Map.entry("SC07-MR", new MuteDefinition("2nd_appmute", "appSc07mrMute", Map.of("muteType", "1"))),
-            Map.entry("XP0A-MR",
-                    new MuteDefinition("2nd_appmute", "appXp0amrMute",
-                            orderedMap("muteType", "1", "userParam", "source=1"))),
-            Map.entry("XH02-M",
-                    new MuteDefinition("2nd_appmute", "appXh02mMute",
-                            orderedMap("muteType", "1", "userParam", "source=1"))),
-            Map.entry("SWS51", MUTE_WATER), //
-            Map.entry("SWS54", MUTE_WATER), //
-            Map.entry("SAL51", MUTE_LISTENER), //
-            Map.entry("SAL100", MUTE_LISTENER), //
-            Map.entry("SDA51", new MuteDefinition("2nd_driveway", "appDriveway", Map.of("mute", "1"))),
-            Map.entry("SMA51", MUTE_MAILBOX), //
-            Map.entry("SMA11", MUTE_MAILBOX), //
-            Map.entry("SMA0A", MUTE_MAILBOX), //
+            Map.entry("XP02S-MR", MUTE_SMOKE), //
+            Map.entry("SD11-MR", MUTE_SMOKE), //
+            Map.entry("XS0B-MR", MUTE_SECOND_GEN), //
             Map.entry("XS0F-PMA", MUTE_SECOND_GEN), //
             Map.entry("XS0X-MN", MUTE_SECOND_GEN), //
             Map.entry("SD19-MN", MUTE_SECOND_GEN), //
@@ -98,13 +91,26 @@ public class XSenseShadowRequests {
             Map.entry("SC01-MN", MUTE_SECOND_GEN), //
             Map.entry("SC01-MR", MUTE_SECOND_GEN), //
             Map.entry("CB0Z-3S", MUTE_SECOND_GEN), //
-            Map.entry("CB0T-3B",
-                    new MuteDefinition("2nd_appmute", "appXp0amrMute",
-                            orderedMap("muteType", "0", "userParam", "source=1"))),
-            Map.entry("XP02S-MR", MUTE_SMOKE_RF), //
-            Map.entry("SD11-MR", MUTE_SMOKE_RF), //
-            Map.entry("XC0C-MR", new MuteDefinition("2nd_appmute", "app2ndMute", Map.of("muteType", "0"))),
-            Map.entry("XC0M-MR", new MuteDefinition("2nd_appmute", "app2ndMute", Map.of("muteType", "0"))));
+            Map.entry("XP0A-MR", MUTE_XP0A), //
+            Map.entry("CB0T-3B", MUTE_XP0A), //
+            Map.entry("SC07-MR",
+                    new MuteDefinition("2nd_appmute", "appSc07mrMute",
+                            orderedMap("userParam", "source=1", "muteType", "0"))),
+            Map.entry("XH02-M",
+                    new MuteDefinition("2nd_appmute", "appXh02mMute",
+                            orderedMap("userParam", "source=1", "muteType", "0"))),
+            Map.entry("XC01-M", new MuteDefinition("2nd_appmute", "appCoMute", orderedMap("muteType", "0"))),
+            Map.entry("XC0C-MR", MUTE_CO_SECOND_GEN), //
+            // The app sends this request without the time
+            Map.entry("XC0M-MR", new MuteDefinition("2nd_appmute", "app2ndMute", orderedMap("muteType", "0"), false)),
+            Map.entry("SWS51", MUTE_WATER), //
+            Map.entry("SWS54", MUTE_WATER), //
+            Map.entry("SAL51", MUTE_LISTENER), //
+            Map.entry("SAL100", MUTE_LISTENER), //
+            Map.entry("SDA51", new MuteDefinition("2nd_driveway", "appDriveway", orderedMap("mute", "1"))),
+            Map.entry("SMA51", MUTE_MAILBOX), //
+            Map.entry("SMA11", MUTE_MAILBOX), //
+            Map.entry("SMA0A", MUTE_MAILBOX));
 
     /**
      * Per-model self test request, written to the named shadow {@code 2nd_selftest_<deviceSn>}: {@code shadow} is the
@@ -206,21 +212,26 @@ public class XSenseShadowRequests {
 
     /**
      * Builds the mute request for the given device model, matching the app payload:
-     * {@code {"state":{"desired":{"deviceSN":…,"shadow":…,"stationSN":…,"userId":…,…model-specific}}}}.
+     * {@code {"state":{"desired":{"deviceSN":…,"shadow":…,"stationSN":…,"userId":…,"time":…,…model-specific}}}}.
      *
      * @param deviceModel device type/model code (e.g. "XS01-M")
      * @param stationSn serial number of the parent station
      * @param deviceSn serial number of the device to mute
      * @param userId the cloud user id (Cognito SRP user id) issuing the request
+     * @param time time of the request
      * @return the request, or {@code null} if the model has no known mute mechanism (e.g. door/motion/keypad/strobe)
      */
-    public static @Nullable ShadowUpdate mute(String deviceModel, String stationSn, String deviceSn, String userId) {
+    public static @Nullable ShadowUpdate mute(String deviceModel, String stationSn, String deviceSn, String userId,
+            Instant time) {
         MuteDefinition definition = MUTE_DEFINITIONS.get(deviceModel);
         if (definition == null) {
             return null;
         }
         Map<String, String> desired = orderedMap("deviceSN", deviceSn, "shadow", definition.shadow(), "stationSN",
                 stationSn, "userId", userId);
+        if (definition.timestamp()) {
+            desired.put("time", REQUEST_TIME_FORMAT.format(time));
+        }
         desired.putAll(definition.extra());
         return shadowUpdate(definition.topic(), desired);
     }
