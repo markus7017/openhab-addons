@@ -782,7 +782,8 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
         switch (parsed.kind()) {
             case EVENT -> triggerHomeEvent(message.houseId, message.payload);
             case PRESENCE -> applyPresence(findStation(message.houseId, parsed.target()), parsed.detail());
-            case SHADOW_UPDATE -> applyShadowUpdate(findStation(message.houseId, parsed.target()), message);
+            case SHADOW_UPDATE ->
+                applyShadowUpdate(findStation(message.houseId, parsed.target()), parsed.detail(), message);
         }
     }
 
@@ -817,7 +818,7 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
         }
     }
 
-    private void applyShadowUpdate(@Nullable Station station, LiveMessage message) {
+    private void applyShadowUpdate(@Nullable Station station, String shadowName, LiveMessage message) {
         List<Device> devices = station != null ? station.devices : null;
         if (devices == null) {
             return;
@@ -830,6 +831,12 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
         }
         if (shadow == null) {
             logger.debug("{}: ignoring an unusable live shadow update", logId());
+            return;
+        }
+        if (XSenseStationShadow.SHADOW_NAME_SELF_TEST_REPORT.equals(shadowName)) {
+            // Not part of the device state, which is replaced with every poll
+            XSenseStationShadow.selfTestResults(shadow, devices)
+                    .forEach((serial, passed) -> publishSelfTestResult(message.houseId, serial, passed));
             return;
         }
         Map<String, XSenseDeviceState> states = XSenseStationShadow.deviceStates(shadow, devices);
@@ -863,6 +870,15 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
             }
         }
         return null;
+    }
+
+    private void publishSelfTestResult(String houseId, String deviceSn, boolean passed) {
+        logger.debug("{}: self test of {} {} (live)", logId(), deviceSn, passed ? "passed" : "failed");
+        for (Thing thing : getThing().getThings()) {
+            if (thing.getHandler() instanceof XSenseHomeHandler home && houseId.equals(home.getHouseId())) {
+                home.publishSelfTestResult(deviceSn, passed);
+            }
+        }
     }
 
     private void triggerHomeEvent(String houseId, String payload) {

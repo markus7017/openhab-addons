@@ -128,6 +128,7 @@
 		<channels>
 			<channel id="mute" typeId="mute"/>
 			<channel id="selfTest" typeId="self-test"/>
+			<channel id="selfTestResult" typeId="self-test-result"/>
 		</channels>
 	</channel-group-type>
 
@@ -144,6 +145,7 @@
 		<description>Device control functions.</description>
 		<channels>
 			<channel id="selfTest" typeId="self-test"/>
+			<channel id="selfTestResult" typeId="self-test-result"/>
 		</channels>
 	</channel-group-type>
 
@@ -352,6 +354,21 @@
 		<tags>
 			<point>Switch</point>
 		</tags>
+	</channel-type>
+
+	<channel-type id="self-test-result">
+		<item-type>String</item-type>
+		<label>Self Test Result</label>
+		<description>Result of the last self test, no matter how it was started.</description>
+		<tags>
+			<point>Status</point>
+		</tags>
+		<state readOnly="true">
+			<options>
+				<option value="PASSED">Passed</option>
+				<option value="FAILED">Failed</option>
+			</options>
+		</state>
 	</channel-type>
 
 	<channel-type id="home-event">

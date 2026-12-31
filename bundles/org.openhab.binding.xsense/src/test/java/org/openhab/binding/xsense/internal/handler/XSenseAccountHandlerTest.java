@@ -576,6 +576,20 @@ public class XSenseAccountHandlerTest {
     }
 
     @Test
+    public void liveSelfTestReportIsPassedOnWithoutChangingTheDeviceState() throws Exception {
+        XSenseAccountHandler accountHandler = accountWithLiveUpdates(true);
+        XSenseHomeHandler home = home(accountHandler);
+        XSenseDeviceState state = state(accountHandler);
+
+        receiveLive("$aws/things/SBS50st1/shadow/name/2nd_selftestup/update", """
+                {"state":{"reported":{"sn1":{"deviceSN":"sn1","selfTest":"0","alarmStatus":"0"}}}}
+                """);
+
+        verify(home).publishSelfTestResult("sn1", true);
+        assertEquals(state, state(accountHandler));
+    }
+
+    @Test
     public void unknownLiveMessagesAreIgnored() throws Exception {
         XSenseAccountHandler accountHandler = accountWithLiveUpdates(true);
 

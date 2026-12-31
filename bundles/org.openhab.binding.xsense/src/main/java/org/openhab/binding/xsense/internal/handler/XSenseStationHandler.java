@@ -175,6 +175,14 @@ public class XSenseStationHandler extends XSenseBridgeHandler {
                 config.stationSn, deviceModel, deviceSn));
     }
 
+    void publishSelfTestResult(String deviceSn, boolean passed) {
+        for (Thing thing : getThing().getThings()) {
+            if (thing.getHandler() instanceof XSenseSensorHandler sensor && deviceSn.equals(sensor.getDeviceSn())) {
+                sensor.publishSelfTestResult(passed);
+            }
+        }
+    }
+
     public String getStationSn() {
         return config.stationSn;
     }

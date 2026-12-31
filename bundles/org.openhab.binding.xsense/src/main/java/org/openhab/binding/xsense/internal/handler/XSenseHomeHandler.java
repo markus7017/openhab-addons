@@ -28,6 +28,7 @@ import org.openhab.core.library.types.OnOffType;
 import org.openhab.core.library.types.StringType;
 import org.openhab.core.thing.Bridge;
 import org.openhab.core.thing.ChannelUID;
+import org.openhab.core.thing.Thing;
 import org.openhab.core.thing.ThingStatus;
 import org.openhab.core.thing.ThingStatusDetail;
 import org.openhab.core.types.Command;
@@ -109,6 +110,14 @@ public class XSenseHomeHandler extends XSenseBridgeHandler {
      */
     void triggerEvent(String payload) {
         triggerChannel(CHANNEL_EVENT, payload);
+    }
+
+    void publishSelfTestResult(String deviceSn, boolean passed) {
+        for (Thing thing : getThing().getThings()) {
+            if (thing.getHandler() instanceof XSenseStationHandler station) {
+                station.publishSelfTestResult(deviceSn, passed);
+            }
+        }
     }
 
     /**

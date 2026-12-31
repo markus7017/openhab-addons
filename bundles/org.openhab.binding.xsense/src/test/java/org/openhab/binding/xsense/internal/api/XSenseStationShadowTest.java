@@ -86,6 +86,36 @@ public class XSenseStationShadowTest {
                 """, List.of(device("sn1", "idA"), device("sn1", "idB"), device("sn2", "id2"))));
     }
 
+    private static Map<String, Boolean> selfTestResults(String reported) {
+        return XSenseStationShadow.selfTestResults(
+                JsonParser.parseString("{\"state\":{\"reported\":" + reported + "}}").getAsJsonObject(), DEVICES);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "{\"id1\":{\"deviceSN\":\"sn1\",\"selfTest\":\"0\"}}",
+            "{\"devs\":{\"sn1\":{\"selfTest\":\"successful\"}}}", "{\"deviceSN\":\"sn1\",\"selfTest\":0}",
+            "{\"sn1\":{\"selfTestCoFault\":\"0\",\"selfTestSmokeFault\":\"0\"}}" })
+    public void passedSelfTestIsRecognized(String reported) {
+        assertEquals(Map.of("sn1", true), selfTestResults(reported));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "{\"sn1\":{\"selfTest\":\"1\"}}", "{\"sn1\":{\"selfTest\":\"Failed\"}}",
+            "{\"sn1\":{\"selfTestCoFault\":\"0\",\"selfTestSmokeFault\":\"1\"}}",
+            "{\"sn1\":{\"selfTest\":\"0\",\"selfTestLowPower\":true}}" })
+    public void failedSelfTestIsRecognized(String reported) {
+        assertEquals(Map.of("sn1", false), selfTestResults(reported));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "{\"sn1\":{\"selfTest\":\"7\"}}", "{\"sn1\":{\"selfTest\":null}}",
+            "{\"sn1\":{\"selfTest\":{}}}", "{\"sn1\":{\"time\":\"20260711120000\"}}",
+            "{\"sn1\":{\"selfTestSmokeFault\":\"unknown\"}}", "{\"sn3\":{\"selfTest\":\"0\"}}",
+            "{\"deviceSN\":\"sn3\",\"selfTest\":\"0\"}" })
+    public void unknownSelfTestResultIsNotReported(String reported) {
+        assertEquals(Map.of(), selfTestResults(reported));
+    }
+
     @ParameterizedTest
     @ValueSource(strings = { "{}", "{\"state\":null}", "{\"state\":[]}", "{\"state\":{\"reported\":null}}",
             "{\"state\":{\"reported\":{\"devs\":[]}}}",

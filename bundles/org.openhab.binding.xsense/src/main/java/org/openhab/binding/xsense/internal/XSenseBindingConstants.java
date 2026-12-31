@@ -142,6 +142,9 @@ public class XSenseBindingConstants {
     public static final String CHANNEL_MUTE = "control#mute";
     public static final String CHANNEL_MUTE_ALL = "control#muteAll";
     public static final String CHANNEL_SELF_TEST = "control#selfTest";
+    public static final String CHANNEL_SELF_TEST_RESULT = "control#selfTestResult";
+    public static final String SELF_TEST_PASSED = "PASSED";
+    public static final String SELF_TEST_FAILED = "FAILED";
     public static final String CHANNEL_EVENT = "events#event";
     public static final String CHANNEL_SAFE_MODE = "security#safeMode";
 

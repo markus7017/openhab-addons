@@ -216,6 +216,16 @@ public class XSenseSensorHandler extends BaseThingHandler {
         }
     }
 
+    /**
+     * Publishes the result of a self test. An unchanged result is published too, so a rule notices every test.
+     */
+    void publishSelfTestResult(boolean passed) {
+        if (getThing().getChannel(CHANNEL_SELF_TEST_RESULT) != null) {
+            channelState.invalidate(CHANNEL_SELF_TEST_RESULT);
+            updateChannel(CHANNEL_SELF_TEST_RESULT, new StringType(passed ? SELF_TEST_PASSED : SELF_TEST_FAILED));
+        }
+    }
+
     public String getDeviceSn() {
         return config.deviceSn;
     }

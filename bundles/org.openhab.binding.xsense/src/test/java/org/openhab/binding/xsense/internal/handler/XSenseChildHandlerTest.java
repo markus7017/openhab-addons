@@ -44,6 +44,7 @@ import org.openhab.core.thing.ThingUID;
 import org.openhab.core.thing.binding.ThingHandler;
 import org.openhab.core.thing.binding.ThingHandlerCallback;
 import org.openhab.core.thing.binding.builder.BridgeBuilder;
+import org.openhab.core.thing.binding.builder.ChannelBuilder;
 import org.openhab.core.thing.binding.builder.ThingBuilder;
 import org.openhab.core.types.UnDefType;
 
@@ -112,6 +113,27 @@ public class XSenseChildHandlerTest {
             things.add(thing);
         }
         return things;
+    }
+
+    @Test
+    public void selfTestResultReachesOnlyTheTestedSensor() {
+        ChannelUID result = new ChannelUID(SENSOR_UID, CHANNEL_SELF_TEST_RESULT);
+        XSenseSensorHandler sensor = new XSenseSensorHandler(ThingBuilder.create(THING_TYPE_SMOKE, SENSOR_UID)
+                .withBridge(STATION_UID).withConfiguration(new Configuration(Map.of(CONFIG_DEVICE_SN, "D1")))
+                .withChannel(ChannelBuilder.create(result, "String").build()).build());
+        sensor.setCallback(callback);
+        sensor.initialize();
+        XSenseHomeHandler home = homeHandler(stationHandler(sensor));
+
+        home.publishSelfTestResult("D2", false);
+        verify(callback, never()).stateUpdated(eq(result), any());
+
+        home.publishSelfTestResult("D1", true);
+        home.publishSelfTestResult("D1", true);
+        verify(callback, times(2)).stateUpdated(result, new StringType(SELF_TEST_PASSED));
+
+        home.publishSelfTestResult("D1", false);
+        verify(callback).stateUpdated(result, new StringType(SELF_TEST_FAILED));
     }
 
     private void assertLastStatus(ThingStatus status, ThingStatusDetail detail) {
