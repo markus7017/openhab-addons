@@ -37,6 +37,11 @@ public class CloudResponses {
             """
             .formatted(SRP_B);
 
+    public static final String AWS_CREDENTIALS_OK = """
+            {"reCode":200,"reData":{"accessKeyId":"key-id","secretAccessKey":"secret-key","sessionToken":"session-token",
+             "expiration":"2999-01-01 00:00:00+00:00"}}
+            """;
+
     private CloudResponses() {
     }
 

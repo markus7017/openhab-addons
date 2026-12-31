@@ -13,26 +13,31 @@
 package org.openhab.binding.xsense.internal.api;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 import static org.openhab.binding.xsense.internal.api.CloudResponses.*;
 
 import java.io.EOFException;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeoutException;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jdt.annotation.Nullable;
 import org.eclipse.jetty.client.ContentResponse;
 import org.eclipse.jetty.client.HttpClient;
 import org.eclipse.jetty.client.Request;
+import org.eclipse.jetty.http.HttpMethod;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+
+import com.google.gson.JsonObject;
 
 /**
  * Tests for {@link XSenseApiClient}.
@@ -71,6 +76,17 @@ public class XSenseApiClientTest {
         ContentResponse inventory = response(200, apiResponse);
         when(request.send()).thenReturn(clientInfo, challenge, tokens, inventory);
         client.login("user@example.com", "pw");
+    }
+
+    private void loginAndReceiveShadow(ContentResponse... responses) throws Exception {
+        loginAndReceive("");
+        ContentResponse credentials = response(200, AWS_CREDENTIALS_OK);
+        when(request.send()).thenReturn(credentials, responses);
+        clearInvocations(request, httpClient);
+    }
+
+    private JsonObject readShadow() throws XSenseApiException {
+        return client.getStationShadow("eu-central-1", "SBS50sn", "2nd_mainpage");
     }
 
     @ParameterizedTest
@@ -274,6 +290,77 @@ public class XSenseApiClientTest {
     @Test
     public void decodeClientSecretInvalidBase64Throws() {
         assertThrows(XSenseApiException.class, () -> XSenseApiClient.decodeClientSecret("not-base64!!"));
+    }
+
+    @Test
+    public void stationShadowIsReadWithoutFollowingRedirects() throws Exception {
+        loginAndReceiveShadow(response(200, "{\"state\":{}}"));
+
+        assertTrue(readShadow().has("state"));
+        verify(httpClient).newRequest("https://eu-central-1.x-sense-iot.com/things/SBS50sn/shadow?name=2nd_mainpage");
+        verify(request).method(HttpMethod.GET);
+        verify(request, times(2)).followRedirects(false);
+        verify(request, times(2)).send();
+    }
+
+    @Test
+    public void rejectedAwsCredentialsAreRenewedOnce() throws Exception {
+        ContentResponse rejected = response(403, "");
+        ContentResponse credentials = response(200, AWS_CREDENTIALS_OK);
+        loginAndReceiveShadow(rejected, credentials, response(200, "{\"state\":{}}"));
+
+        assertTrue(readShadow().has("state"));
+        verify(request, times(4)).send();
+    }
+
+    @Test
+    public void permanentlyRejectedShadowRequestIsNoAuthenticationFailure() throws Exception {
+        ContentResponse rejected = response(403, "");
+        ContentResponse credentials = response(200, AWS_CREDENTIALS_OK);
+        loginAndReceiveShadow(rejected, credentials, rejected);
+
+        XSenseApiException e = assertThrows(XSenseApiException.class, this::readShadow);
+        assertFalse(e.isAuthenticationFailure());
+        verify(request, times(4)).send();
+    }
+
+    @ParameterizedTest
+    @CsvSource({ "404,{}", "302,{}", "500,{}", "200,''", "200,null", "200,[]", "200,no json" })
+    public void unusableShadowResponseIsNoAuthenticationFailure(int status, String content) throws Exception {
+        loginAndReceiveShadow(response(status, content));
+
+        assertFalse(assertThrows(XSenseApiException.class, this::readShadow).isAuthenticationFailure());
+    }
+
+    @Test
+    public void shadowIsNotRequestedFromAnInvalidRegion() throws Exception {
+        loginAndReceiveShadow(response(200, "{}"));
+
+        assertThrows(XSenseApiException.class,
+                () -> client.getStationShadow("evil.example/", "SBS50sn", "2nd_mainpage"));
+        verify(httpClient, never()).newRequest(contains("evil.example"));
+    }
+
+    @Test
+    public void incompleteAwsCredentialsAreRejected() throws Exception {
+        loginAndReceive(apiResponse("{\"accessKeyId\":\"key-id\"}"));
+
+        assertThrows(XSenseApiException.class, this::readShadow);
+        verify(httpClient, never()).newRequest(contains("/things/"));
+    }
+
+    @Test
+    public void shadowUrlEncodesUnsafeCharacters() {
+        assertEquals("https://eu-central-1.x-sense-iot.com/things/SBS50%2F..%20x/shadow?name=a%26b",
+                XSenseApiClient.shadowUrl("eu-central-1", "SBS50/.. x", "a&b"));
+    }
+
+    @ParameterizedTest
+    @CsvSource({ "2026-07-12 10:15:00+00:00,2026-07-12T10:15:00Z", "2026-07-12 10:15:00+02:00,2026-07-12T08:15:00Z",
+            "2026-07-12 10:15:00Z,2026-07-12T10:15:00Z", ",1970-01-01T00:00:00Z", "'',1970-01-01T00:00:00Z",
+            "not-a-date,1970-01-01T00:00:00Z", "2026-07-12 10:15:00,1970-01-01T00:00:00Z" })
+    public void awsExpirationIsParsedOrFallsBackToTheEpoch(@Nullable String expiration, Instant expected) {
+        assertEquals(expected, XSenseApiClient.parseAwsExpiration(expiration));
     }
 
     @Test
