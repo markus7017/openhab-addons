@@ -25,12 +25,41 @@ Things are organized as `account` → `home` → `station` → sensor, with any 
 
 An SBS50 with firmware 1.7.1 or later can publish the states of its smoke detectors (`smoke` things) to an MQTT broker in your network.
 
-1. Set up an MQTT broker, e.g. Mosquitto.
-1. In the X-Sense app, open the settings of the base station, choose "Connect to Home Assistant" and enter the IP address, port and credentials of the broker.
-1. Enter the same broker in the `mqtt...` parameters of the [binding configuration](#binding-configuration).
+#### MQTT Setup
+
+1. Set up an MQTT broker in your network, e.g. Mosquitto, and create a user for the base stations and openHAB.
+   For Mosquitto:
+
+   ```text
+   # /etc/mosquitto/conf.d/xsense.conf
+   listener 1883
+   allow_anonymous false
+   password_file /etc/mosquitto/passwd
+   ```
+
+   Create the user with `mosquitto_passwd -c /etc/mosquitto/passwd xsense` and restart Mosquitto.
+   An existing broker, e.g. the one of the MQTT binding, can be used as well.
+1. In the X-Sense app, make sure the base station runs firmware 1.7.1 or later.
+1. In the X-Sense app, open the settings of the base station, choose "Connect to Home Assistant" and enter the broker:
+   its IPv4 address (host names are not accepted), port 1883, user name and password.
+   Repeat this for every base station.
+1. In openHAB, enter the same broker in the `mqtt...` parameters of the [binding configuration](#binding-configuration) (Settings → Add-on Settings → X-Sense Binding), or in `services/xsense.cfg`.
    The binding connects on its own; the MQTT binding and its things are not needed.
+1. Create the `smoke` things if they do not exist yet.
+   Only smoke detectors of existing things are subscribed.
+
+To check that the base station publishes, watch its topics, e.g. with `mosquitto_sub -h <broker> -u xsense -P <password> -v -t 'xsense/#' -t 'homeassistant/binary_sensor/#'`.
+`xsense/sbs50/SBS50<station serial>/availability` must show `online`, and every detector publishes topics with `SBS50<station serial>_<detector serial>` in their name.
+The base station repeats all states every 15 minutes.
+
+Troubleshooting:
+
+- The `account` thing shows "The local MQTT broker is not connected" while the binding can't connect: check host, port, user and password in the binding configuration.
+- No `xsense/...` topics: check the broker settings in the app and that the broker accepts connections from the network of the base station.
+- The topics of a detector are missing: the detector must be paired with the base station; as far as known, the base station does not publish water leak detectors.
 
 The base station itself connects without TLS, so use a broker in a trusted network.
+`mqttSecure` only applies to the connection of openHAB to the broker.
 All base stations must publish to this broker, it is used for all `account` things.
 The cloud account is still required, because it provides the devices.
 
