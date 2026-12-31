@@ -41,7 +41,7 @@ import org.openhab.core.thing.binding.builder.ChannelBuilder;
 import org.openhab.core.thing.binding.builder.ThingBuilder;
 
 /**
- * Tests the arm/disarm and mute commands from the channel to the account handler.
+ * Tests the arm/disarm, mute and self test commands from the channel to the account handler.
  *
  * @author Markus Michels - Initial contribution
  */
@@ -137,6 +137,18 @@ public class XSenseCommandTest {
 
         verify(callback).stateUpdated(mute, OnOffType.OFF);
         verify(accountHandler, timeout(TIMEOUT_MS)).muteDevice(house, "SN1", "XS01-M", "D1");
+    }
+
+    @Test
+    public void selfTestIsSentAndTheSwitchReturnsToOff() throws Exception {
+        ThingHandlerCallback callback = callback(stationHandler);
+        XSenseSensorHandler sensor = sensorHandler(THING_TYPE_SMOKE, "D1", "XS01-M", CHANNEL_SELF_TEST, callback);
+        ChannelUID selfTest = new ChannelUID(sensor.getThing().getUID(), CHANNEL_SELF_TEST);
+
+        sensor.handleCommand(selfTest, OnOffType.ON);
+
+        verify(callback).stateUpdated(selfTest, OnOffType.OFF);
+        verify(accountHandler, timeout(TIMEOUT_MS)).selfTestDevice(house, "SN1", "XS01-M", "D1");
     }
 
     @Test

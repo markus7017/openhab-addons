@@ -12,6 +12,7 @@
  */
 package org.openhab.binding.xsense.internal.api;
 
+import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -80,6 +81,38 @@ public class XSenseShadowRequests {
             Map.entry("SMA11", MUTE_MAILBOX));
 
     /**
+     * Per-model self test request, written to the named shadow {@code 2nd_selftest_<deviceSn>}: {@code shadow} is the
+     * JSON "shadow" field, {@code extra} the remaining model-specific fields. Values mirror the X-Sense app.
+     */
+    private record SelfTestDefinition(String shadow, Map<String, String> extra) {
+    }
+
+    private static final String SHADOW_NAME_SELF_TEST_PREFIX = "2nd_selftest_";
+    private static final Map<String, String> SOURCE_APP = Map.of("userParam", "source=1");
+    private static final SelfTestDefinition SELF_TEST_SECOND_GEN = new SelfTestDefinition("app2ndSelfTest", SOURCE_APP);
+    private static final SelfTestDefinition SELF_TEST_LISTENER = new SelfTestDefinition("listenerSelfTest", Map.of());
+    private static final SelfTestDefinition SELF_TEST_THERMO = new SelfTestDefinition("thSelfTest", Map.of());
+
+    // Device model code (Thing.PROPERTY_MODEL_ID) -> self test request for devices attached to an SBS50
+    private static final Map<String, SelfTestDefinition> SELF_TEST_DEFINITIONS = Map.ofEntries( //
+            // Smoke edition 9 and later use app2ndSelfTest, the inventory does not report the edition
+            Map.entry("XS01-M", new SelfTestDefinition("appSelfTest", SOURCE_APP)),
+            Map.entry("XS0B-MR", SELF_TEST_SECOND_GEN), //
+            Map.entry("XS0D-MR", SELF_TEST_SECOND_GEN), //
+            Map.entry("XP0A-MR", SELF_TEST_SECOND_GEN), //
+            Map.entry("SC07-MR", SELF_TEST_SECOND_GEN), //
+            Map.entry("SKP0A", SELF_TEST_SECOND_GEN), //
+            Map.entry("XC01-M", new SelfTestDefinition("appCoSelfTest", Map.of())),
+            Map.entry("XH02-M", new SelfTestDefinition("appXh02mSelfTest", SOURCE_APP)),
+            Map.entry("SWS51", new SelfTestDefinition("waterSelfTest", Map.of())),
+            Map.entry("SWS0A", new SelfTestDefinition("waterSelfTest", SOURCE_APP)),
+            Map.entry("SAL51", SELF_TEST_LISTENER), //
+            Map.entry("SAL100", SELF_TEST_LISTENER), //
+            Map.entry("STH51", SELF_TEST_THERMO), //
+            Map.entry("STH0A", SELF_TEST_THERMO), //
+            Map.entry("STH0B", SELF_TEST_THERMO));
+
+    /**
      * Builds a map with deterministic (insertion-order) iteration, unlike {@code Map.of(...)} whose
      * iteration order is randomized per JVM run for 2+ entries. Needed here since the entries are
      * serialized directly into the JSON body.
@@ -139,6 +172,29 @@ public class XSenseShadowRequests {
                 stationSn, "userId", userId);
         desired.putAll(definition.extra());
         return shadowUpdate(definition.topic(), desired);
+    }
+
+    /**
+     * Builds the self test request for the given device model, matching the app payload:
+     * {@code {"state":{"desired":{"deviceSN":…,"shadow":…,"stationSN":…,"userId":…,"time":…,…model-specific}}}}.
+     *
+     * @param deviceModel device type/model code (e.g. "XS01-M")
+     * @param stationSn serial number of the parent station
+     * @param deviceSn serial number of the device to test
+     * @param userId the cloud user id (Cognito SRP user id) issuing the request
+     * @param time time of the request
+     * @return the request, or {@code null} if the model has no known self test
+     */
+    public static @Nullable ShadowUpdate selfTest(String deviceModel, String stationSn, String deviceSn, String userId,
+            Instant time) {
+        SelfTestDefinition definition = SELF_TEST_DEFINITIONS.get(deviceModel);
+        if (definition == null) {
+            return null;
+        }
+        Map<String, String> desired = orderedMap("deviceSN", deviceSn, "shadow", definition.shadow(), "stationSN",
+                stationSn, "userId", userId, "time", String.valueOf(time.toEpochMilli()));
+        desired.putAll(definition.extra());
+        return shadowUpdate(SHADOW_NAME_SELF_TEST_PREFIX + deviceSn, desired);
     }
 
     private static ShadowUpdate shadowUpdate(String shadowName, Map<String, String> desired) {

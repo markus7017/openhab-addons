@@ -120,6 +120,7 @@
 
 		<channel-groups>
 			<channel-group id="info" typeId="info"/>
+			<channel-group id="control" typeId="control-test"/>
 		</channel-groups>
 
 		<representation-property>serialNumber</representation-property>
@@ -162,7 +163,7 @@
 			<channel-group id="info" typeId="info"/>
 			<channel-group id="device" typeId="device"/>
 			<channel-group id="alarm" typeId="alarm-driveway"/>
-			<channel-group id="control" typeId="control"/>
+			<channel-group id="control" typeId="control-mute"/>
 		</channel-groups>
 
 		<representation-property>serialNumber</representation-property>
@@ -183,7 +184,7 @@
 			<channel-group id="info" typeId="info"/>
 			<channel-group id="device" typeId="device"/>
 			<channel-group id="alarm" typeId="alarm-mailbox"/>
-			<channel-group id="control" typeId="control"/>
+			<channel-group id="control" typeId="control-mute"/>
 		</channel-groups>
 
 		<representation-property>serialNumber</representation-property>
@@ -264,6 +265,7 @@
 			<channel-group id="info" typeId="info"/>
 			<channel-group id="device" typeId="device"/>
 			<channel-group id="sensor" typeId="sensor-keypad"/>
+			<channel-group id="control" typeId="control-test"/>
 		</channel-groups>
 
 		<representation-property>serialNumber</representation-property>

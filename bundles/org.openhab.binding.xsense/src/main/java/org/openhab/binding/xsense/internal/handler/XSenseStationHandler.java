@@ -136,6 +136,22 @@ public class XSenseStationHandler extends XSenseBridgeHandler {
     }
 
     /**
+     * Starts the self test of one device attached to this station.
+     *
+     * @param deviceSn serial number of the device to test
+     * @param deviceModel device type/model code of the device, or null if not (yet) known
+     */
+    void selfTestDevice(String deviceSn, @Nullable String deviceModel) {
+        if (deviceModel == null) {
+            logger.warn("xsense-{}: cannot start the self test of {}, device model not known", config.stationSn,
+                    deviceSn);
+            return;
+        }
+        sendCommand("self test of " + deviceSn, (accountHandler, house) -> accountHandler.selfTestDevice(house,
+                config.stationSn, deviceModel, deviceSn));
+    }
+
+    /**
      * Cascades a mute-all request to every mute-capable device attached to this station.
      */
     void muteAllDevices() {

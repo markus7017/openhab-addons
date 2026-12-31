@@ -12,6 +12,7 @@
  */
 package org.openhab.binding.xsense.internal.handler;
 
+import java.time.Instant;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -358,6 +359,27 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
         ShadowUpdate update = XSenseShadowRequests.mute(deviceModel, stationSn, deviceSn, apiClient.getUserId());
         if (update == null) {
             throw new XSenseApiException("Device model " + deviceModel + " has no known mute mechanism");
+        }
+        writeShadow(house, stationSn, update);
+    }
+
+    /**
+     * Starts the self test of a device, which sounds its alarm briefly, by writing its self test shadow on the parent
+     * station's AWS IoT thing like the X-Sense app.
+     *
+     * @param house the house the station belongs to (provides the AWS IoT region)
+     * @param stationSn serial number of the parent station
+     * @param deviceModel device type/model code of the device to test (e.g. "XS01-M")
+     * @param deviceSn serial number of the device to test
+     * @throws XSenseApiException if the model has no known self test, the house lacks the AWS IoT region or the request
+     *             fails
+     */
+    public void selfTestDevice(House house, String stationSn, String deviceModel, String deviceSn)
+            throws XSenseApiException {
+        ShadowUpdate update = XSenseShadowRequests.selfTest(deviceModel, stationSn, deviceSn, apiClient.getUserId(),
+                Instant.now());
+        if (update == null) {
+            throw new XSenseApiException("Device model " + deviceModel + " has no known self test");
         }
         writeShadow(house, stationSn, update);
     }

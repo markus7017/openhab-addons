@@ -118,6 +118,23 @@
 		<description>Device control functions.</description>
 		<channels>
 			<channel id="mute" typeId="mute"/>
+			<channel id="selfTest" typeId="self-test"/>
+		</channels>
+	</channel-group-type>
+
+	<channel-group-type id="control-mute">
+		<label>Control</label>
+		<description>Device control functions.</description>
+		<channels>
+			<channel id="mute" typeId="mute"/>
+		</channels>
+	</channel-group-type>
+
+	<channel-group-type id="control-test">
+		<label>Control</label>
+		<description>Device control functions.</description>
+		<channels>
+			<channel id="selfTest" typeId="self-test"/>
 		</channels>
 	</channel-group-type>
 
@@ -305,6 +322,16 @@
 		<label>Mute Alarm</label>
 		<description>Mutes an active alarm of the detector.</description>
 		<category>SoundVolume</category>
+		<tags>
+			<point>Switch</point>
+		</tags>
+	</channel-type>
+
+	<channel-type id="self-test">
+		<item-type>Switch</item-type>
+		<label>Self Test</label>
+		<description>Starts the self test of the device. The device sounds its alarm briefly.</description>
+		<category>Alarm</category>
 		<tags>
 			<point>Switch</point>
 		</tags>
