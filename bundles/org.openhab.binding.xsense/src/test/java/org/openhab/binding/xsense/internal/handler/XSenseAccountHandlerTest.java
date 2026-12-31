@@ -562,6 +562,20 @@ public class XSenseAccountHandlerTest {
     }
 
     @Test
+    public void liveUpdateWithoutAlarmKeepsTheTimeOfTheAlarmValue() throws Exception {
+        XSenseAccountHandler accountHandler = accountWithLiveUpdates(true);
+        long stateTime = Objects.requireNonNull(station(accountHandler).devices).get(0).stateTime;
+
+        receiveLive(SHADOW_TOPIC, """
+                {"state":{"reported":{"devs":{"sn1":{"batInfo":"2"}}}}}
+                """);
+
+        assertEquals(new XSenseDeviceState(true, true, 2, null, null, null, null, null, null, null),
+                state(accountHandler));
+        assertEquals(stateTime, Objects.requireNonNull(station(accountHandler).devices).get(0).stateTime);
+    }
+
+    @Test
     public void unknownLiveMessagesAreIgnored() throws Exception {
         XSenseAccountHandler accountHandler = accountWithLiveUpdates(true);
 

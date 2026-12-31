@@ -841,7 +841,10 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
             if (update != null) {
                 XSenseDeviceState current = device.state;
                 device.state = current != null ? current.update(update) : update;
-                device.stateTime = message.receivedAt;
+                // The time belongs to the alarm value, an update without one doesn't make it newer
+                if (update.alarm() != null) {
+                    device.stateTime = message.receivedAt;
+                }
             }
         }
         logger.debug("{}: {} device state(s) updated (live)", logId(), states.size());
