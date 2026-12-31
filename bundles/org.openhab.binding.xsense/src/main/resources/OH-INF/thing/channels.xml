@@ -113,6 +113,15 @@
 		</channels>
 	</channel-group-type>
 
+	<channel-group-type id="sensor-thermohygro">
+		<label>Sensor</label>
+		<description>Values measured by the thermo-hygrometer.</description>
+		<channels>
+			<channel id="temperature" typeId="system.indoor-temperature"/>
+			<channel id="humidity" typeId="system.atmospheric-humidity"/>
+		</channels>
+	</channel-group-type>
+
 	<channel-group-type id="control">
 		<label>Control</label>
 		<description>Device control functions.</description>

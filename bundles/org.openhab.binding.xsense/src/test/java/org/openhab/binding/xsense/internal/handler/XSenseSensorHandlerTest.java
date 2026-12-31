@@ -56,10 +56,12 @@ import org.openhab.core.types.UnDefType;
 public class XSenseSensorHandlerTest {
 
     private static final XSensePath PATH = XSensePath.account("a1").withHome("h1", "Home").withStation("st1", "Hall");
-    private static final XSenseDeviceState QUIET = new XSenseDeviceState(true, false, 3, 2, 0, false, false, null);
-    private static final XSenseDeviceState ALARM = new XSenseDeviceState(true, true, 1, 0, 80, true, true, true);
-    private static final XSenseDeviceState DISCONNECTED = new XSenseDeviceState(false, false, 3, 2, 0, false, false,
+    private static final XSenseDeviceState QUIET = new XSenseDeviceState(true, false, 3, 2, 0, false, false, null, null,
             null);
+    private static final XSenseDeviceState ALARM = new XSenseDeviceState(true, true, 1, 0, 80, true, true, true, 21.5,
+            48.0);
+    private static final XSenseDeviceState DISCONNECTED = new XSenseDeviceState(false, false, 3, 2, 0, false, false,
+            null, null, null);
 
     private final ThingHandlerCallback callback = mock(ThingHandlerCallback.class);
     private final Map<String, State> states = new HashMap<>();
@@ -128,7 +130,9 @@ public class XSenseSensorHandlerTest {
                 Map.entry(THING_TYPE_LISTENER, Map.of(CHANNEL_ALARM, OnOffType.ON)),
                 Map.entry(THING_TYPE_DRIVEWAY, Map.of(CHANNEL_ALARM, OnOffType.ON)),
                 Map.entry(THING_TYPE_MAILBOX, Map.of(CHANNEL_ALARM, OnOffType.ON)),
-                Map.entry(THING_TYPE_KEYPAD, Map.of(CHANNEL_ARMED, OnOffType.ON)));
+                Map.entry(THING_TYPE_KEYPAD, Map.of(CHANNEL_ARMED, OnOffType.ON)),
+                Map.entry(THING_TYPE_THERMOHYGRO, Map.of(CHANNEL_TEMPERATURE, QuantityType.valueOf("21.5 °C"),
+                        CHANNEL_HUMIDITY, QuantityType.valueOf("48 %"))));
         expected.forEach((thingType, channels) -> {
             states.clear();
             handler(thingType).updateFromInventory(device(ALARM), PATH);
@@ -162,7 +166,8 @@ public class XSenseSensorHandlerTest {
         XSenseSensorHandler handler = handler(THING_TYPE_SMOKE);
         handler.updateFromInventory(device(DISCONNECTED), PATH);
 
-        handler.updateFromInventory(device(new XSenseDeviceState(null, true, 3, 2, null, null, null, null)), PATH);
+        handler.updateFromInventory(device(new XSenseDeviceState(null, true, 3, 2, null, null, null, null, null, null)),
+                PATH);
 
         assertEquals(OnOffType.ON, states.get(CHANNEL_ALARM_SMOKE));
     }
@@ -173,7 +178,7 @@ public class XSenseSensorHandlerTest {
         handler.updateFromInventory(device(DISCONNECTED), PATH);
         handler.updateLocalState(new XSenseLocalState(true, false, 1));
 
-        Device device = device(new XSenseDeviceState(null, false, 3, 2, null, null, null, null));
+        Device device = device(new XSenseDeviceState(null, false, 3, 2, null, null, null, null, null, null));
         device.stateTime = 2;
         handler.updateFromInventory(device, PATH);
 
@@ -186,7 +191,8 @@ public class XSenseSensorHandlerTest {
     public void disconnectedSensorStaysOfflineUntilItIsReportedOnline() {
         XSenseSensorHandler handler = handler(THING_TYPE_SMOKE);
         handler.updateFromInventory(device(QUIET), PATH);
-        XSenseDeviceState withoutOnlineFlag = new XSenseDeviceState(null, false, 3, 2, null, null, null, null);
+        XSenseDeviceState withoutOnlineFlag = new XSenseDeviceState(null, false, 3, 2, null, null, null, null, null,
+                null);
 
         for (XSenseDeviceState state : List.of(DISCONNECTED, withoutOnlineFlag)) {
             handler.updateFromInventory(device(state), PATH);

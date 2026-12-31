@@ -183,15 +183,20 @@ public class XSenseAccountHandlerTest {
     }
 
     private void initializeWithStation(ContentResponse... shadowResponses) throws Exception {
+        initializeWithStation(
+                "[{\"deviceSn\":\"sn1\",\"deviceId\":\"id1\"},{\"deviceSn\":\"sn2\",\"deviceId\":\"id2\"}]",
+                shadowResponses);
+    }
+
+    private void initializeWithStation(String devices, ContentResponse... shadowResponses) throws Exception {
         bindingConfig.refreshInterval = 3600;
         ContentResponse clientInfo = response(CLIENT_INFO_OK);
         ContentResponse challenge = response(CHALLENGE_OK);
         ContentResponse tokens = response(authenticationResult("token", "refresh", "3600"));
         ContentResponse houses = response(apiResponse("[{\"houseId\":\"h1\",\"mqttRegion\":\"eu-central-1\"}]"));
-        ContentResponse stations = response(apiResponse("""
-                {"stations":[{"stationSn":"st1","category":"SBS50","onLine":1,
-                 "devices":[{"deviceSn":"sn1","deviceId":"id1"},{"deviceSn":"sn2","deviceId":"id2"}]}]}
-                """));
+        ContentResponse stations = response(
+                apiResponse("{\"stations\":[{\"stationSn\":\"st1\",\"category\":\"SBS50\",\"onLine\":1,\"devices\":"
+                        + devices + "}]}"));
         when(request.send()).thenReturn(clientInfo, challenge, tokens, houses, stations).thenReturn(shadowResponses[0],
                 Arrays.copyOfRange(shadowResponses, 1, shadowResponses.length));
 
@@ -211,8 +216,28 @@ public class XSenseAccountHandlerTest {
 
         assertReached(ThingStatus.ONLINE, ThingStatusDetail.NONE);
         verify(httpClient).newRequest("https://eu-central-1.x-sense-iot.com/things/SBS50st1/shadow?name=2nd_mainpage");
-        assertEquals(new XSenseDeviceState(true, true, null, null, null, null, null, null), devices().get(0).state);
+        assertEquals(new XSenseDeviceState(true, true, null, null, null, null, null, null, null, null),
+                devices().get(0).state);
         assertNull(devices().get(1).state);
+    }
+
+    @Test
+    public void thermoHygrometersAreAskedToReportBeforeTheStatesAreRead() throws Exception {
+        initializeWithStation(
+                "[{\"deviceSn\":\"th1\",\"deviceType\":\"STH51\"},{\"deviceSn\":\"sn1\",\"deviceType\":\"XS01-M\"}]",
+                response(AWS_CREDENTIALS_OK), response("{}"), response("""
+                        {"state":{"reported":{"devs":{"th1":{"b":"21.5","c":"48"}}}}}
+                        """));
+
+        assertReached(ThingStatus.ONLINE, ThingStatusDetail.NONE);
+        InOrder order = inOrder(httpClient);
+        order.verify(httpClient)
+                .newRequest("https://eu-central-1.x-sense-iot.com/things/SBS50st1/shadow?name=2nd_apptempdata");
+        order.verify(httpClient)
+                .newRequest("https://eu-central-1.x-sense-iot.com/things/SBS50st1/shadow?name=2nd_mainpage");
+        XSenseDeviceState state = devices().get(0).state;
+        assertNotNull(state);
+        assertEquals(21.5, state.temperature());
     }
 
     @Test
