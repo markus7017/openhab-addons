@@ -18,6 +18,9 @@ import static org.openhab.binding.xsense.internal.XSenseBindingConstants.CHANNEL
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Queue;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -52,6 +55,9 @@ import org.slf4j.LoggerFactory;
 public class XSenseStationHandler extends XSenseBridgeHandler {
 
     private final Logger logger = LoggerFactory.getLogger(XSenseStationHandler.class);
+    // Commands waiting to be sent one after the other
+    private final Queue<Runnable> commands = new ConcurrentLinkedQueue<>();
+    private final AtomicBoolean sendingCommands = new AtomicBoolean();
 
     // Written in initialize(), read via getStationSn() from the home handler's update path
     private volatile XSenseStationConfiguration config = new XSenseStationConfiguration();
@@ -79,7 +85,7 @@ public class XSenseStationHandler extends XSenseBridgeHandler {
                         command);
                 return;
             }
-            scheduler.execute(() -> sendSafeMode(mode));
+            sendSafeMode(mode);
         }
     }
 
@@ -91,10 +97,28 @@ public class XSenseStationHandler extends XSenseBridgeHandler {
     }
 
     /**
-     * Sends a command to the cloud. Channels are not updated optimistically and a failure only logs
-     * a warning so the thing stays usable.
+     * Sends a command to the cloud in the order the commands were received, so the last one requested is the last one
+     * applied. Channels are not updated optimistically and a failure only logs a warning so the thing stays usable.
      */
     private void sendCommand(String action, CloudCommand command) {
+        commands.add(() -> sendNow(action, command));
+        if (sendingCommands.compareAndSet(false, true)) {
+            scheduler.execute(this::sendQueuedCommands);
+        }
+    }
+
+    private void sendQueuedCommands() {
+        do {
+            Runnable command;
+            while ((command = commands.poll()) != null) {
+                command.run();
+            }
+            sendingCommands.set(false);
+            // A command added after the queue was found empty, but before the flag was reset, is sent here
+        } while (!commands.isEmpty() && sendingCommands.compareAndSet(false, true));
+    }
+
+    private void sendNow(String action, CloudCommand command) {
         XSenseHomeHandler homeHandler = getBridge() instanceof Bridge bridge
                 && bridge.getHandler() instanceof XSenseHomeHandler handler ? handler : null;
         XSenseAccountHandler accountHandler = homeHandler != null ? homeHandler.getAccountHandler() : null;

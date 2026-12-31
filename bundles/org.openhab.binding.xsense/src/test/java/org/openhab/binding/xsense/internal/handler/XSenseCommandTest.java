@@ -17,6 +17,8 @@ import static org.mockito.Mockito.*;
 import static org.openhab.binding.xsense.internal.XSenseBindingConstants.*;
 
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.BeforeEach;
@@ -108,6 +110,21 @@ public class XSenseCommandTest {
         // Only the accepted command is followed by a refresh
         verify(homeHandler, timeout(TIMEOUT_MS)).requestRefresh();
         verify(accountHandler).setStationSafeMode(house, "SN1", XSenseSafeMode.HOME);
+    }
+
+    @Test
+    public void safeModeCommandsAreSentInTheOrderReceived() throws Exception {
+        CountDownLatch release = new CountDownLatch(1);
+        doAnswer(invocation -> release.await(TIMEOUT_MS, TimeUnit.MILLISECONDS)).when(accountHandler)
+                .setStationSafeMode(house, "SN1", XSenseSafeMode.DISARMED);
+
+        stationHandler.handleCommand(SAFE_MODE, new StringType("Disarmed"));
+        stationHandler.handleCommand(SAFE_MODE, new StringType("Away"));
+        verify(accountHandler, timeout(TIMEOUT_MS)).setStationSafeMode(house, "SN1", XSenseSafeMode.DISARMED);
+        verify(accountHandler, never()).setStationSafeMode(house, "SN1", XSenseSafeMode.AWAY);
+        release.countDown();
+
+        verify(accountHandler, timeout(TIMEOUT_MS)).setStationSafeMode(house, "SN1", XSenseSafeMode.AWAY);
     }
 
     @Test
