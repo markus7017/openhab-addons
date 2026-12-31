@@ -26,8 +26,8 @@ Bridge xsense:account   (email, password)        — cloud session, owns the API
 Data flows one way, top to bottom: the account handler polls the cloud, builds an inventory
 snapshot, and calls `updateFromInventory(...)` on each home handler, which does the same for its
 stations, which do the same for their sensors. Every handler's `updateFromInventory` is the single
-place that applies inventory data to that thing — the planned live-update (MQTT/WSS) phase is
-expected to reuse the same entry points rather than adding a parallel path.
+place that applies inventory data to that thing — the live updates (MQTT/WSS) reuse the same entry
+points rather than adding a parallel path.
 
 ## Cloud Connection Design
 
@@ -41,7 +41,7 @@ The parts of the cloud interface:
 1. **Cognito SRP** turns email and password into access, id and refresh tokens.
 1. **REST gateway** (`https://api.x-sense-iot.com/app`) provides the inventory and temporary AWS credentials.
 1. **AWS IoT device shadows** (`https://{mqttRegion}.x-sense-iot.com`) provide the live states and accept the arm/disarm and mute commands.
-1. **AWS IoT MQTT over WSS** pushes live states; planned, not implemented yet.
+1. **AWS IoT MQTT over WSS** pushes live states between the polls.
 
 ### Authentication (AWS Cognito, SRP)
 
@@ -88,16 +88,14 @@ There is no synchronous confirmation, so channels are not updated optimistically
 The combined smoke/CO detectors report a single alarm code, so there are no separate smoke and CO alarm channels.
 Temperature and humidity have to be requested from the station first and are not supported yet.
 
-### MQTT over WSS (planned)
+### MQTT over WSS
 
-The X-Sense app receives live updates by subscribing to the shadow topics and to `$aws/events/presence/+/{thingName}` on `wss://{mqttServer}/mqtt`, using a SigV4-presigned URL and the same temporary AWS credentials.
-A listener should call the existing `updateFromInventory()` methods instead of adding a second update path.
+`XSenseLiveConnection` receives live updates by subscribing to the shadow topics and to `$aws/events/presence/+/{thingName}` on `wss://{mqttServer}/mqtt`, using the same temporary AWS credentials.
 
-The MQTT transport of openHAB core can't be used: `MqttBrokerConnection` hardcodes the WebSocket path `/mqtt` without a query string, but the presigned URL carries the signature in its query parameters.
-There are two alternatives:
+The WebSocket handshake is signed with HTTP headers by `XSenseAwsSigV4`.
+The X-Sense app uses a presigned URL instead, but the HiveMQ client encodes the percent signs of the query string again and the cloud rejects the handshake with HTTP 403.
 
-1. Embed the HiveMQ client (`com.hivemq:hivemq-mqtt-client`), whose `MqttWebSocketConfig` supports `serverPath` and `queryString`.
-1. Use the AWS IoT Device SDK (`software.amazon.awssdk.iotdevicesdk:aws-iot-device-sdk` with `aws-crt`) like the `worxlandroid` binding.
+The MQTT transport of openHAB core can't be used, because `MqttBrokerConnection` doesn't support additional headers.
 
 ## Adding a New Sensor Model
 

@@ -286,20 +286,23 @@ public class XSenseApiClient {
     }
 
     /**
-     * Returns the query string of a presigned WebSocket URL for the live connection to the AWS IoT endpoint of a home,
-     * signed with the temporary AWS credentials of the account. It is valid for a few minutes, so it is created again
-     * for every connection attempt.
+     * Returns the HTTP headers that sign the WebSocket handshake of the live connection to the AWS IoT endpoint of a
+     * home with the temporary AWS credentials of the account. They are valid for a few minutes, so they are created
+     * again for every connection attempt.
      *
      * @param mqttRegion AWS IoT region of the home
      * @param host AWS IoT endpoint of the home (mqttServer)
      */
-    public String liveConnectionQuery(String mqttRegion, String host) throws XSenseApiException {
+    public Map<String, String> liveConnectionHeaders(String mqttRegion, String host) throws XSenseApiException {
         if (!REGION_PATTERN.matcher(mqttRegion).matches() || !HOST_PATTERN.matcher(host).matches()) {
             throw new XSenseApiException("Home provides an invalid AWS IoT region or endpoint");
         }
         AwsSession session = getAwsSession();
-        return new XSenseAwsSigV4(mqttRegion, IOT_SERVICE).presignQuery(host, LIVE_PATH, session.accessKeyId,
-                session.secretAccessKey, session.sessionToken, Instant.now());
+        URI uri = URI.create("https://" + host + LIVE_PATH);
+        Map<String, String> headers = new HashMap<>(Map.of("X-Amz-Security-Token", session.sessionToken));
+        headers.putAll(new XSenseAwsSigV4(mqttRegion, IOT_SERVICE).sign("GET", uri, headers, "", session.accessKeyId,
+                session.secretAccessKey, Instant.now()));
+        return headers;
     }
 
     /**

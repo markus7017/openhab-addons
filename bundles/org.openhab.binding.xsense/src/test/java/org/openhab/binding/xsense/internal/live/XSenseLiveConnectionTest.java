@@ -18,6 +18,7 @@ import static org.mockito.Mockito.*;
 
 import java.io.IOException;
 import java.time.Duration;
+import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
@@ -29,6 +30,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.openhab.binding.xsense.internal.api.XSenseApiException;
 
+import com.hivemq.client.mqtt.MqttWebSocketConfig;
 import com.hivemq.client.mqtt.lifecycle.MqttClientConnectedContext;
 import com.hivemq.client.mqtt.lifecycle.MqttClientDisconnectedContext;
 
@@ -69,6 +71,18 @@ public class XSenseLiveConnectionTest {
     }
 
     @Test
+    public void handshakeIsSignedWithHeadersInsteadOfTheQueryString() throws Exception {
+        Map<String, String> headers = Map.of("Authorization", "signature");
+        XSenseLiveConnection signed = new XSenseLiveConnection("host", () -> headers,
+                (topic, payload) -> fail("no message expected"), scheduler);
+
+        MqttWebSocketConfig webSocket = signed.transportConfig().getWebSocketConfig().orElseThrow();
+        assertEquals("mqtt", webSocket.getServerPath());
+        assertEquals("", webSocket.getQueryString());
+        assertEquals(headers, webSocket.getHttpHeaders());
+    }
+
+    @Test
     public void closeCancelsTheScheduledRestart() {
         doReturn(job).when(scheduler).schedule(any(Runnable.class), anyLong(), any());
         connection.start();
@@ -104,7 +118,7 @@ public class XSenseLiveConnectionTest {
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
             }
-            return "query";
+            return Map.of();
         }, (topic, payload) -> fail("no message expected"), scheduler);
         Thread starter = new Thread(slow::start);
         starter.setDaemon(true);
