@@ -61,6 +61,12 @@ public class XSenseShadowRequests {
     private static final MuteDefinition MUTE_MAILBOX = new MuteDefinition("2nd_appmailmute", "appMailMute",
             Map.of("muteType", "1"));
 
+    private static final MuteDefinition MUTE_SMOKE_RF = new MuteDefinition("2nd_appmute", "appMute",
+            Map.of("muteType", "0"));
+    // The app sends muteType 1 only for a CO alarm above 210 ppm by the "0" standard, which is not known here
+    private static final MuteDefinition MUTE_SECOND_GEN = new MuteDefinition("2nd_appmute", "app2ndMute",
+            orderedMap("muteType", "0", "userParam", "source=1"));
+
     // Device model code (Thing.PROPERTY_MODEL_ID) -> mute shadow request. Models without a mute
     // channel (door, motion, keypad, strobe, thermo-hygro) are intentionally not listed here.
     private static final Map<String, MuteDefinition> MUTE_DEFINITIONS = Map.ofEntries( //
@@ -81,7 +87,24 @@ public class XSenseShadowRequests {
             Map.entry("SAL100", MUTE_LISTENER), //
             Map.entry("SDA51", new MuteDefinition("2nd_driveway", "appDriveway", Map.of("mute", "1"))),
             Map.entry("SMA51", MUTE_MAILBOX), //
-            Map.entry("SMA11", MUTE_MAILBOX));
+            Map.entry("SMA11", MUTE_MAILBOX), //
+            Map.entry("SMA0A", MUTE_MAILBOX), //
+            Map.entry("XS0F-PMA", MUTE_SECOND_GEN), //
+            Map.entry("XS0X-MN", MUTE_SECOND_GEN), //
+            Map.entry("SD19-MN", MUTE_SECOND_GEN), //
+            Map.entry("SK0Z-3S", MUTE_SECOND_GEN), //
+            Map.entry("XP0H-MR", MUTE_SECOND_GEN), //
+            Map.entry("XP0P-MR", MUTE_SECOND_GEN), //
+            Map.entry("SC01-MN", MUTE_SECOND_GEN), //
+            Map.entry("SC01-MR", MUTE_SECOND_GEN), //
+            Map.entry("CB0Z-3S", MUTE_SECOND_GEN), //
+            Map.entry("CB0T-3B",
+                    new MuteDefinition("2nd_appmute", "appXp0amrMute",
+                            orderedMap("muteType", "0", "userParam", "source=1"))),
+            Map.entry("XP02S-MR", MUTE_SMOKE_RF), //
+            Map.entry("SD11-MR", MUTE_SMOKE_RF), //
+            Map.entry("XC0C-MR", new MuteDefinition("2nd_appmute", "app2ndMute", Map.of("muteType", "0"))),
+            Map.entry("XC0M-MR", new MuteDefinition("2nd_appmute", "app2ndMute", Map.of("muteType", "0"))));
 
     /**
      * Per-model self test request, written to the named shadow {@code 2nd_selftest_<deviceSn>}: {@code shadow} is the
@@ -116,7 +139,22 @@ public class XSenseShadowRequests {
             Map.entry("SAL100", SELF_TEST_LISTENER), //
             Map.entry("STH51", SELF_TEST_THERMO), //
             Map.entry("STH0A", SELF_TEST_THERMO), //
-            Map.entry("STH0B", SELF_TEST_THERMO));
+            Map.entry("STH0B", SELF_TEST_THERMO), //
+            Map.entry("XS0F-PMA", SELF_TEST_SECOND_GEN), //
+            Map.entry("XS0X-MN", SELF_TEST_SECOND_GEN), //
+            Map.entry("XS0AD-MN", SELF_TEST_SECOND_GEN), //
+            Map.entry("XP02S-MR", SELF_TEST_SECOND_GEN), //
+            Map.entry("SD11-MR", SELF_TEST_SECOND_GEN), //
+            Map.entry("SD19-MN", SELF_TEST_SECOND_GEN), //
+            Map.entry("SK0Z-3S", SELF_TEST_SECOND_GEN), //
+            Map.entry("XC0C-MR", SELF_TEST_SECOND_GEN), //
+            Map.entry("XC0M-MR", SELF_TEST_SECOND_GEN), //
+            Map.entry("XP0H-MR", SELF_TEST_SECOND_GEN), //
+            Map.entry("XP0P-MR", SELF_TEST_SECOND_GEN), //
+            Map.entry("SC01-MN", SELF_TEST_SECOND_GEN), //
+            Map.entry("SC01-MR", SELF_TEST_SECOND_GEN), //
+            Map.entry("CB0T-3B", SELF_TEST_SECOND_GEN), //
+            Map.entry("CB0Z-3S", SELF_TEST_SECOND_GEN));
 
     /**
      * Builds a map with deterministic (insertion-order) iteration, unlike {@code Map.of(...)} whose

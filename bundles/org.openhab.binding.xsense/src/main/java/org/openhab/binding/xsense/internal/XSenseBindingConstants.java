@@ -70,9 +70,24 @@ public class XSenseBindingConstants {
     private static final Map<String, ThingTypeUID> DEVICE_TYPE_TO_THING_TYPE = Map.ofEntries(
             Map.entry("XS01-M", THING_TYPE_SMOKE), //
             Map.entry("XS0B-MR", THING_TYPE_SMOKE), //
+            Map.entry("XS0F-PMA", THING_TYPE_SMOKE), //
+            Map.entry("XS0X-MN", THING_TYPE_SMOKE), //
+            Map.entry("XS0AD-MN", THING_TYPE_SMOKE), //
+            Map.entry("XP02S-MR", THING_TYPE_SMOKE), //
+            Map.entry("SD11-MR", THING_TYPE_SMOKE), //
+            Map.entry("SD19-MN", THING_TYPE_SMOKE), //
+            Map.entry("SK0Z-3S", THING_TYPE_SMOKE), //
             Map.entry("XS0D-MR", THING_TYPE_SMOKE), //
+            Map.entry("XC0C-MR", THING_TYPE_CO), //
+            Map.entry("XC0M-MR", THING_TYPE_CO), //
             Map.entry("XC01-M", THING_TYPE_CO), //
             Map.entry("SC07-MR", THING_TYPE_SMOKECO), //
+            Map.entry("XP0H-MR", THING_TYPE_SMOKECO), //
+            Map.entry("XP0P-MR", THING_TYPE_SMOKECO), //
+            Map.entry("SC01-MN", THING_TYPE_SMOKECO), //
+            Map.entry("SC01-MR", THING_TYPE_SMOKECO), //
+            Map.entry("CB0T-3B", THING_TYPE_SMOKECO), //
+            Map.entry("CB0Z-3S", THING_TYPE_SMOKECO), //
             Map.entry("XP0A-MR", THING_TYPE_SMOKECO), //
             Map.entry("XH02-M", THING_TYPE_HEAT), //
             Map.entry("SWS51", THING_TYPE_WATER), //
@@ -85,11 +100,13 @@ public class XSenseBindingConstants {
             Map.entry("SAL100", THING_TYPE_LISTENER), //
             Map.entry("SDA51", THING_TYPE_DRIVEWAY), //
             Map.entry("SMA51", THING_TYPE_MAILBOX), //
+            Map.entry("SMA0A", THING_TYPE_MAILBOX), //
             Map.entry("SMA11", THING_TYPE_MAILBOX), //
             Map.entry("SDS0A", THING_TYPE_DOOR), //
             Map.entry("SES01", THING_TYPE_DOOR), //
             Map.entry("SMS0A", THING_TYPE_MOTION), //
             Map.entry("SSL51", THING_TYPE_STROBE), //
+            Map.entry("SKP01", THING_TYPE_KEYPAD), //
             Map.entry("SKP0A", THING_TYPE_KEYPAD));
 
     // Device type of the SBS50 base station as reported in the station "category" field

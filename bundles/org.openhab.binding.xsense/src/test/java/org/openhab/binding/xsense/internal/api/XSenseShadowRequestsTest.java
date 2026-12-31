@@ -49,7 +49,11 @@ public class XSenseShadowRequestsTest {
             "XH02-M,2nd_appmute,appXh02mMute,`,\"muteType\":\"1\",\"userParam\":\"source=1\"`",
             "SWS51,2nd_appwater,appWater,`,\"silenceTime\":\"\",\"setType\":\"0\"`",
             "SAL51,2nd_appmute,appListener,`,\"muteType\":\"1\"`", "SDA51,2nd_driveway,appDriveway,`,\"mute\":\"1\"`",
-            "SMA51,2nd_appmailmute,appMailMute,`,\"muteType\":\"1\"`" })
+            "SMA51,2nd_appmailmute,appMailMute,`,\"muteType\":\"1\"`",
+            "SC01-MR,2nd_appmute,app2ndMute,`,\"muteType\":\"0\",\"userParam\":\"source=1\"`",
+            "CB0T-3B,2nd_appmute,appXp0amrMute,`,\"muteType\":\"0\",\"userParam\":\"source=1\"`",
+            "SD11-MR,2nd_appmute,appMute,`,\"muteType\":\"0\"`",
+            "XC0M-MR,2nd_appmute,app2ndMute,`,\"muteType\":\"0\"`" })
     public void muteMatchesAppPayloadVerbatim(String model, String shadowName, String shadow, String extra) {
         assertEquals(
                 new ShadowUpdate(shadowName,
@@ -68,7 +72,8 @@ public class XSenseShadowRequestsTest {
             "SWS51,waterSelfTest,``", //
             "SWS0A,waterSelfTest,`,\"userParam\":\"source=1\"`", //
             "SAL51,listenerSelfTest,``", //
-            "STH51,thSelfTest,``" })
+            "STH51,thSelfTest,``", //
+            "XC0M-MR,app2ndSelfTest,`,\"userParam\":\"source=1\"`" })
     public void selfTestMatchesAppPayloadVerbatim(String model, String shadow, String extra) {
         assertEquals(
                 new ShadowUpdate("2nd_selftest_87654321",
@@ -98,5 +103,7 @@ public class XSenseShadowRequestsTest {
     @Test
     public void muteIsNullForUnsupportedModel() {
         assertNull(XSenseShadowRequests.mute("SDS0A", "12345678", "87654321", "user-abc"));
+        // The app mutes it only after a proximity check
+        assertNull(XSenseShadowRequests.mute("XS0AD-MN", "12345678", "87654321", "user-abc"));
     }
 }
