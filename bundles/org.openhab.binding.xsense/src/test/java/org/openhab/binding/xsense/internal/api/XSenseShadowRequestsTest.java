@@ -40,26 +40,38 @@ public class XSenseShadowRequestsTest {
                 XSenseShadowRequests.appMode(XSenseSafeMode.AWAY, "12345678", "user-abc"));
     }
 
+    private static final String MUTE_TIME = ",\"time\":\"20260101123000\"";
+
     @ParameterizedTest
     @CsvSource(quoteCharacter = '`', value = { //
-            "XS01-M,2nd_appmute,appMute,``", //
-            "XC01-M,2nd_appmute,appCoMute,`,\"muteType\":\"1\"`",
-            "SC07-MR,2nd_appmute,appSc07mrMute,`,\"muteType\":\"1\"`",
-            "XP0A-MR,2nd_appmute,appXp0amrMute,`,\"muteType\":\"1\",\"userParam\":\"source=1\"`",
-            "XH02-M,2nd_appmute,appXh02mMute,`,\"muteType\":\"1\",\"userParam\":\"source=1\"`",
+            "XS01-M,2nd_appmute,appMute,`,\"muteType\":\"0\"`", //
+            "XS0B-MR,2nd_appmute,app2ndMute,`,\"userParam\":\"source=1\",\"muteType\":\"0\"`",
+            "XC01-M,2nd_appmute,appCoMute,`,\"muteType\":\"0\"`",
+            "SC07-MR,2nd_appmute,appSc07mrMute,`,\"userParam\":\"source=1\",\"muteType\":\"0\"`",
+            "XP0A-MR,2nd_appmute,appXp0amrMute,`,\"userParam\":\"source=1\",\"muteType\":\"0\"`",
+            "XH02-M,2nd_appmute,appXh02mMute,`,\"userParam\":\"source=1\",\"muteType\":\"0\"`",
             "SWS51,2nd_appwater,appWater,`,\"silenceTime\":\"\",\"setType\":\"0\"`",
-            "SAL51,2nd_appmute,appListener,`,\"muteType\":\"1\"`", "SDA51,2nd_driveway,appDriveway,`,\"mute\":\"1\"`",
+            "SAL51,2nd_appmute,appListener,`,\"muteType\":\"0\"`", "SDA51,2nd_driveway,appDriveway,`,\"mute\":\"1\"`",
             "SMA51,2nd_appmailmute,appMailMute,`,\"muteType\":\"1\"`",
-            "SC01-MR,2nd_appmute,app2ndMute,`,\"muteType\":\"0\",\"userParam\":\"source=1\"`",
-            "CB0T-3B,2nd_appmute,appXp0amrMute,`,\"muteType\":\"0\",\"userParam\":\"source=1\"`",
+            "SC01-MR,2nd_appmute,app2ndMute,`,\"userParam\":\"source=1\",\"muteType\":\"0\"`",
+            "CB0T-3B,2nd_appmute,appXp0amrMute,`,\"userParam\":\"source=1\",\"muteType\":\"0\"`",
             "SD11-MR,2nd_appmute,appMute,`,\"muteType\":\"0\"`",
-            "XC0M-MR,2nd_appmute,app2ndMute,`,\"muteType\":\"0\"`" })
+            "XC0C-MR,2nd_appmute,app2ndMute,`,\"muteType\":\"0\"`" })
     public void muteMatchesAppPayloadVerbatim(String model, String shadowName, String shadow, String extra) {
         assertEquals(
                 new ShadowUpdate(shadowName,
                         "{\"state\":{\"desired\":{\"deviceSN\":\"87654321\",\"shadow\":\"" + shadow
-                                + "\",\"stationSN\":\"12345678\",\"userId\":\"user-abc\"" + extra + "}}}"),
-                XSenseShadowRequests.mute(model, "12345678", "87654321", "user-abc"));
+                                + "\",\"stationSN\":\"12345678\",\"userId\":\"user-abc\"" + MUTE_TIME + extra + "}}}"),
+                XSenseShadowRequests.mute(model, "12345678", "87654321", "user-abc",
+                        Instant.parse("2026-01-01T12:30:00Z")));
+    }
+
+    @Test
+    public void muteOfXc0mMrHasNoTime() {
+        assertEquals(new ShadowUpdate("2nd_appmute",
+                "{\"state\":{\"desired\":{\"deviceSN\":\"87654321\",\"shadow\":\"app2ndMute\",\"stationSN\":\"12345678\","
+                        + "\"userId\":\"user-abc\",\"muteType\":\"0\"}}}"),
+                XSenseShadowRequests.mute("XC0M-MR", "12345678", "87654321", "user-abc", Instant.EPOCH));
     }
 
     @ParameterizedTest
@@ -102,8 +114,8 @@ public class XSenseShadowRequestsTest {
 
     @Test
     public void muteIsNullForUnsupportedModel() {
-        assertNull(XSenseShadowRequests.mute("SDS0A", "12345678", "87654321", "user-abc"));
+        assertNull(XSenseShadowRequests.mute("SDS0A", "12345678", "87654321", "user-abc", Instant.EPOCH));
         // The app mutes it only after a proximity check
-        assertNull(XSenseShadowRequests.mute("XS0AD-MN", "12345678", "87654321", "user-abc"));
+        assertNull(XSenseShadowRequests.mute("XS0AD-MN", "12345678", "87654321", "user-abc", Instant.EPOCH));
     }
 }

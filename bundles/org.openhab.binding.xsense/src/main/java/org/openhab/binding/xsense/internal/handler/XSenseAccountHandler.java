@@ -368,7 +368,8 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
     public void muteDevice(House house, String stationSn, String deviceModel, String deviceSn)
             throws XSenseApiException {
         XSenseApiClient client = apiClient;
-        ShadowUpdate update = XSenseShadowRequests.mute(deviceModel, stationSn, deviceSn, client.getUserId());
+        ShadowUpdate update = XSenseShadowRequests.mute(deviceModel, stationSn, deviceSn, client.getUserId(),
+                Instant.now());
         if (update == null) {
             throw new XSenseApiException("Device model " + deviceModel + " has no known mute mechanism");
         }
