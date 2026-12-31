@@ -271,7 +271,8 @@ items.getItem("Station_SafeMode").sendCommand("Away");
 
 ### Muting Alarms
 
-Send `ON` to `control#mute` to mute the active alarm of a `smoke`, `co`, `smokeco`, `heat`, `water`, `listener`, `driveway` or `mailbox` thing, or to `control#muteAll` of the `home` thing to mute all of them.
+Send `ON` to `control#mute` to mute the active alarm of a `smoke`, `co`, `smokeco`, `heat`, `water`, `listener`, `driveway` or `mailbox` thing.
+Send `ON` to `control#muteAll` of the `home` thing to mute the alarms of all devices in the home that can be muted, also of those without a thing.
 The SWS0A water leak detector can't be muted remotely, the X-Sense app doesn't offer it either.
 The cloud does not report whether an alarm is muted, so both channels return to `OFF` immediately.
 If the command fails, a warning is logged.

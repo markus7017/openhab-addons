@@ -356,6 +356,41 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
     }
 
     /**
+     * Mutes the active alarms of every device of a home that the app can mute, also of devices without a thing. A
+     * failure only logs a warning and the other devices are still muted.
+     *
+     * @param houseId id of the home
+     */
+    public void muteAll(String houseId) {
+        Inventory snapshot = inventory;
+        House house = snapshot.houses.stream().filter(candidate -> houseId.equals(candidate.houseId)).findFirst()
+                .orElse(null);
+        StationList stationList = snapshot.stationsByHouseId.get(houseId);
+        List<Station> stations = stationList != null ? stationList.stations : null;
+        if (house == null || stations == null) {
+            logger.warn("{}: cannot mute all alarms of home {}, the inventory is not available", logId(), houseId);
+            return;
+        }
+        for (Station station : stations) {
+            List<Device> devices = station.devices;
+            if (!(station.stationSn instanceof String stationSn)
+                    || !XSenseBindingConstants.STATION_TYPE_SBS50.equals(station.category) || devices == null) {
+                continue;
+            }
+            for (Device device : devices) {
+                if (device.deviceSn instanceof String deviceSn && device.deviceType instanceof String deviceType
+                        && XSenseShadowRequests.supportsMute(deviceType)) {
+                    try {
+                        muteDevice(house, stationSn, deviceType, deviceSn);
+                    } catch (XSenseApiException e) {
+                        logger.warn("{}: muting {} failed: {}", logId(), deviceSn, e.getMessage());
+                    }
+                }
+            }
+        }
+    }
+
+    /**
      * Starts the self test of a device, which sounds its alarm briefly, by writing its self test shadow on the parent
      * station's AWS IoT thing like the X-Sense app.
      *

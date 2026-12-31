@@ -16,7 +16,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 import static org.openhab.binding.xsense.internal.XSenseBindingConstants.*;
 
-import java.util.List;
 import java.util.Map;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
@@ -34,7 +33,6 @@ import org.openhab.core.thing.Thing;
 import org.openhab.core.thing.ThingTypeUID;
 import org.openhab.core.thing.ThingUID;
 import org.openhab.core.thing.binding.BridgeHandler;
-import org.openhab.core.thing.binding.ThingHandler;
 import org.openhab.core.thing.binding.ThingHandlerCallback;
 import org.openhab.core.thing.binding.builder.BridgeBuilder;
 import org.openhab.core.thing.binding.builder.ChannelBuilder;
@@ -88,12 +86,6 @@ public class XSenseCommandTest {
         handler.setCallback(callback);
         handler.initialize();
         return handler;
-    }
-
-    private static Thing thing(ThingHandler handler) {
-        Thing thing = mock(Thing.class);
-        when(thing.getHandler()).thenReturn(handler);
-        return thing;
     }
 
     @Test
@@ -152,23 +144,19 @@ public class XSenseCommandTest {
     }
 
     @Test
-    public void muteAllReachesOnlySensorsWithAMuteChannel() throws Exception {
-        ThingHandlerCallback callback = callback(stationHandler);
-        List<Thing> sensors = List.of(thing(sensorHandler(THING_TYPE_DOOR, "D1", "SDS0A", CHANNEL_CONTACT, callback)),
-                thing(sensorHandler(THING_TYPE_SMOKE, "D2", "XS01-M", CHANNEL_MUTE, callback)),
-                thing(sensorHandler(THING_TYPE_WATER, "D3", "SWS51", CHANNEL_MUTE, callback)),
-                thing(sensorHandler(THING_TYPE_WATER, "D4", "SWS0A", CHANNEL_MUTE, callback)));
-        doReturn(sensors).when(station).getThings();
-        Bridge home = spy(BridgeBuilder.create(THING_TYPE_HOME, HOME_UID).build());
-        List<Thing> stations = List.of(thing(stationHandler));
-        doReturn(stations).when(home).getThings();
+    public void muteAllIsSentForTheHomeAndTheSwitchReturnsToOff() throws Exception {
+        Bridge home = BridgeBuilder.create(THING_TYPE_HOME, HOME_UID)
+                .withBridge(new ThingUID(BINDING_ID, "account", "a1"))
+                .withConfiguration(new Configuration(Map.of(CONFIG_HOUSE_ID, "h1"))).build();
         XSenseHomeHandler handler = new XSenseHomeHandler(home);
-        handler.setCallback(mock(ThingHandlerCallback.class));
+        ThingHandlerCallback callback = callback(accountHandler);
+        handler.setCallback(callback);
+        handler.initialize();
+        ChannelUID muteAll = new ChannelUID(HOME_UID, CHANNEL_MUTE_ALL);
 
-        handler.handleCommand(new ChannelUID(HOME_UID, CHANNEL_MUTE_ALL), OnOffType.ON);
+        handler.handleCommand(muteAll, OnOffType.ON);
 
-        verify(accountHandler, timeout(TIMEOUT_MS)).muteDevice(house, "SN1", "SWS51", "D3");
-        verify(accountHandler, timeout(TIMEOUT_MS)).muteDevice(house, "SN1", "XS01-M", "D2");
-        verify(accountHandler, times(2)).muteDevice(any(), any(), any(), any());
+        verify(callback).stateUpdated(muteAll, OnOffType.OFF);
+        verify(accountHandler, timeout(TIMEOUT_MS)).muteAll("h1");
     }
 }

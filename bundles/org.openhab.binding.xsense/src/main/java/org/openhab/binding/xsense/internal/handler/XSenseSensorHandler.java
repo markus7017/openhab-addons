@@ -23,7 +23,6 @@ import java.util.function.Function;
 import org.eclipse.jdt.annotation.NonNull;
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
-import org.openhab.binding.xsense.internal.api.XSenseShadowRequests;
 import org.openhab.binding.xsense.internal.api.dto.XSenseApiDto.Device;
 import org.openhab.binding.xsense.internal.api.dto.XSenseDeviceState;
 import org.openhab.binding.xsense.internal.config.XSenseDeviceConfiguration;
@@ -188,17 +187,6 @@ public class XSenseSensorHandler extends BaseThingHandler {
             stationHandler.muteDevice(config.deviceSn, getThing().getProperties().get(Thing.PROPERTY_MODEL_ID));
         } else {
             logger.warn("xsense-{}: cannot mute, station not available", config.deviceSn);
-        }
-    }
-
-    /**
-     * Mutes this device if it has a mute channel and its model can be muted, used by the home-level mute-all cascade.
-     * Other devices (e.g. door, motion, keypad, thermo-hygro, SWS0A) are silently skipped.
-     */
-    void muteIfSupported() {
-        if (getThing().getChannel(CHANNEL_MUTE) != null
-                && XSenseShadowRequests.supportsMute(getThing().getProperties().get(Thing.PROPERTY_MODEL_ID))) {
-            sendMute();
         }
     }
 
