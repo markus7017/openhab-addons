@@ -130,7 +130,7 @@ binding.xsense:mqttPassword=secret
 | xsense:co          | Thing  | Carbon monoxide detector (e.g. XC01-M)             |
 | xsense:smokeco     | Thing  | Combined smoke/CO detector (e.g. SC07-MR, XP0A-MR) |
 | xsense:heat        | Thing  | Heat detector (e.g. XH02-M)                        |
-| xsense:water       | Thing  | Water leak detector (e.g. SWS51, SWS54)            |
+| xsense:water       | Thing  | Water leak detector (e.g. SWS51, SWS54, SWS0A)     |
 | xsense:thermohygro | Thing  | Thermo-hygrometer (e.g. STH51, STH0A, STH0B)       |
 | xsense:listener    | Thing  | Alarm listener (SAL51, SAL100)                     |
 | xsense:driveway    | Thing  | Driveway alarm (SDA51)                             |
@@ -295,6 +295,7 @@ items.getItem("Station_SafeMode").sendCommand("Away");
 ### Muting Alarms
 
 Send `ON` to `control#mute` to mute the active alarm of a `smoke`, `co`, `smokeco`, `heat`, `water`, `listener`, `driveway` or `mailbox` thing, or to `control#muteAll` of the `home` thing to mute all of them.
+The SWS0A water leak detector can't be muted remotely, the X-Sense app doesn't offer it either.
 The cloud does not report whether an alarm is muted, so both channels return to `OFF` immediately.
 If the command fails, a warning is logged.
 

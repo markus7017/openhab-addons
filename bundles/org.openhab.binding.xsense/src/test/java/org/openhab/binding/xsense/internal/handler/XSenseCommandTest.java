@@ -156,7 +156,8 @@ public class XSenseCommandTest {
         ThingHandlerCallback callback = callback(stationHandler);
         List<Thing> sensors = List.of(thing(sensorHandler(THING_TYPE_DOOR, "D1", "SDS0A", CHANNEL_CONTACT, callback)),
                 thing(sensorHandler(THING_TYPE_SMOKE, "D2", "XS01-M", CHANNEL_MUTE, callback)),
-                thing(sensorHandler(THING_TYPE_WATER, "D3", "SWS51", CHANNEL_MUTE, callback)));
+                thing(sensorHandler(THING_TYPE_WATER, "D3", "SWS51", CHANNEL_MUTE, callback)),
+                thing(sensorHandler(THING_TYPE_WATER, "D4", "SWS0A", CHANNEL_MUTE, callback)));
         doReturn(sensors).when(station).getThings();
         Bridge home = spy(BridgeBuilder.create(THING_TYPE_HOME, HOME_UID).build());
         List<Thing> stations = List.of(thing(stationHandler));

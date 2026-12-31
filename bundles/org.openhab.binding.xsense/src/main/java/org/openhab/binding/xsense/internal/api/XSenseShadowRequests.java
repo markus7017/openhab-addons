@@ -160,6 +160,13 @@ public class XSenseShadowRequests {
     }
 
     /**
+     * Returns whether the app can mute an alarm of the given device model.
+     */
+    public static boolean supportsMute(@Nullable String deviceModel) {
+        return deviceModel != null && MUTE_DEFINITIONS.containsKey(deviceModel);
+    }
+
+    /**
      * Builds the mute request for the given device model, matching the app payload:
      * {@code {"state":{"desired":{"deviceSN":…,"shadow":…,"stationSN":…,"userId":…,…model-specific}}}}.
      *

@@ -77,6 +77,7 @@ public class XSenseBindingConstants {
             Map.entry("XH02-M", THING_TYPE_HEAT), //
             Map.entry("SWS51", THING_TYPE_WATER), //
             Map.entry("SWS54", THING_TYPE_WATER), //
+            Map.entry("SWS0A", THING_TYPE_WATER), //
             Map.entry("STH51", THING_TYPE_THERMOHYGRO), //
             Map.entry("STH0A", THING_TYPE_THERMOHYGRO), //
             Map.entry("STH0B", THING_TYPE_THERMOHYGRO), //
