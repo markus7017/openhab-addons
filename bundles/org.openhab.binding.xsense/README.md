@@ -119,23 +119,23 @@ binding.xsense:mqttPassword=secret
 
 ## Supported Things
 
-| Thing Type UID  | Type   | Description                                        |
-|-----------------|--------|----------------------------------------------------|
-| xsense:account  | Bridge | Represents your X-Sense account (cloud connection) |
-| xsense:home     | Bridge | A home (house) registered in the account           |
-| xsense:station  | Bridge | X-Sense SBS50 Base Station                         |
-| xsense:smoke    | Thing  | Smoke detector (e.g. XS01-M, XS0B-MR, XS0D-MR)     |
-| xsense:co       | Thing  | Carbon monoxide detector (e.g. XC01-M)             |
-| xsense:smokeco  | Thing  | Combined smoke/CO detector (e.g. SC07-MR, XP0A-MR) |
-| xsense:heat     | Thing  | Heat detector (e.g. XH02-M)                        |
-| xsense:water    | Thing  | Water leak detector (e.g. SWS51, SWS54, SWS0A)     |
-| xsense:listener | Thing  | Alarm listener (SAL51, SAL100)                     |
-| xsense:driveway | Thing  | Driveway alarm (SDA51)                             |
-| xsense:mailbox  | Thing  | Mailbox alarm (SMA51, SMA11)                       |
-| xsense:door     | Thing  | Door/window sensor (SDS0A, SES01)                  |
-| xsense:motion   | Thing  | Motion sensor (SMS0A)                              |
-| xsense:strobe   | Thing  | Strobe light (SSL51)                               |
-| xsense:keypad   | Thing  | Security keypad (SKP0A)                            |
+| Thing Type UID  | Type   | Description                                                                |
+|-----------------|--------|----------------------------------------------------------------------------|
+| xsense:account  | Bridge | Represents your X-Sense account (cloud connection)                         |
+| xsense:home     | Bridge | A home (house) registered in the account                                   |
+| xsense:station  | Bridge | X-Sense SBS50 Base Station                                                 |
+| xsense:smoke    | Thing  | Smoke detector (e.g. XS01-M, XS0B-MR, XS0D-MR, XS0F-PMA, SD11-MR, SD19-MN) |
+| xsense:co       | Thing  | Carbon monoxide detector (e.g. XC01-M, XC0C-MR, XC0M-MR)                   |
+| xsense:smokeco  | Thing  | Combined smoke/CO detector (e.g. SC07-MR, XP0A-MR, SC01-MR, XP0H-MR)       |
+| xsense:heat     | Thing  | Heat detector (e.g. XH02-M)                                                |
+| xsense:water    | Thing  | Water leak detector (e.g. SWS51, SWS54, SWS0A)                             |
+| xsense:listener | Thing  | Alarm listener (SAL51, SAL100)                                             |
+| xsense:driveway | Thing  | Driveway alarm (SDA51)                                                     |
+| xsense:mailbox  | Thing  | Mailbox alarm (SMA51, SMA11, SMA0A)                                        |
+| xsense:door     | Thing  | Door/window sensor (SDS0A, SES01)                                          |
+| xsense:motion   | Thing  | Motion sensor (SMS0A)                                                      |
+| xsense:strobe   | Thing  | Strobe light (SSL51)                                                       |
+| xsense:keypad   | Thing  | Security keypad (SKP0A, SKP01)                                             |
 
 Additional sensor types (thermo-hygrometer) are recognized by the cloud API but not yet exposed as things.
 

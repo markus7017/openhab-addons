@@ -33,7 +33,8 @@ public class XSenseBindingConstantsTest {
     @CsvSource({ "XS01-M,smoke", "XS0B-MR,smoke", "XS0D-MR,smoke", "XC01-M,co", "SC07-MR,smokeco", "XP0A-MR,smokeco",
             "XH02-M,heat", "SWS51,water", "SWS54,water", "SWS0A,water", "SAL51,listener", "SAL100,listener",
             "SDA51,driveway", "SMA51,mailbox", "SMA11,mailbox", "SDS0A,door", "SES01,door", "SMS0A,motion",
-            "SSL51,strobe", "SKP0A,keypad" })
+            "SSL51,strobe", "SKP0A,keypad", "XS0F-PMA,smoke", "SD19-MN,smoke", "XC0M-MR,co", "SC01-MR,smokeco",
+            "CB0Z-3S,smokeco", "SMA0A,mailbox", "SKP01,keypad" })
     public void deviceTypesMapToSensorThingTypes(String deviceType, String thingTypeId) {
         ThingTypeUID thingTypeUID = new ThingTypeUID(BINDING_ID, thingTypeId);
         assertEquals(thingTypeUID, thingTypeForDeviceType(deviceType));
@@ -44,6 +45,8 @@ public class XSenseBindingConstantsTest {
     public void unsupportedDeviceTypeReturnsNull() {
         assertNull(thingTypeForDeviceType(STATION_TYPE_SBS50));
         assertNull(thingTypeForDeviceType("XS01"));
+        // Wi-Fi model, reaches the cloud without a base station
+        assertNull(thingTypeForDeviceType("CB0T-4B"));
         assertNull(thingTypeForDeviceType(""));
     }
 
