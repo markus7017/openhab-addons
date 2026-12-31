@@ -118,6 +118,7 @@ public class XSenseBindingConstants {
     public static final String CHANNEL_CO_PPM = "alarm#coPpm";
     public static final String CHANNEL_CONTACT = "sensor#contact";
     public static final String CHANNEL_MOTION = "sensor#motion";
+    public static final String CHANNEL_ARMED = "sensor#armed";
     public static final String CHANNEL_MUTE = "control#mute";
     public static final String CHANNEL_MUTE_ALL = "control#muteAll";
     public static final String CHANNEL_SAFE_MODE = "security#safeMode";

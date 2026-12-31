@@ -40,10 +40,11 @@ import com.google.gson.JsonPrimitive;
  */
 @NonNullByDefault
 public record XSenseDeviceState(@Nullable Boolean online, @Nullable Boolean alarm, @Nullable Integer battery,
-        @Nullable Integer signal, @Nullable Integer coPpm, @Nullable Boolean open, @Nullable Boolean motion) {
+        @Nullable Integer signal, @Nullable Integer coPpm, @Nullable Boolean open, @Nullable Boolean motion,
+        @Nullable Boolean armed) {
 
     public static final int MAX_LEVEL = 3;
-    public static final XSenseDeviceState EMPTY = new XSenseDeviceState(null, null, null, null, null, null, null);
+    public static final XSenseDeviceState EMPTY = new XSenseDeviceState(null, null, null, null, null, null, null, null);
 
     /**
      * Decodes the record of one sensor. The values are located in the record itself or in its nested status object.
@@ -58,7 +59,7 @@ public record XSenseDeviceState(@Nullable Boolean online, @Nullable Boolean alar
         return new XSenseDeviceState(merge(flag(values.get("online")), flag(values.get("onLine")), Boolean::logicalAnd),
                 alarm != null ? alarm : alarm(values.get("isAlarm")), number(values.get("batInfo"), MAX_LEVEL),
                 number(values.get("rfLevel"), MAX_LEVEL), number(values.get("coPpm"), Integer.MAX_VALUE), open(values),
-                flag(values.get("isMoved")));
+                flag(values.get("isMoved")), flag(values.get("isArmed")));
     }
 
     /**
@@ -69,7 +70,8 @@ public record XSenseDeviceState(@Nullable Boolean online, @Nullable Boolean alar
         return new XSenseDeviceState(merge(online, other.online, Boolean::logicalAnd),
                 merge(alarm, other.alarm, Boolean::logicalOr), merge(battery, other.battery, Math::min),
                 merge(signal, other.signal, Math::min), merge(coPpm, other.coPpm, Math::max),
-                merge(open, other.open, Boolean::logicalOr), merge(motion, other.motion, Boolean::logicalOr));
+                merge(open, other.open, Boolean::logicalOr), merge(motion, other.motion, Boolean::logicalOr),
+                merge(armed, other.armed, Boolean::logicalOr));
     }
 
     private static <T> @Nullable T merge(@Nullable T a, @Nullable T b, BinaryOperator<T> resolver) {
