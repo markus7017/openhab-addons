@@ -36,8 +36,18 @@ public class XSenseDeviceStateTest {
 
     @Test
     public void valuesAreReadFromTheRecordAndItsStatusObject() {
-        assertEquals(new XSenseDeviceState(true, false, 3, 2, 12, null, null), state("""
+        assertEquals(new XSenseDeviceState(true, false, 3, 2, 12, null, null, null), state("""
                 {"online":"1","batInfo":"3","rfLevel":2,"status":{"alarmStatus":"0","coPpm":"12"}}
+                """));
+    }
+
+    @Test
+    public void securityAccessoriesReportTheirAlarmAndArmedState() {
+        assertEquals(new XSenseDeviceState(null, true, 2, 1, null, null, null, null), state("""
+                {"isAlarm":"1","batInfo":"2","rfLevel":"1"}
+                """));
+        assertEquals(new XSenseDeviceState(null, null, null, null, null, null, null, true), state("""
+                {"isArmed":"1"}
                 """));
     }
 
@@ -80,18 +90,18 @@ public class XSenseDeviceStateTest {
 
     @Test
     public void mergeCompletesMissingValues() {
-        XSenseDeviceState a = new XSenseDeviceState(true, null, 3, null, 5, null, false);
-        XSenseDeviceState b = new XSenseDeviceState(null, false, 3, 1, null, true, null);
-        XSenseDeviceState merged = new XSenseDeviceState(true, false, 3, 1, 5, true, false);
+        XSenseDeviceState a = new XSenseDeviceState(true, null, 3, null, 5, null, false, null);
+        XSenseDeviceState b = new XSenseDeviceState(null, false, 3, 1, null, true, null, false);
+        XSenseDeviceState merged = new XSenseDeviceState(true, false, 3, 1, 5, true, false, false);
         assertEquals(merged, a.merge(b));
         assertEquals(merged, b.merge(a));
     }
 
     @Test
     public void mergeKeepsTheMoreCriticalValue() {
-        XSenseDeviceState a = new XSenseDeviceState(true, true, 3, 1, 0, false, true);
-        XSenseDeviceState b = new XSenseDeviceState(false, false, 1, 2, 80, true, false);
-        XSenseDeviceState merged = new XSenseDeviceState(false, true, 1, 1, 80, true, true);
+        XSenseDeviceState a = new XSenseDeviceState(true, true, 3, 1, 0, false, true, true);
+        XSenseDeviceState b = new XSenseDeviceState(false, false, 1, 2, 80, true, false, false);
+        XSenseDeviceState merged = new XSenseDeviceState(false, true, 1, 1, 80, true, true, true);
         assertEquals(merged, a.merge(b));
         assertEquals(merged, b.merge(a));
     }

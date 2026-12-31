@@ -81,6 +81,38 @@
 		</channels>
 	</channel-group-type>
 
+	<channel-group-type id="alarm-listener">
+		<label>Alarm</label>
+		<description>Alarm state of the alarm listener.</description>
+		<channels>
+			<channel id="alarm" typeId="listener-alarm"/>
+		</channels>
+	</channel-group-type>
+
+	<channel-group-type id="alarm-driveway">
+		<label>Alarm</label>
+		<description>Alarm state of the driveway alarm.</description>
+		<channels>
+			<channel id="alarm" typeId="driveway-alarm"/>
+		</channels>
+	</channel-group-type>
+
+	<channel-group-type id="alarm-mailbox">
+		<label>Alarm</label>
+		<description>Alarm state of the mailbox alarm.</description>
+		<channels>
+			<channel id="alarm" typeId="mailbox-alarm"/>
+		</channels>
+	</channel-group-type>
+
+	<channel-group-type id="sensor-keypad">
+		<label>Sensor</label>
+		<description>State reported by the security keypad.</description>
+		<channels>
+			<channel id="armed" typeId="keypad-armed"/>
+		</channels>
+	</channel-group-type>
+
 	<!-- Channel Types -->
 	<channel-type id="path" advanced="true">
 		<item-type>String</item-type>
@@ -181,6 +213,53 @@
 		<tags>
 			<point>Status</point>
 			<property>OpenState</property>
+		</tags>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="listener-alarm">
+		<item-type>Switch</item-type>
+		<label>Alarm Heard</label>
+		<description>Indicates whether the listener hears the alarm sound of another smoke or CO alarm.</description>
+		<category>Alarm</category>
+		<tags>
+			<point>Alarm</point>
+		</tags>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="driveway-alarm">
+		<item-type>Switch</item-type>
+		<label>Driveway Alarm</label>
+		<description>Indicates whether the driveway alarm reports a detection.</description>
+		<category>Alarm</category>
+		<tags>
+			<point>Alarm</point>
+			<property>Presence</property>
+		</tags>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="mailbox-alarm">
+		<item-type>Switch</item-type>
+		<label>Mailbox Alarm</label>
+		<description>Indicates whether the mailbox alarm reports that the mailbox was opened.</description>
+		<category>Alarm</category>
+		<tags>
+			<point>Alarm</point>
+			<property>Opening</property>
+		</tags>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="keypad-armed">
+		<item-type>Switch</item-type>
+		<label>Armed</label>
+		<description>Indicates whether the keypad reports the security system as armed.</description>
+		<category>Lock</category>
+		<tags>
+			<point>Status</point>
+			<property>Mode</property>
 		</tags>
 		<state readOnly="true"/>
 	</channel-type>

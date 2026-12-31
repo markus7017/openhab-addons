@@ -7,7 +7,7 @@ Sensors are connected through the X-Sense SBS50 Base Station, which links the ba
 
 The binding polls the X-Sense cloud over HTTPS, using the credentials of your X-Sense account, for the device inventory: homes, base stations and sensors with their names, models, rooms and the online state of the base stations.
 With every poll it also reads the state that each base station reports for its sensors: smoke/CO/heat/water alarm, CO level, door/motion state, battery and signal strength.
-The states of the alarm listeners, driveway and mailbox alarms, strobe lights and keypads are not supported yet.
+Temperature and humidity and switching strobe lights are not supported yet.
 
 **Alarms are polled, not pushed.**
 An alarm is visible in openHAB only after the next poll, by default after up to 5 minutes, and only while the internet connection and the X-Sense cloud are available.
@@ -148,14 +148,14 @@ Unsupported device models are logged on debug level, please report them so suppo
 
 ## Thing Configuration
 
-| Thing            | Name            | Type    | Description                                                   | Default         | Required | Advanced |
-|------------------|-----------------|---------|---------------------------------------------------------------|-----------------|----------|----------|
-| `account`        | email           | text    | Email address of your X-Sense account                         | N/A             | yes      | no       |
-| `account`        | password        | text    | Password of your X-Sense account                              | N/A             | yes      | no       |
-| `account`        | refreshInterval | integer | Interval in seconds for polling the device inventory (min 30) | binding default | no       | yes      |
-| `home`           | houseId         | text    | Identifier of the home in the X-Sense cloud                   | N/A             | yes      | no       |
-| `station`        | stationSn       | text    | Serial number of the base station                             | N/A             | yes      | no       |
-| all sensors      | deviceSn        | text    | Serial number of the sensor                                   | N/A             | yes      | no       |
+| Thing       | Name            | Type    | Description                                                   | Default         | Required | Advanced |
+|-------------|-----------------|---------|---------------------------------------------------------------|-----------------|----------|----------|
+| `account`   | email           | text    | Email address of your X-Sense account                         | N/A             | yes      | no       |
+| `account`   | password        | text    | Password of your X-Sense account                              | N/A             | yes      | no       |
+| `account`   | refreshInterval | integer | Interval in seconds for polling the device inventory (min 30) | binding default | no       | yes      |
+| `home`      | houseId         | text    | Identifier of the home in the X-Sense cloud                   | N/A             | yes      | no       |
+| `station`   | stationSn       | text    | Serial number of the base station                             | N/A             | yes      | no       |
+| all sensors | deviceSn        | text    | Serial number of the sensor                                   | N/A             | yes      | no       |
 
 ### Full Example (`.things` file)
 
@@ -192,21 +192,24 @@ Example value of a sensor's `info#path` channel:
 The `account` value is the id of the `account` thing, not the email address.
 The thing status reflects the inventory: a home, base station or sensor that is removed in the X-Sense app goes `OFFLINE (GONE)`, and a base station that lost its cloud connection goes `OFFLINE (COMMUNICATION_ERROR)`.
 
-These channels depend on the thing type, where "sensors with states" are `smoke`, `co`, `smokeco`, `heat`, `water`, `door` and `motion`:
+These channels depend on the thing type, where "sensors with states" are `smoke`, `co`, `smokeco`, `heat`, `water`, `listener`, `driveway`, `mailbox`, `door`, `motion` and `keypad`:
 
-| Channel             | Thing Types         | Type                 | Read/Write | Description                                                              |
-|---------------------|---------------------|----------------------|------------|--------------------------------------------------------------------------|
-| `device#battery`    | sensors with states | Number               | R          | Battery level in percent (the sensors report four steps: 0, 33, 67, 100) |
-| `device#lowBattery` | sensors with states | Switch               | R          | `ON` if the battery is low                                               |
-| `device#signal`     | sensors with states | Number               | R          | RF signal strength between sensor and base station (0-3)                 |
-| `alarm#smoke`       | `smoke`             | Switch               | R          | `ON` during a smoke alarm                                                |
-| `alarm#co`          | `co`                | Switch               | R          | `ON` during a carbon monoxide alarm                                      |
-| `alarm#alarm`       | `smokeco`           | Switch               | R          | `ON` during a smoke or CO alarm, the station does not report which one   |
-| `alarm#coPpm`       | `co`, `smokeco`     | Number:Dimensionless | R          | Carbon monoxide concentration in ppm                                     |
-| `alarm#heat`        | `heat`              | Switch               | R          | `ON` during a heat alarm                                                 |
-| `alarm#water`       | `water`             | Switch               | R          | `ON` while a water leak is detected                                      |
-| `sensor#contact`    | `door`              | Contact              | R          | `OPEN` if the door or window is open                                     |
-| `sensor#motion`     | `motion`            | Switch               | R          | `ON` while motion is detected                                            |
+| Channel             | Thing Types           | Type                 | Read/Write | Description                                                              |
+|---------------------|-----------------------|----------------------|------------|--------------------------------------------------------------------------|
+| `device#battery`    | sensors with states   | Number               | R          | Battery level in percent (the sensors report four steps: 0, 33, 67, 100) |
+| `device#lowBattery` | sensors with states   | Switch               | R          | `ON` if the battery is low                                               |
+| `device#signal`     | sensors with states   | Number               | R          | RF signal strength between sensor and base station (0-3)                 |
+| `alarm#smoke`       | `smoke`               | Switch               | R          | `ON` during a smoke alarm                                                |
+| `alarm#co`          | `co`                  | Switch               | R          | `ON` during a carbon monoxide alarm                                      |
+| `alarm#alarm`       | `smokeco`             | Switch               | R          | `ON` during a smoke or CO alarm, the station does not report which one   |
+| `alarm#alarm`       | `listener`            | Switch               | R          | `ON` while the listener hears the alarm sound of another detector        |
+| `alarm#alarm`       | `driveway`, `mailbox` | Switch               | R          | `ON` while the driveway or mailbox alarm reports a detection             |
+| `alarm#coPpm`       | `co`, `smokeco`       | Number:Dimensionless | R          | Carbon monoxide concentration in ppm                                     |
+| `alarm#heat`        | `heat`                | Switch               | R          | `ON` during a heat alarm                                                 |
+| `alarm#water`       | `water`               | Switch               | R          | `ON` while a water leak is detected                                      |
+| `sensor#contact`    | `door`                | Contact              | R          | `OPEN` if the door or window is open                                     |
+| `sensor#motion`     | `motion`              | Switch               | R          | `ON` while motion is detected                                            |
+| `sensor#armed`      | `keypad`              | Switch               | R          | `ON` if the keypad reports the security system as armed                  |
 
 ### Sensor States
 

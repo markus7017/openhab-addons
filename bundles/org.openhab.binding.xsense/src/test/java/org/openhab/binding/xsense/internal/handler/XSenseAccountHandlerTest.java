@@ -211,7 +211,7 @@ public class XSenseAccountHandlerTest {
 
         assertReached(ThingStatus.ONLINE, ThingStatusDetail.NONE);
         verify(httpClient).newRequest("https://eu-central-1.x-sense-iot.com/things/SBS50st1/shadow?name=2nd_mainpage");
-        assertEquals(new XSenseDeviceState(true, true, null, null, null, null, null), devices().get(0).state);
+        assertEquals(new XSenseDeviceState(true, true, null, null, null, null, null, null), devices().get(0).state);
         assertNull(devices().get(1).state);
     }
 

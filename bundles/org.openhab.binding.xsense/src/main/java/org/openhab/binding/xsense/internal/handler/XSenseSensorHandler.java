@@ -63,19 +63,29 @@ public class XSenseSensorHandler extends BaseThingHandler {
     private static final int LOW_BATTERY_LEVEL = 1;
 
     // Channels updated from the live state; thing types not listed here have none
-    private static final Map<ThingTypeUID, Map<String, Function<XSenseDeviceState, State>>> LIVE_CHANNELS = Map.of(
-            // The smoke alarm is combined with the local one, see XSenseSmokeAlarm
-            THING_TYPE_SMOKE, Map.of(), //
-            THING_TYPE_CO,
-            Map.of(CHANNEL_ALARM_CO, XSenseSensorHandler::alarm, CHANNEL_CO_PPM, XSenseSensorHandler::coPpm),
-            THING_TYPE_SMOKECO,
-            Map.of(CHANNEL_ALARM, XSenseSensorHandler::alarm, CHANNEL_CO_PPM, XSenseSensorHandler::coPpm),
-            THING_TYPE_HEAT, Map.of(CHANNEL_ALARM_HEAT, XSenseSensorHandler::alarm), //
-            THING_TYPE_WATER, Map.of(CHANNEL_ALARM_WATER, XSenseSensorHandler::alarm), //
-            THING_TYPE_DOOR,
-            Map.of(CHANNEL_CONTACT,
-                    state -> toState(state.open(), open -> open ? OpenClosedType.OPEN : OpenClosedType.CLOSED)),
-            THING_TYPE_MOTION, Map.of(CHANNEL_MOTION, state -> toState(state.motion(), OnOffType::from)));
+    private static final Map<ThingTypeUID, Map<String, Function<XSenseDeviceState, State>>> LIVE_CHANNELS = Map
+            .ofEntries(
+                    // The smoke alarm is combined with the local one, see XSenseSmokeAlarm
+                    Map.entry(THING_TYPE_SMOKE, Map.of()),
+                    Map.entry(THING_TYPE_CO,
+                            Map.of(CHANNEL_ALARM_CO, XSenseSensorHandler::alarm, CHANNEL_CO_PPM,
+                                    XSenseSensorHandler::coPpm)),
+                    Map.entry(THING_TYPE_SMOKECO,
+                            Map.of(CHANNEL_ALARM, XSenseSensorHandler::alarm, CHANNEL_CO_PPM,
+                                    XSenseSensorHandler::coPpm)),
+                    Map.entry(THING_TYPE_HEAT, Map.of(CHANNEL_ALARM_HEAT, XSenseSensorHandler::alarm)),
+                    Map.entry(THING_TYPE_WATER, Map.of(CHANNEL_ALARM_WATER, XSenseSensorHandler::alarm)),
+                    Map.entry(THING_TYPE_DOOR,
+                            Map.of(CHANNEL_CONTACT,
+                                    state -> toState(state.open(),
+                                            open -> open ? OpenClosedType.OPEN : OpenClosedType.CLOSED))),
+                    Map.entry(THING_TYPE_MOTION,
+                            Map.of(CHANNEL_MOTION, state -> toState(state.motion(), OnOffType::from))),
+                    Map.entry(THING_TYPE_LISTENER, Map.of(CHANNEL_ALARM, XSenseSensorHandler::alarm)),
+                    Map.entry(THING_TYPE_DRIVEWAY, Map.of(CHANNEL_ALARM, XSenseSensorHandler::alarm)),
+                    Map.entry(THING_TYPE_MAILBOX, Map.of(CHANNEL_ALARM, XSenseSensorHandler::alarm)),
+                    Map.entry(THING_TYPE_KEYPAD,
+                            Map.of(CHANNEL_ARMED, state -> toState(state.armed(), OnOffType::from))));
 
     // Live channels common to all thing types in LIVE_CHANNELS
     private static final Map<String, Function<XSenseDeviceState, State>> DEVICE_CHANNELS = Map.of(CHANNEL_BATTERY,

@@ -34,8 +34,10 @@ import com.google.gson.JsonParser;
 @NonNullByDefault
 public class XSenseStationShadowTest {
 
-    private static final XSenseDeviceState ALARM = new XSenseDeviceState(null, true, null, null, null, null, null);
-    private static final XSenseDeviceState NO_ALARM = new XSenseDeviceState(null, false, null, null, null, null, null);
+    private static final XSenseDeviceState ALARM = new XSenseDeviceState(null, true, null, null, null, null, null,
+            null);
+    private static final XSenseDeviceState NO_ALARM = new XSenseDeviceState(null, false, null, null, null, null, null,
+            null);
     private static final List<Device> DEVICES = List.of(device("sn1", "id1"), device("sn2", "id2"));
 
     private static Device device(String serial, String id) {
