@@ -133,5 +133,7 @@ public class XSenseApiDto {
         public @Nullable String roomId;
         /** Name of the room the device is assigned to in the X-Sense app. */
         public @Nullable String roomName;
+        /** Live state from the shadow of the station, null if none is available. Not part of the inventory response. */
+        public transient @Nullable XSenseDeviceState state;
     }
 }

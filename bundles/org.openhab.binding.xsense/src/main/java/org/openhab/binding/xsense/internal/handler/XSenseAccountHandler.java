@@ -29,12 +29,17 @@ import java.util.function.Supplier;
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.eclipse.jetty.client.HttpClient;
+import org.openhab.binding.xsense.internal.XSenseBindingConstants;
 import org.openhab.binding.xsense.internal.api.XSenseApiClient;
 import org.openhab.binding.xsense.internal.api.XSenseApiException;
 import org.openhab.binding.xsense.internal.api.XSenseDtoUtil;
+import org.openhab.binding.xsense.internal.api.XSenseShadowRequests;
+import org.openhab.binding.xsense.internal.api.XSenseStationShadow;
+import org.openhab.binding.xsense.internal.api.dto.XSenseApiDto.Device;
 import org.openhab.binding.xsense.internal.api.dto.XSenseApiDto.House;
 import org.openhab.binding.xsense.internal.api.dto.XSenseApiDto.Station;
 import org.openhab.binding.xsense.internal.api.dto.XSenseApiDto.StationList;
+import org.openhab.binding.xsense.internal.api.dto.XSenseDeviceState;
 import org.openhab.binding.xsense.internal.config.XSenseAccountConfiguration;
 import org.openhab.binding.xsense.internal.config.XSenseBindingConfiguration;
 import org.openhab.binding.xsense.internal.config.XSenseMqttConfiguration;
@@ -59,6 +64,8 @@ import org.osgi.framework.Bundle;
 import org.osgi.framework.FrameworkUtil;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+
+import com.google.gson.JsonObject;
 
 /**
  * The {@link XSenseAccountHandler} manages the connection to the X-Sense cloud account: it owns the
@@ -428,6 +435,11 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
                     logger.debug("{}: house {}: fetched {} station(s): {}", logId, houseId,
                             stations != null ? stations.size() : 0,
                             stations != null ? stations.stream().map(s -> s.stationSn).toList() : List.of());
+                    if (stations != null) {
+                        for (Station station : stations) {
+                            readDeviceStates(house, station);
+                        }
+                    }
                     newStations.put(houseId, stationList);
                 }
             }
@@ -459,6 +471,37 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
                 updateStatus(ThingStatusDetail.COMMUNICATION_ERROR,
                         "@text/offline.communication-error [\"" + statusArg(e) + "\"]");
             }
+        }
+    }
+
+    /**
+     * Reads the live states of the sensors attached to a station. If that fails, the inventory is still valid and only
+     * the live states are missing, so only an expired session is passed on.
+     */
+    private void readDeviceStates(House house, Station station) throws XSenseApiException {
+        String mqttRegion = house.mqttRegion;
+        String stationSn = station.stationSn;
+        List<Device> devices = station.devices;
+        Integer onLine = station.onLine;
+        if (mqttRegion == null || stationSn == null || devices == null || devices.isEmpty() || onLine == null
+                || onLine != 1 || !XSenseBindingConstants.STATION_TYPE_SBS50.equals(station.category)) {
+            return;
+        }
+        try {
+            JsonObject shadow = apiClient.getStationShadow(mqttRegion,
+                    XSenseShadowRequests.stationThingName(XSenseBindingConstants.STATION_TYPE_SBS50, stationSn),
+                    XSenseStationShadow.SHADOW_NAME_MAIN_PAGE);
+            Map<String, XSenseDeviceState> states = XSenseStationShadow.deviceStates(shadow, devices);
+            for (Device device : devices) {
+                device.state = states.get(device.deviceSn);
+            }
+            logger.debug("{}: station {}: {} of {} device(s) reported a state", logId(), stationSn, states.size(),
+                    devices.size());
+        } catch (XSenseApiException e) {
+            if (e.isAuthenticationFailure()) {
+                throw e;
+            }
+            logger.debug("{}: station {}: reading device states failed: {}", logId(), stationSn, e.getMessage());
         }
     }
 
