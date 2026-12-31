@@ -27,6 +27,7 @@ import org.junit.jupiter.api.Test;
 import org.openhab.binding.xsense.internal.api.dto.XSenseApiDto.Device;
 import org.openhab.binding.xsense.internal.api.dto.XSenseApiDto.Station;
 import org.openhab.binding.xsense.internal.api.dto.XSenseDeviceState;
+import org.openhab.binding.xsense.internal.mqtt.XSenseLocalState;
 import org.openhab.core.config.core.Configuration;
 import org.openhab.core.library.types.DecimalType;
 import org.openhab.core.library.types.OnOffType;
@@ -158,6 +159,32 @@ public class XSenseSensorHandlerTest {
 
         assertUndefined();
         assertStatus(handler, ThingStatus.UNKNOWN, ThingStatusDetail.NONE);
+    }
+
+    @Test
+    public void alarmWithoutOnlineFlagIsShownAfterADisconnectReport() {
+        XSenseSensorHandler handler = handler(THING_TYPE_SMOKE);
+        handler.updateFromInventory(device(DISCONNECTED), PATH);
+
+        handler.updateFromInventory(device(new XSenseDeviceState(null, true, 3, 2, null, null, null, null, null, null)),
+                PATH);
+
+        assertEquals(OnOffType.ON, states.get(CHANNEL_ALARM_SMOKE));
+    }
+
+    @Test
+    public void localOnlineReportOverridesAnOlderCloudDisconnect() {
+        XSenseSensorHandler handler = handler(THING_TYPE_SMOKE);
+        handler.updateFromInventory(device(DISCONNECTED), PATH);
+        handler.updateLocalState(new XSenseLocalState(true, false, 1));
+
+        Device device = device(new XSenseDeviceState(null, false, 3, 2, null, null, null, null, null, null));
+        device.stateTime = 2;
+        handler.updateFromInventory(device, PATH);
+
+        assertEquals(OnOffType.OFF, states.get(CHANNEL_ALARM_SMOKE));
+        assertEquals(new DecimalType(100), states.get(CHANNEL_BATTERY));
+        assertStatus(handler, ThingStatus.ONLINE, ThingStatusDetail.NONE);
     }
 
     @Test

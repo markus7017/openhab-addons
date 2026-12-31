@@ -262,14 +262,22 @@ public class XSenseSensorHandler extends BaseThingHandler {
         if (online != null) {
             disconnected = !online;
         }
-        if (disconnected) {
+        // An alarm is never hidden because of an older disconnect report
+        boolean offline = disconnected && !(online == null && state != null && Boolean.TRUE.equals(state.alarm()));
+        boolean locallyOnline;
+        synchronized (statusLock) {
+            locallyOnline = Boolean.TRUE.equals(localState.online());
+        }
+        if (offline && !locallyOnline) {
             // The station keeps the last values of a disconnected sensor
             clearLiveChannels();
             updateInventoryStatus(ThingStatus.OFFLINE);
             return;
         }
+        // A newer local report that the detector is connected makes the reported values current
         boolean hasLiveChannels = updateLiveChannels(state != null ? state : XSenseDeviceState.EMPTY, time);
-        updateInventoryStatus(state != null || !hasLiveChannels ? ThingStatus.ONLINE : ThingStatus.UNKNOWN);
+        updateInventoryStatus(offline ? ThingStatus.OFFLINE
+                : state != null || !hasLiveChannels ? ThingStatus.ONLINE : ThingStatus.UNKNOWN);
     }
 
     private void clearLiveChannels() {
