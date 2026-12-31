@@ -1,0 +1,231 @@
+/*
+ * Copyright (c) 2010-2026 Contributors to the openHAB project
+ *
+ * See the NOTICE file(s) distributed with this work for additional
+ * information.
+ *
+ * This program and the accompanying materials are made available under the
+ * terms of the Eclipse Public License 2.0 which is available at
+ * http://www.eclipse.org/legal/epl-2.0
+ *
+ * SPDX-License-Identifier: EPL-2.0
+ */
+package org.openhab.binding.xsense.internal.live;
+
+import java.nio.charset.StandardCharsets;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
+
+import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jdt.annotation.Nullable;
+import org.openhab.binding.xsense.internal.api.XSenseApiClient;
+import org.openhab.binding.xsense.internal.api.XSenseApiException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import com.hivemq.client.mqtt.MqttClient;
+import com.hivemq.client.mqtt.MqttClientState;
+import com.hivemq.client.mqtt.MqttClientTransportConfig;
+import com.hivemq.client.mqtt.MqttGlobalPublishFilter;
+import com.hivemq.client.mqtt.datatypes.MqttQos;
+import com.hivemq.client.mqtt.lifecycle.MqttClientConnectedContext;
+import com.hivemq.client.mqtt.lifecycle.MqttClientDisconnectedContext;
+import com.hivemq.client.mqtt.mqtt3.Mqtt3AsyncClient;
+import com.hivemq.client.mqtt.mqtt3.message.publish.Mqtt3Publish;
+
+/**
+ * The {@link XSenseLiveConnection} receives the shadow updates, presence changes and events of one home from the AWS
+ * IoT endpoint of the X-Sense cloud, through MQTT over a WebSocket with a presigned URL like the X-Sense app.
+ *
+ * The core MQTT transport can't be used, because it doesn't support a query string in the WebSocket URL. The URL is
+ * only valid for a few minutes and signing it may need a cloud request, so after a disconnect a new client with a
+ * freshly signed URL is started from the scheduler instead of reconnecting the old one.
+ *
+ * @author Markus Michels - Initial contribution
+ */
+@NonNullByDefault
+public class XSenseLiveConnection {
+
+    /**
+     * Supplies the query string of a freshly presigned URL.
+     */
+    @FunctionalInterface
+    public interface QuerySupplier {
+        String get() throws XSenseApiException;
+    }
+
+    /**
+     * Receives the messages, called on a thread of the MQTT client.
+     */
+    @FunctionalInterface
+    public interface Listener {
+        void messageReceived(String topic, String payload);
+    }
+
+    // The user name the X-Sense app connects with, the password stays empty
+    private static final String USER_NAME = "?SDK=iOS&Version=2.26.5";
+    private static final int PORT = 443;
+    private static final int KEEP_ALIVE_SEC = 60;
+    private static final int MAX_PAYLOAD_BYTES = 64 * 1024;
+    private static final long RECONNECT_DELAY_MIN_SEC = 5;
+    private static final long RECONNECT_DELAY_MAX_SEC = 300;
+
+    private final Logger logger = LoggerFactory.getLogger(XSenseLiveConnection.class);
+    private final String host;
+    private final QuerySupplier query;
+    private final Listener listener;
+    private final ScheduledExecutorService scheduler;
+    private final Object lock = new Object();
+
+    // Guarded by lock
+    private @Nullable Mqtt3AsyncClient client;
+    // Guarded by lock
+    private Set<String> topics = Set.of();
+    // Guarded by lock, failed connections since the last successful one
+    private int failures;
+    // Guarded by lock
+    private @Nullable ScheduledFuture<?> restartJob;
+    private volatile boolean closed;
+
+    public XSenseLiveConnection(String host, QuerySupplier query, Listener listener,
+            ScheduledExecutorService scheduler) {
+        this.host = host;
+        this.query = query;
+        this.listener = listener;
+        this.scheduler = scheduler;
+    }
+
+    public String getHost() {
+        return host;
+    }
+
+    /**
+     * Connects unless a client exists or a new attempt is scheduled already. If the URL can't be signed, the attempt
+     * is repeated later.
+     */
+    public void start() {
+        synchronized (lock) {
+            if (closed || client != null || restartJob != null) {
+                return;
+            }
+            MqttClientTransportConfig transport;
+            try {
+                transport = transportConfig();
+            } catch (XSenseApiException e) {
+                logger.debug("Live updates from {}: cannot sign the connection: {}", host, e.getMessage());
+                scheduleRestart();
+                return;
+            }
+            Mqtt3AsyncClient newClient = MqttClient.builder().useMqttVersion3().identifier(UUID.randomUUID().toString())
+                    .transportConfig(transport).simpleAuth().username(USER_NAME).applySimpleAuth()
+                    .addConnectedListener(this::connected).addDisconnectedListener(this::disconnected).buildAsync();
+            newClient.publishes(MqttGlobalPublishFilter.SUBSCRIBED, this::publishReceived);
+            client = newClient;
+            newClient.connectWith().cleanSession(true).keepAlive(KEEP_ALIVE_SEC).send();
+        }
+    }
+
+    private MqttClientTransportConfig transportConfig() throws XSenseApiException {
+        return MqttClientTransportConfig.builder().serverHost(host).serverPort(PORT).sslWithDefaultConfig()
+                .webSocketConfig().serverPath(XSenseApiClient.LIVE_PATH.substring(1)).queryString(query.get())
+                .applyWebSocketConfig().build();
+    }
+
+    private void connected(MqttClientConnectedContext context) {
+        synchronized (lock) {
+            failures = 0;
+            Mqtt3AsyncClient current = client;
+            if (current != null && !closed) {
+                logger.debug("Live updates from {}: connected, subscribing {} topic(s)", host, topics.size());
+                topics.forEach(topic -> subscribe(current, topic));
+            }
+        }
+    }
+
+    /**
+     * Called on a thread of the MQTT client, also when a connection attempt fails. The client is not reconnected.
+     */
+    private void disconnected(MqttClientDisconnectedContext context) {
+        synchronized (lock) {
+            if (closed) {
+                return;
+            }
+            logger.debug("Live updates from {}: disconnected: {}", host, context.getCause().getMessage());
+            client = null;
+            scheduleRestart();
+        }
+    }
+
+    // Called with lock held
+    private void scheduleRestart() {
+        long delay = Math.min(RECONNECT_DELAY_MAX_SEC, RECONNECT_DELAY_MIN_SEC << Math.min(failures, 6));
+        failures++;
+        restartJob = scheduler.schedule(() -> {
+            synchronized (lock) {
+                restartJob = null;
+            }
+            start();
+        }, delay, TimeUnit.SECONDS);
+    }
+
+    /**
+     * Sets the topics to receive. They are subscribed again after every connect.
+     */
+    public void setTopics(Set<String> newTopics) {
+        synchronized (lock) {
+            Set<String> added = new HashSet<>(newTopics);
+            added.removeAll(topics);
+            Set<String> removed = new HashSet<>(topics);
+            removed.removeAll(newTopics);
+            topics = Set.copyOf(newTopics);
+            Mqtt3AsyncClient current = client;
+            if (current != null && current.getState() == MqttClientState.CONNECTED) {
+                removed.forEach(topic -> current.unsubscribeWith().topicFilter(topic).send());
+                added.forEach(topic -> subscribe(current, topic));
+            }
+        }
+    }
+
+    private void subscribe(Mqtt3AsyncClient current, String topic) {
+        current.subscribeWith().topicFilter(topic).qos(MqttQos.AT_LEAST_ONCE).send().whenComplete((ack, error) -> {
+            if (error != null) {
+                logger.debug("Live updates from {}: subscribing {} failed: {}", host, topic, error.getMessage());
+            }
+        });
+    }
+
+    private void publishReceived(Mqtt3Publish publish) {
+        if (closed) {
+            return;
+        }
+        byte[] payload = publish.getPayloadAsBytes();
+        if (payload.length > MAX_PAYLOAD_BYTES) {
+            logger.debug("Live updates from {}: ignoring a message of {} bytes", host, payload.length);
+            return;
+        }
+        listener.messageReceived(publish.getTopic().toString(), new String(payload, StandardCharsets.UTF_8));
+    }
+
+    /**
+     * Disconnects. No message is passed on afterwards.
+     */
+    public void close() {
+        synchronized (lock) {
+            closed = true;
+            ScheduledFuture<?> job = restartJob;
+            restartJob = null;
+            if (job != null) {
+                job.cancel(false);
+            }
+            Mqtt3AsyncClient current = client;
+            client = null;
+            if (current != null) {
+                current.disconnect();
+            }
+        }
+    }
+}

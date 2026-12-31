@@ -82,6 +82,20 @@ public record XSenseDeviceState(@Nullable Boolean online, @Nullable Boolean alar
                 merge(humidity, other.humidity, (a, b) -> a));
     }
 
+    /**
+     * Applies a newer, possibly partial report: every value it contains replaces the current one.
+     */
+    public XSenseDeviceState update(XSenseDeviceState newer) {
+        return new XSenseDeviceState(newer(online, newer.online), newer(alarm, newer.alarm),
+                newer(battery, newer.battery), newer(signal, newer.signal), newer(coPpm, newer.coPpm),
+                newer(open, newer.open), newer(motion, newer.motion), newer(armed, newer.armed),
+                newer(temperature, newer.temperature), newer(humidity, newer.humidity));
+    }
+
+    private static <T> @Nullable T newer(@Nullable T current, @Nullable T newer) {
+        return newer != null ? newer : current;
+    }
+
     private static <T> @Nullable T merge(@Nullable T a, @Nullable T b, BinaryOperator<T> resolver) {
         if (a == null) {
             return b;

@@ -48,6 +48,8 @@ import org.openhab.binding.xsense.internal.api.dto.XSenseApiDto.Station;
 import org.openhab.binding.xsense.internal.api.dto.XSenseDeviceState;
 import org.openhab.binding.xsense.internal.config.XSenseBindingConfiguration;
 import org.openhab.binding.xsense.internal.config.XSenseMqttConfiguration;
+import org.openhab.binding.xsense.internal.live.XSenseLiveConnection;
+import org.openhab.binding.xsense.internal.live.XSenseLiveConnection.QuerySupplier;
 import org.openhab.binding.xsense.internal.mqtt.XSenseLocalMqttClient;
 import org.openhab.binding.xsense.internal.mqtt.XSenseLocalMqttClient.Detector;
 import org.openhab.binding.xsense.internal.mqtt.XSenseLocalState;
@@ -468,6 +470,114 @@ public class XSenseAccountHandlerTest {
         return accountHandler;
     }
 
+    private final List<XSenseLiveConnection> liveConnections = new ArrayList<>();
+    private final List<XSenseLiveConnection.Listener> liveListeners = new ArrayList<>();
+    private static final String SHADOW_TOPIC = "$aws/things/SBS50st1/shadow/name/2nd_mainpage/update";
+
+    /** Logs in and polls once an account whose home has an AWS IoT endpoint and one base station. */
+    private XSenseAccountHandler accountWithLiveUpdates(boolean liveUpdates) throws Exception {
+        XSenseAccountHandler accountHandler = accountWithDetector("live", "st1", sensor);
+        accountHandler.getThing().getConfiguration().put("liveUpdates", liveUpdates);
+        ContentResponse houses = response(apiResponse(
+                "[{\"houseId\":\"h1\",\"mqttRegion\":\"eu-central-1\",\"mqttServer\":\"a1-ats.iot.eu-central-1.amazonaws.com\"}]"));
+        ContentResponse stations = response(apiResponse("""
+                {"stations":[{"stationSn":"st1","category":"SBS50","onLine":1,"devices":[{"deviceSn":"sn1"}]}]}
+                """));
+        ContentResponse shadow = response("""
+                {"state":{"reported":{"devs":{"sn1":{"online":"1","batInfo":"3","status":{"alarmStatus":"1"}}}}}}
+                """);
+        ContentResponse credentials = response(AWS_CREDENTIALS_OK);
+        when(request.send()).thenReturn(clientInfo, challenge, tokens, houses, stations, credentials, shadow);
+        accountHandler.initialize();
+        executedTask(1).run();
+        pollTask().run();
+        return accountHandler;
+    }
+
+    private static Station station(XSenseAccountHandler accountHandler) {
+        List<Station> stations = Objects
+                .requireNonNull(accountHandler.getInventory().stationsByHouseId().get("h1")).stations;
+        return Objects.requireNonNull(stations).get(0);
+    }
+
+    private static @Nullable XSenseDeviceState state(XSenseAccountHandler accountHandler) {
+        return Objects.requireNonNull(station(accountHandler).devices).get(0).state;
+    }
+
+    @Test
+    public void liveConnectionSubscribesTheHomeAndItsStations() throws Exception {
+        XSenseAccountHandler accountHandler = accountWithLiveUpdates(true);
+
+        assertEquals(1, liveConnections.size());
+        XSenseLiveConnection connection = liveConnections.get(0);
+        verify(connection).setTopics(Set.of("@xsense/events/+/h1", "$aws/things/h1/shadow/name/+/update",
+                "$aws/things/SBS50st1/shadow/name/+/update", "$aws/events/presence/+/SBS50st1"));
+        verify(connection).start();
+
+        accountHandler.dispose();
+        verify(connection).close();
+    }
+
+    @Test
+    public void liveShadowUpdatesChangeOnlyTheReportedValues() throws Exception {
+        XSenseAccountHandler accountHandler = accountWithLiveUpdates(true);
+        assertEquals(new XSenseDeviceState(true, true, 3, null, null, null, null, null, null, null),
+                state(accountHandler));
+
+        accountHandler.applyLiveMessage("h1", SHADOW_TOPIC, """
+                {"state":{"reported":{"devs":{"sn1":{"status":{"alarmStatus":"0"}}}}}}
+                """);
+
+        assertEquals(new XSenseDeviceState(true, false, 3, null, null, null, null, null, null, null),
+                state(accountHandler));
+    }
+
+    @Test
+    public void liveMessagesArePassedToTheSchedulerAndUnknownOnesIgnored() throws Exception {
+        XSenseAccountHandler accountHandler = accountWithLiveUpdates(true);
+        clearInvocations(scheduler);
+
+        liveListeners.get(0).messageReceived(SHADOW_TOPIC, "{}");
+        verify(scheduler).execute(any());
+
+        accountHandler.applyLiveMessage("h1", SHADOW_TOPIC + "/accepted", """
+                {"state":{"reported":{"devs":{"sn1":{"status":{"alarmStatus":"0"}}}}}}
+                """);
+        accountHandler.applyLiveMessage("h1", SHADOW_TOPIC, "no json");
+        XSenseDeviceState state = state(accountHandler);
+        assertNotNull(state);
+        assertEquals(true, state.alarm());
+    }
+
+    @Test
+    public void livePresenceSetsTheStationOnlineState() throws Exception {
+        XSenseAccountHandler accountHandler = accountWithLiveUpdates(true);
+
+        accountHandler.applyLiveMessage("h1", "$aws/events/presence/disconnected/SBS50st1", "{}");
+        assertEquals(0, station(accountHandler).onLine);
+
+        accountHandler.applyLiveMessage("h1", "$aws/events/presence/connected/SBS50st1", "{}");
+        assertEquals(1, station(accountHandler).onLine);
+    }
+
+    @Test
+    public void liveEventsTriggerTheHomeChannel() throws Exception {
+        XSenseAccountHandler accountHandler = accountWithLiveUpdates(true);
+        XSenseHomeHandler home = (XSenseHomeHandler) Objects
+                .requireNonNull(accountHandler.getThing().getThings().get(0).getHandler());
+
+        accountHandler.applyLiveMessage("h1", "@xsense/events/alarm/h1", "{\"type\":\"alarm\"}");
+
+        verify(home).triggerEvent("{\"type\":\"alarm\"}");
+    }
+
+    @Test
+    public void noLiveConnectionWhenDisabled() throws Exception {
+        accountWithLiveUpdates(false);
+
+        assertEquals(List.of(), liveConnections);
+    }
+
     private static XSenseMqttConfiguration broker(String host) {
         return new XSenseMqttConfiguration(host, 0, "", "", false);
     }
@@ -625,6 +735,16 @@ public class XSenseAccountHandlerTest {
                     localListeners.add(listener);
                     localClients.add(client);
                     return client;
+                }
+
+                @Override
+                XSenseLiveConnection createLiveConnection(String host, QuerySupplier query,
+                        XSenseLiveConnection.Listener listener) {
+                    XSenseLiveConnection connection = mock(XSenseLiveConnection.class);
+                    when(connection.getHost()).thenReturn(host);
+                    liveConnections.add(connection);
+                    liveListeners.add(listener);
+                    return connection;
                 }
             };
         }
