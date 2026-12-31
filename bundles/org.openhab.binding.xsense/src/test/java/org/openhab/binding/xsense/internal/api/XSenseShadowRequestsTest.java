@@ -14,6 +14,8 @@ package org.openhab.binding.xsense.internal.api;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import java.time.Instant;
+
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -57,6 +59,33 @@ public class XSenseShadowRequestsTest {
                         "{\"state\":{\"desired\":{\"deviceSN\":\"87654321\",\"shadow\":\"" + shadow
                                 + "\",\"stationSN\":\"12345678\",\"userId\":\"user-abc\"" + extra + "}}}"),
                 XSenseShadowRequests.mute(model, "12345678", "87654321", "user-abc"));
+    }
+
+    @ParameterizedTest
+    @CsvSource(quoteCharacter = '`', value = { //
+            "XS01-M,appSelfTest,`,\"userParam\":\"source=1\"`", //
+            "XS0B-MR,app2ndSelfTest,`,\"userParam\":\"source=1\"`", //
+            "SKP0A,app2ndSelfTest,`,\"userParam\":\"source=1\"`", //
+            "XC01-M,appCoSelfTest,``", //
+            "XH02-M,appXh02mSelfTest,`,\"userParam\":\"source=1\"`", //
+            "SWS51,waterSelfTest,``", //
+            "SWS0A,waterSelfTest,`,\"userParam\":\"source=1\"`", //
+            "SAL51,listenerSelfTest,``", //
+            "STH51,thSelfTest,``", //
+            "XC0M-MR,app2ndSelfTest,`,\"userParam\":\"source=1\"`" })
+    public void selfTestMatchesAppPayloadVerbatim(String model, String shadow, String extra) {
+        assertEquals(
+                new ShadowUpdate("2nd_selftest_87654321",
+                        "{\"state\":{\"desired\":{\"deviceSN\":\"87654321\",\"shadow\":\"" + shadow
+                                + "\",\"stationSN\":\"12345678\",\"userId\":\"user-abc\",\"time\":\"1767225600000\""
+                                + extra + "}}}"),
+                XSenseShadowRequests.selfTest(model, "12345678", "87654321", "user-abc",
+                        Instant.parse("2026-01-01T00:00:00Z")));
+    }
+
+    @Test
+    public void selfTestIsNullForUnsupportedModel() {
+        assertNull(XSenseShadowRequests.selfTest("SDA51", "12345678", "87654321", "user-abc", Instant.EPOCH));
     }
 
     @Test

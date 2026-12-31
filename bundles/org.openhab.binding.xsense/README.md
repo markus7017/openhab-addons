@@ -194,25 +194,26 @@ The thing status reflects the inventory: a home, base station or sensor that is 
 
 These channels depend on the thing type, where "sensors with states" are `smoke`, `co`, `smokeco`, `heat`, `water`, `listener`, `driveway`, `mailbox`, `door`, `motion` and `keypad`:
 
-| Channel             | Thing Types           | Type                 | Read/Write | Description                                                              |
-|---------------------|-----------------------|----------------------|------------|--------------------------------------------------------------------------|
-| `device#battery`    | sensors with states   | Number               | R          | Battery level in percent (the sensors report four steps: 0, 33, 67, 100) |
-| `device#lowBattery` | sensors with states   | Switch               | R          | `ON` if the battery is low                                               |
-| `device#signal`     | sensors with states   | Number               | R          | RF signal strength between sensor and base station (0-3)                 |
-| `alarm#smoke`       | `smoke`               | Switch               | R          | `ON` during a smoke alarm                                                |
-| `alarm#co`          | `co`                  | Switch               | R          | `ON` during a carbon monoxide alarm                                      |
-| `alarm#alarm`       | `smokeco`             | Switch               | R          | `ON` during a smoke or CO alarm, the station does not report which one   |
-| `alarm#alarm`       | `listener`            | Switch               | R          | `ON` while the listener hears the alarm sound of another detector        |
-| `alarm#alarm`       | `driveway`, `mailbox` | Switch               | R          | `ON` while the driveway or mailbox alarm reports a detection             |
-| `alarm#coPpm`       | `co`, `smokeco`       | Number:Dimensionless | R          | Carbon monoxide concentration in ppm                                     |
-| `alarm#heat`        | `heat`                | Switch               | R          | `ON` during a heat alarm                                                 |
-| `alarm#water`       | `water`               | Switch               | R          | `ON` while a water leak is detected                                      |
-| `sensor#contact`    | `door`                | Contact              | R          | `OPEN` if the door or window is open                                     |
-| `sensor#motion`     | `motion`              | Switch               | R          | `ON` while motion is detected                                            |
-| `sensor#armed`      | `keypad`              | Switch               | R          | `ON` if the keypad reports the security system as armed                  |
-| `security#safeMode` | `station`             | String               | R/W        | Security mode, see [Arming and Disarming](#arming-and-disarming)         |
-| `control#mute`      | sensors with an alarm | Switch               | W          | Mutes an active alarm, see [Muting Alarms](#muting-alarms)               |
-| `control#muteAll`   | `home`                | Switch               | W          | Mutes the active alarms of all sensors in the home                       |
+| Channel             | Thing Types                 | Type                 | Read/Write | Description                                                              |
+|---------------------|-----------------------------|----------------------|------------|--------------------------------------------------------------------------|
+| `device#battery`    | sensors with states         | Number               | R          | Battery level in percent (the sensors report four steps: 0, 33, 67, 100) |
+| `device#lowBattery` | sensors with states         | Switch               | R          | `ON` if the battery is low                                               |
+| `device#signal`     | sensors with states         | Number               | R          | RF signal strength between sensor and base station (0-3)                 |
+| `alarm#smoke`       | `smoke`                     | Switch               | R          | `ON` during a smoke alarm                                                |
+| `alarm#co`          | `co`                        | Switch               | R          | `ON` during a carbon monoxide alarm                                      |
+| `alarm#alarm`       | `smokeco`                   | Switch               | R          | `ON` during a smoke or CO alarm, the station does not report which one   |
+| `alarm#alarm`       | `listener`                  | Switch               | R          | `ON` while the listener hears the alarm sound of another detector        |
+| `alarm#alarm`       | `driveway`, `mailbox`       | Switch               | R          | `ON` while the driveway or mailbox alarm reports a detection             |
+| `alarm#coPpm`       | `co`, `smokeco`             | Number:Dimensionless | R          | Carbon monoxide concentration in ppm                                     |
+| `alarm#heat`        | `heat`                      | Switch               | R          | `ON` during a heat alarm                                                 |
+| `alarm#water`       | `water`                     | Switch               | R          | `ON` while a water leak is detected                                      |
+| `sensor#contact`    | `door`                      | Contact              | R          | `OPEN` if the door or window is open                                     |
+| `sensor#motion`     | `motion`                    | Switch               | R          | `ON` while motion is detected                                            |
+| `sensor#armed`      | `keypad`                    | Switch               | R          | `ON` if the keypad reports the security system as armed                  |
+| `security#safeMode` | `station`                   | String               | R/W        | Security mode, see [Arming and Disarming](#arming-and-disarming)         |
+| `control#mute`      | sensors with an alarm       | Switch               | W          | Mutes an active alarm, see [Muting Alarms](#muting-alarms)               |
+| `control#muteAll`   | `home`                      | Switch               | W          | Mutes the active alarms of all sensors in the home                       |
+| `control#selfTest`  | see [Self Test](#self-test) | Switch               | W          | Starts the self test of the device                                       |
 
 ### Sensor States
 
@@ -268,3 +269,12 @@ If the command fails, a warning is logged.
 ```java
 Switch Home_MuteAll "Mute All Alarms" { channel="xsense:home:myaccount:h1a2b3:control#muteAll" }
 ```
+
+### Self Test
+
+Send `ON` to `control#selfTest` to start the self test of a device, as the test button in the X-Sense app does.
+The device sounds its alarm briefly, so warn the people in the house before using it in a rule.
+The channel exists for `smoke`, `co`, `smokeco`, `heat`, `water`, `listener`, `keypad` and `thermohygro` things and returns to `OFF` immediately.
+It is supported for all models of these thing types except the SWS54 water leak detector and the SKP01 keypad; for those a warning is logged.
+The result is shown in the X-Sense app, the cloud does not report it.
+Like muting, the self test has not been verified with all models yet.

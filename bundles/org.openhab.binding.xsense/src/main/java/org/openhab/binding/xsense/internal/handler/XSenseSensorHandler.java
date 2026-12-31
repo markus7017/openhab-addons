@@ -158,6 +158,18 @@ public class XSenseSensorHandler extends BaseThingHandler {
             // Momentary action: there is no cloud readback state, so bounce the switch back to
             // OFF immediately rather than latching it on.
             updateState(channelUID, OnOffType.OFF);
+        } else if (CHANNEL_SELF_TEST.equals(channelUID.getId()) && command == OnOffType.ON) {
+            scheduler.execute(this::sendSelfTest);
+            updateState(channelUID, OnOffType.OFF);
+        }
+    }
+
+    private void sendSelfTest() {
+        Bridge bridge = getBridge();
+        if (bridge != null && bridge.getHandler() instanceof XSenseStationHandler stationHandler) {
+            stationHandler.selfTestDevice(config.deviceSn, getThing().getProperties().get(Thing.PROPERTY_MODEL_ID));
+        } else {
+            logger.warn("xsense-{}: cannot start the self test, station not available", config.deviceSn);
         }
     }
 
