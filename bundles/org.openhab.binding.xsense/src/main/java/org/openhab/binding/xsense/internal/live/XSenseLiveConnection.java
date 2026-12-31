@@ -31,10 +31,12 @@ import com.hivemq.client.mqtt.MqttClient;
 import com.hivemq.client.mqtt.MqttClientState;
 import com.hivemq.client.mqtt.MqttClientTransportConfig;
 import com.hivemq.client.mqtt.MqttGlobalPublishFilter;
+import com.hivemq.client.mqtt.MqttWebSocketConfig;
 import com.hivemq.client.mqtt.datatypes.MqttQos;
 import com.hivemq.client.mqtt.lifecycle.MqttClientConnectedContext;
 import com.hivemq.client.mqtt.lifecycle.MqttClientDisconnectedContext;
 import com.hivemq.client.mqtt.mqtt3.Mqtt3AsyncClient;
+import com.hivemq.client.mqtt.mqtt3.message.auth.Mqtt3SimpleAuth;
 import com.hivemq.client.mqtt.mqtt3.message.publish.Mqtt3Publish;
 
 /**
@@ -120,9 +122,10 @@ public class XSenseLiveConnection {
                 scheduleRestart();
                 return;
             }
+            Mqtt3SimpleAuth auth = Mqtt3SimpleAuth.builder().username(USER_NAME).build();
             Mqtt3AsyncClient newClient = MqttClient.builder().useMqttVersion3().identifier(UUID.randomUUID().toString())
-                    .transportConfig(transport).simpleAuth().username(USER_NAME).applySimpleAuth()
-                    .addConnectedListener(this::connected).addDisconnectedListener(this::disconnected).buildAsync();
+                    .transportConfig(transport).simpleAuth(auth).addConnectedListener(this::connected)
+                    .addDisconnectedListener(this::disconnected).buildAsync();
             newClient.publishes(MqttGlobalPublishFilter.SUBSCRIBED, this::publishReceived);
             client = newClient;
             newClient.connectWith().cleanSession(true).keepAlive(KEEP_ALIVE_SEC).send();
@@ -130,9 +133,10 @@ public class XSenseLiveConnection {
     }
 
     private MqttClientTransportConfig transportConfig() throws XSenseApiException {
+        MqttWebSocketConfig webSocket = MqttWebSocketConfig.builder().serverPath(XSenseApiClient.LIVE_PATH.substring(1))
+                .queryString(query.get()).build();
         return MqttClientTransportConfig.builder().serverHost(host).serverPort(PORT).sslWithDefaultConfig()
-                .webSocketConfig().serverPath(XSenseApiClient.LIVE_PATH.substring(1)).queryString(query.get())
-                .applyWebSocketConfig().build();
+                .webSocketConfig(webSocket).build();
     }
 
     private void connected(MqttClientConnectedContext context) {
