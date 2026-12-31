@@ -128,7 +128,7 @@ binding.xsense:mqttPassword=secret
 | xsense:co       | Thing  | Carbon monoxide detector (e.g. XC01-M)             |
 | xsense:smokeco  | Thing  | Combined smoke/CO detector (e.g. SC07-MR, XP0A-MR) |
 | xsense:heat     | Thing  | Heat detector (e.g. XH02-M)                        |
-| xsense:water    | Thing  | Water leak detector (e.g. SWS51, SWS54)            |
+| xsense:water    | Thing  | Water leak detector (e.g. SWS51, SWS54, SWS0A)     |
 | xsense:listener | Thing  | Alarm listener (SAL51, SAL100)                     |
 | xsense:driveway | Thing  | Driveway alarm (SDA51)                             |
 | xsense:mailbox  | Thing  | Mailbox alarm (SMA51, SMA11)                       |

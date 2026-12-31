@@ -31,9 +31,9 @@ public class XSenseBindingConstantsTest {
 
     @ParameterizedTest
     @CsvSource({ "XS01-M,smoke", "XS0B-MR,smoke", "XS0D-MR,smoke", "XC01-M,co", "SC07-MR,smokeco", "XP0A-MR,smokeco",
-            "XH02-M,heat", "SWS51,water", "SWS54,water", "SAL51,listener", "SAL100,listener", "SDA51,driveway",
-            "SMA51,mailbox", "SMA11,mailbox", "SDS0A,door", "SES01,door", "SMS0A,motion", "SSL51,strobe",
-            "SKP0A,keypad" })
+            "XH02-M,heat", "SWS51,water", "SWS54,water", "SWS0A,water", "SAL51,listener", "SAL100,listener",
+            "SDA51,driveway", "SMA51,mailbox", "SMA11,mailbox", "SDS0A,door", "SES01,door", "SMS0A,motion",
+            "SSL51,strobe", "SKP0A,keypad" })
     public void deviceTypesMapToSensorThingTypes(String deviceType, String thingTypeId) {
         ThingTypeUID thingTypeUID = new ThingTypeUID(BINDING_ID, thingTypeId);
         assertEquals(thingTypeUID, thingTypeForDeviceType(deviceType));
