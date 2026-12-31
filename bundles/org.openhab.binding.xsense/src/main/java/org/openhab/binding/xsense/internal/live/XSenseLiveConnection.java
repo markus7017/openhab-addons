@@ -75,6 +75,9 @@ public class XSenseLiveConnection {
     private static final int MAX_PAYLOAD_BYTES = 64 * 1024;
     private static final long RECONNECT_DELAY_MIN_SEC = 5;
     private static final long RECONNECT_DELAY_MAX_SEC = 300;
+    // AWS IoT accepts a connection and closes it again when a subscription isn't permitted, so only a connection that
+    // lasted this long counts as successful
+    private static final long STABLE_CONNECTION_SEC = 60;
 
     private final Logger logger = LoggerFactory.getLogger(XSenseLiveConnection.class);
     private final String host;
@@ -87,7 +90,11 @@ public class XSenseLiveConnection {
     private @Nullable Mqtt3AsyncClient client;
     // Guarded by lock
     private Set<String> topics = Set.of();
-    // Guarded by lock, failed connections since the last successful one
+    // Guarded by lock, set while the URL is signed
+    private boolean starting;
+    // Guarded by lock, null while not connected
+    private @Nullable Long connectedSince;
+    // Guarded by lock, failed connections since the last stable one
     private int failures;
     // Guarded by lock
     private @Nullable ScheduledFuture<?> restartJob;
@@ -107,18 +114,32 @@ public class XSenseLiveConnection {
 
     /**
      * Connects unless a client exists or a new attempt is scheduled already. If the URL can't be signed, the attempt
-     * is repeated later.
+     * is repeated later. The caller may have to wait for a cloud request, {@link #close()} doesn't.
      */
     public void start() {
         synchronized (lock) {
-            if (closed || client != null || restartJob != null) {
+            if (closed || starting || client != null || restartJob != null) {
                 return;
             }
-            MqttClientTransportConfig transport;
-            try {
-                transport = transportConfig();
-            } catch (XSenseApiException e) {
-                logger.debug("Live updates from {}: cannot sign the connection: {}", host, e.getMessage());
+            starting = true;
+        }
+        MqttClientTransportConfig transport = null;
+        try {
+            transport = transportConfig();
+        } catch (XSenseApiException e) {
+            logger.debug("Live updates from {}: cannot sign the connection: {}", host, e.getMessage());
+        } finally {
+            connect(transport);
+        }
+    }
+
+    private void connect(@Nullable MqttClientTransportConfig transport) {
+        synchronized (lock) {
+            starting = false;
+            if (closed) {
+                return;
+            }
+            if (transport == null) {
                 scheduleRestart();
                 return;
             }
@@ -139,9 +160,9 @@ public class XSenseLiveConnection {
                 .webSocketConfig(webSocket).build();
     }
 
-    private void connected(MqttClientConnectedContext context) {
+    void connected(MqttClientConnectedContext context) {
         synchronized (lock) {
-            failures = 0;
+            connectedSince = System.nanoTime();
             Mqtt3AsyncClient current = client;
             if (current != null && !closed) {
                 logger.debug("Live updates from {}: connected, subscribing {} topic(s)", host, topics.size());
@@ -153,13 +174,18 @@ public class XSenseLiveConnection {
     /**
      * Called on a thread of the MQTT client, also when a connection attempt fails. The client is not reconnected.
      */
-    private void disconnected(MqttClientDisconnectedContext context) {
+    void disconnected(MqttClientDisconnectedContext context) {
         synchronized (lock) {
             if (closed) {
                 return;
             }
             logger.debug("Live updates from {}: disconnected: {}", host, context.getCause().getMessage());
             client = null;
+            Long since = connectedSince;
+            connectedSince = null;
+            if (since != null && System.nanoTime() - since >= TimeUnit.SECONDS.toNanos(STABLE_CONNECTION_SEC)) {
+                failures = 0;
+            }
             scheduleRestart();
         }
     }

@@ -16,6 +16,9 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import java.io.IOException;
+import java.time.Duration;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
@@ -26,8 +29,11 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.openhab.binding.xsense.internal.api.XSenseApiException;
 
+import com.hivemq.client.mqtt.lifecycle.MqttClientConnectedContext;
+import com.hivemq.client.mqtt.lifecycle.MqttClientDisconnectedContext;
+
 /**
- * Tests the restart of the {@link XSenseLiveConnection} when its URL can't be signed, without a broker.
+ * Tests the restart of the {@link XSenseLiveConnection} without a broker.
  *
  * @author Markus Michels - Initial contribution
  */
@@ -72,5 +78,46 @@ public class XSenseLiveConnectionTest {
 
         scheduledRestart(5).run();
         assertEquals(1, signingAttempts.get());
+    }
+
+    @Test
+    public void delayGrowsWhenConnectionsAreClosedSoonAfterConnecting() {
+        doReturn(job).when(scheduler).schedule(any(Runnable.class), anyLong(), any());
+        MqttClientDisconnectedContext context = mock(MqttClientDisconnectedContext.class);
+        when(context.getCause()).thenReturn(new IOException("closed by the server"));
+
+        for (long delay : new long[] { 5, 10, 20 }) {
+            connection.connected(mock(MqttClientConnectedContext.class));
+            connection.disconnected(context);
+            scheduledRestart(delay);
+        }
+    }
+
+    @Test
+    public void closeDoesNotWaitForSigning() throws Exception {
+        CountDownLatch signing = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        XSenseLiveConnection slow = new XSenseLiveConnection("host", () -> {
+            signing.countDown();
+            try {
+                release.await(10, TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            return "query";
+        }, (topic, payload) -> fail("no message expected"), scheduler);
+        Thread starter = new Thread(slow::start);
+        starter.setDaemon(true);
+        starter.start();
+        assertTrue(signing.await(10, TimeUnit.SECONDS));
+
+        try {
+            assertTimeoutPreemptively(Duration.ofSeconds(5), slow::close);
+        } finally {
+            release.countDown();
+        }
+        starter.join(10_000);
+        assertFalse(starter.isAlive());
+        verifyNoInteractions(scheduler);
     }
 }

@@ -518,6 +518,21 @@ public class XSenseAccountHandlerTest {
         return Objects.requireNonNull(station(accountHandler).devices).get(0).state;
     }
 
+    /** Receives a message through the live connection and runs the task that applies it. */
+    private void receiveLive(String topic, String payload) {
+        clearInvocations(scheduler);
+        liveListeners.get(0).messageReceived(topic, payload);
+        executedTask(1).run();
+    }
+
+    private static String alarmUpdate(int alarmStatus) {
+        return "{\"state\":{\"reported\":{\"devs\":{\"sn1\":{\"status\":{\"alarmStatus\":\"" + alarmStatus + "\"}}}}}}";
+    }
+
+    private static XSenseHomeHandler home(XSenseAccountHandler accountHandler) {
+        return (XSenseHomeHandler) Objects.requireNonNull(accountHandler.getThing().getThings().get(0).getHandler());
+    }
+
     @Test
     public void liveConnectionSubscribesTheHomeAndItsStations() throws Exception {
         XSenseAccountHandler accountHandler = accountWithLiveUpdates(true);
@@ -538,7 +553,7 @@ public class XSenseAccountHandlerTest {
         assertEquals(new XSenseDeviceState(true, true, 3, null, null, null, null, null, null, null),
                 state(accountHandler));
 
-        accountHandler.applyLiveMessage("h1", SHADOW_TOPIC, """
+        receiveLive(SHADOW_TOPIC, """
                 {"state":{"reported":{"devs":{"sn1":{"status":{"alarmStatus":"0"}}}}}}
                 """);
 
@@ -547,17 +562,13 @@ public class XSenseAccountHandlerTest {
     }
 
     @Test
-    public void liveMessagesArePassedToTheSchedulerAndUnknownOnesIgnored() throws Exception {
+    public void unknownLiveMessagesAreIgnored() throws Exception {
         XSenseAccountHandler accountHandler = accountWithLiveUpdates(true);
-        clearInvocations(scheduler);
 
-        liveListeners.get(0).messageReceived(SHADOW_TOPIC, "{}");
-        verify(scheduler).execute(any());
-
-        accountHandler.applyLiveMessage("h1", SHADOW_TOPIC + "/accepted", """
+        receiveLive(SHADOW_TOPIC + "/accepted", """
                 {"state":{"reported":{"devs":{"sn1":{"status":{"alarmStatus":"0"}}}}}}
                 """);
-        accountHandler.applyLiveMessage("h1", SHADOW_TOPIC, "no json");
+        receiveLive(SHADOW_TOPIC, "no json");
         XSenseDeviceState state = state(accountHandler);
         assertNotNull(state);
         assertEquals(true, state.alarm());
@@ -567,20 +578,72 @@ public class XSenseAccountHandlerTest {
     public void livePresenceSetsTheStationOnlineState() throws Exception {
         XSenseAccountHandler accountHandler = accountWithLiveUpdates(true);
 
-        accountHandler.applyLiveMessage("h1", "$aws/events/presence/disconnected/SBS50st1", "{}");
+        receiveLive("$aws/events/presence/disconnected/SBS50st1", "{}");
         assertEquals(0, station(accountHandler).onLine);
+        assertNull(state(accountHandler), "the state may be outdated when the station is back");
 
-        accountHandler.applyLiveMessage("h1", "$aws/events/presence/connected/SBS50st1", "{}");
+        receiveLive("$aws/events/presence/connected/SBS50st1", "{}");
         assertEquals(1, station(accountHandler).onLine);
+        assertNull(state(accountHandler));
+        // The task applying the message and the refresh that reads the states again
+        verify(scheduler, times(2)).execute(any());
+    }
+
+    @Test
+    public void liveMessagesAreAppliedInOrderByASingleTask() throws Exception {
+        XSenseAccountHandler accountHandler = accountWithLiveUpdates(true);
+        clearInvocations(scheduler);
+
+        liveListeners.get(0).messageReceived(SHADOW_TOPIC, alarmUpdate(0));
+        long received = System.nanoTime();
+        liveListeners.get(0).messageReceived(SHADOW_TOPIC, alarmUpdate(1));
+        liveListeners.get(0).messageReceived(SHADOW_TOPIC, alarmUpdate(0));
+        long lastReceived = System.nanoTime();
+        executedTask(1).run();
+
+        assertEquals(false, Objects.requireNonNull(state(accountHandler)).alarm());
+        long stateTime = Objects.requireNonNull(station(accountHandler).devices).get(0).stateTime;
+        assertTrue(stateTime - received >= 0 && lastReceived - stateTime >= 0, "the time of receipt counts");
+
+        liveListeners.get(0).messageReceived(SHADOW_TOPIC, alarmUpdate(1));
+        executedTask(2).run();
+        assertEquals(true, Objects.requireNonNull(state(accountHandler)).alarm());
+    }
+
+    @Test
+    public void liveMessagesRequestARefreshWhileTheAccountIsOffline() throws Exception {
+        XSenseAccountHandler accountHandler = accountWithLiveUpdates(true);
+        XSenseHomeHandler home = home(accountHandler);
+        ContentResponse invalid = response("{}");
+        doReturn(invalid).when(request).send();
+        pollTask().run();
+        assertEquals(ThingStatus.OFFLINE, accountHandler.getThing().getStatus());
+        clearInvocations(home);
+
+        receiveLive(SHADOW_TOPIC, alarmUpdate(0));
+
+        verify(home, never()).updateFromInventory(any(), any(), any());
+        verify(scheduler, times(2)).execute(any());
+    }
+
+    @Test
+    public void disposeDropsPendingLiveMessages() throws Exception {
+        XSenseAccountHandler accountHandler = accountWithLiveUpdates(true);
+        clearInvocations(scheduler);
+        liveListeners.get(0).messageReceived(SHADOW_TOPIC, alarmUpdate(0));
+
+        accountHandler.dispose();
+        executedTask(1).run();
+
+        assertEquals(true, Objects.requireNonNull(state(accountHandler)).alarm());
     }
 
     @Test
     public void liveEventsTriggerTheHomeChannel() throws Exception {
         XSenseAccountHandler accountHandler = accountWithLiveUpdates(true);
-        XSenseHomeHandler home = (XSenseHomeHandler) Objects
-                .requireNonNull(accountHandler.getThing().getThings().get(0).getHandler());
+        XSenseHomeHandler home = home(accountHandler);
 
-        accountHandler.applyLiveMessage("h1", "@xsense/events/alarm/h1", "{\"type\":\"alarm\"}");
+        receiveLive("@xsense/events/alarm/h1", "{\"type\":\"alarm\"}");
 
         verify(home).triggerEvent("{\"type\":\"alarm\"}");
     }

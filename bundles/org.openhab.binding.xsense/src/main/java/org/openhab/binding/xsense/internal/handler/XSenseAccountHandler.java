@@ -21,7 +21,9 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Queue;
 import java.util.Set;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -150,6 +152,13 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
     // Live connection per house id
     private final Map<String, XSenseLiveConnection> liveConnections = new HashMap<>();
     private final Object liveLock = new Object();
+    // Messages of the live connections in the order of receipt, applied by a single task, because applying them may
+    // have to wait for a poll
+    private final Queue<LiveMessage> liveMessages = new ConcurrentLinkedQueue<>();
+    private final AtomicBoolean liveMessagesQueued = new AtomicBoolean();
+
+    private record LiveMessage(String houseId, String topic, String payload, long receivedAt) {
+    }
 
     public XSenseAccountHandler(Bridge bridge, HttpClient httpClient,
             Supplier<XSenseBindingConfiguration> bindingConfig, TranslationProvider i18nProvider,
@@ -682,6 +691,7 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
      */
     private void updateLiveConnections() {
         Inventory snapshot = inventory;
+        List<XSenseLiveConnection> current;
         synchronized (liveLock) {
             Set<String> active = new HashSet<>();
             if (config.liveUpdates && !disposed) {
@@ -709,11 +719,10 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
                     }
                     if (connection == null) {
                         connection = createLiveConnection(host, () -> apiClient.liveConnectionQuery(region, host),
-                                (topic, payload) -> scheduler.execute(() -> applyLiveMessage(houseId, topic, payload)));
+                                (topic, payload) -> liveMessageReceived(houseId, topic, payload));
                         liveConnections.put(houseId, connection);
                     }
                     connection.setTopics(XSenseLiveTopics.forHouse(houseId, stationThings));
-                    connection.start();
                     active.add(houseId);
                 }
             }
@@ -724,7 +733,10 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
                 entry.getValue().close();
                 return true;
             });
+            current = List.copyOf(liveConnections.values());
         }
+        // Outside liveLock, because signing the URL may need a cloud request and dispose() must not wait for it
+        current.forEach(XSenseLiveConnection::start);
     }
 
     private void closeLiveConnections() {
@@ -732,6 +744,7 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
             liveConnections.values().forEach(XSenseLiveConnection::close);
             liveConnections.clear();
         }
+        liveMessages.clear();
     }
 
     XSenseLiveConnection createLiveConnection(String host, QuerySupplier query,
@@ -739,43 +752,79 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
         return new XSenseLiveConnection(host, query, listener, scheduler);
     }
 
+    private void liveMessageReceived(String houseId, String topic, String payload) {
+        liveMessages.add(new LiveMessage(houseId, topic, payload, System.nanoTime()));
+        if (liveMessagesQueued.compareAndSet(false, true)) {
+            scheduler.execute(this::applyLiveMessages);
+        }
+    }
+
+    private void applyLiveMessages() {
+        synchronized (workLock) {
+            liveMessagesQueued.set(false);
+            LiveMessage message;
+            while (!disposed && (message = liveMessages.poll()) != null) {
+                applyLiveMessage(message);
+            }
+        }
+    }
+
     /**
      * Applies a message of the live connection of a home to the inventory and passes it to the things: the sensor
      * states of a station shadow update, the presence of a base station, or an event of the home. A shadow update
      * only contains the changed values, so they are applied on top of the known ones.
      */
-    void applyLiveMessage(String houseId, String topic, String payload) {
-        XSenseLiveTopics.Topic parsed = XSenseLiveTopics.parse(topic);
+    private void applyLiveMessage(LiveMessage message) {
+        XSenseLiveTopics.Topic parsed = XSenseLiveTopics.parse(message.topic);
         if (parsed == null) {
             return;
         }
-        synchronized (workLock) {
-            if (disposed) {
-                return;
-            }
-            switch (parsed.kind()) {
-                case EVENT -> triggerHomeEvent(houseId, payload);
-                case PRESENCE -> {
-                    Station station = findStation(houseId, parsed.target());
-                    if (station != null) {
-                        station.onLine = "connected".equals(parsed.detail()) ? 1 : 0;
-                        logger.debug("{}: station {} {} (live)", logId(), station.stationSn, parsed.detail());
-                        notifyHomeHandlers();
-                    }
-                }
-                case SHADOW_UPDATE -> applyShadowUpdate(findStation(houseId, parsed.target()), payload);
-            }
+        switch (parsed.kind()) {
+            case EVENT -> triggerHomeEvent(message.houseId, message.payload);
+            case PRESENCE -> applyPresence(findStation(message.houseId, parsed.target()), parsed.detail());
+            case SHADOW_UPDATE -> applyShadowUpdate(findStation(message.houseId, parsed.target()), message);
         }
     }
 
-    private void applyShadowUpdate(@Nullable Station station, String payload) {
+    /**
+     * The sensor states known before a base station went offline may be outdated when it is back, so they are dropped
+     * and read again.
+     */
+    private void applyPresence(@Nullable Station station, String presence) {
+        if (station == null) {
+            return;
+        }
+        logger.debug("{}: station {} {} (live)", logId(), station.stationSn, presence);
+        boolean connected = "connected".equals(presence);
+        station.onLine = connected ? 1 : 0;
+        if (connected) {
+            requestRefresh();
+        } else if (station.devices instanceof List<Device> devices) {
+            devices.forEach(device -> device.state = null);
+        }
+        notifyLiveChange();
+    }
+
+    /**
+     * Passes a live change to the things. While the last poll failed, the other states are outdated and the things are
+     * offline, so a new poll is requested instead.
+     */
+    private void notifyLiveChange() {
+        if (getThing().getStatus() == ThingStatus.ONLINE) {
+            notifyHomeHandlers();
+        } else {
+            requestRefresh();
+        }
+    }
+
+    private void applyShadowUpdate(@Nullable Station station, LiveMessage message) {
         List<Device> devices = station != null ? station.devices : null;
         if (devices == null) {
             return;
         }
         JsonObject shadow;
         try {
-            shadow = JsonParser.parseString(payload) instanceof JsonObject object ? object : null;
+            shadow = JsonParser.parseString(message.payload) instanceof JsonObject object ? object : null;
         } catch (JsonParseException e) {
             shadow = null;
         }
@@ -787,17 +836,16 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
         if (states.isEmpty()) {
             return;
         }
-        long now = System.nanoTime();
         for (Device device : devices) {
             XSenseDeviceState update = states.get(device.deviceSn);
             if (update != null) {
                 XSenseDeviceState current = device.state;
                 device.state = current != null ? current.update(update) : update;
-                device.stateTime = now;
+                device.stateTime = message.receivedAt;
             }
         }
         logger.debug("{}: {} device state(s) updated (live)", logId(), states.size());
-        notifyHomeHandlers();
+        notifyLiveChange();
     }
 
     private @Nullable Station findStation(String houseId, String thingName) {
