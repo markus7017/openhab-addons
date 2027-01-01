@@ -47,9 +47,12 @@ An SBS50 with firmware 1.7.1 or later can publish the states of its smoke detect
 
    Create the user with `mosquitto_passwd -c /etc/mosquitto/passwd xsense` and restart Mosquitto.
    An existing broker, e.g. the one of the MQTT binding, can be used as well.
+   Omit `-c` then: it creates a new password file and deletes all existing users of the broker.
 1. In the X-Sense app, make sure the base station runs firmware 1.7.1 or later.
-1. In the X-Sense app, open the settings of the base station, choose "Connect to Home Assistant" and enter the broker:
-   its IPv4 address (host names are not accepted), port 1883, user name and password.
+1. In the X-Sense app, open the device settings of the base station and choose "Connect to Home Assistant" (German app: "Mit Home Assistant verbinden").
+   Enter the broker: its IPv4 address (host names are not accepted), port 1883, account (user name) and password.
+   Switch on "MQTT connection" ("MQTT-Verbindung") and press "Save" ("Speichern").
+   "MQTT status" ("MQTT-Status") shows "Connected" ("Verbunden") once the base station reached the broker.
    Repeat this for every base station.
 1. In openHAB, enter the same broker in the `mqtt...` parameters of the [binding configuration](#binding-configuration) (Settings → Add-on Settings → X-Sense Binding), or in `services/xsense.cfg`.
    The binding connects on its own; the MQTT binding and its things are not needed.
@@ -72,19 +75,35 @@ All base stations must publish to this broker, it is used for all `account` thin
 The cloud account is still required, because it provides the devices.
 
 Local alarms are received for all existing `smoke` things, even while the cloud is not reachable or if openHAB was started without it.
-A reported alarm stays `ON` if only the detector loses its connection.
-The local value is not known without a broker connection, while the base station or the detector is not connected, or when the base station has not repeated its report for 35 minutes.
-After a connection to the broker is established or the base station was offline, an alarm is shown immediately.
-"No alarm" and "connected" are only used once the base station has sent them again, which can take 15 minutes, because the broker may have stored them before an alarm.
-Without any reliable value `alarm#smoke` is `UNDEF`.
+Self test results are only reported through the cloud, the base station does not publish them locally.
 
-The cloud is still polled and both sources are combined:
+The binding combines both sources for `alarm#smoke`:
 
-- An alarm reported by the cloud or through MQTT switches `alarm#smoke` to `ON`.
-- While the local value is known, it decides when the alarm is over and whether the detector is connected.
+- An alarm reported by the cloud or through MQTT switches `alarm#smoke` to `ON` immediately.
+- While the local value is current, it decides when the alarm is over and whether the detector is connected.
 - Otherwise the cloud value is used, unless it is older than the last local report.
+- Without any reliable value `alarm#smoke` is `UNDEF`.
+
+The local value is current while the binding is connected to the broker, the base station and the detector are connected, and the base station has repeated its report within the last 35 minutes.
+The base station repeats all states every 15 minutes, counted from the moment it connected to the broker.
+The broker may have stored a report from before an alarm, so after the binding connects to the broker or the base station was offline, a reported alarm is used immediately, but "no alarm" and "connected" only once the base station repeated them, which can take up to 15 minutes.
+A reported alarm stays `ON` if only the detector loses its connection.
 
 All other channels and thing types only use the cloud.
+Their values are `UNDEF` as soon as the cloud can't provide them, see [Sensor States](#sensor-states).
+This is why, e.g., `alarm#co` changes to `UNDEF` while `alarm#smoke` keeps its local value:
+
+| Situation                                | `alarm#smoke`                                                                                      | Other channels | Thing status                      |
+|------------------------------------------|----------------------------------------------------------------------------------------------------|----------------|-----------------------------------|
+| Cloud and broker reachable               | `ON`/`OFF`, combined as above                                                                      | cloud values   | `ONLINE`                          |
+| Cloud not reachable, broker reachable    | local value, `UNDEF` after 35 minutes without a report                                             | `UNDEF`¹       | `OFFLINE` (BRIDGE_OFFLINE)¹       |
+| Broker connection lost                   | cloud value, `UNDEF` if the cloud is not reachable either                                          | cloud values   | unchanged, `account` shows a note |
+| Broker connection restored²              | `ON` immediately, `OFF` after the next report (up to 15 minutes), cloud value or `UNDEF` meanwhile | cloud values   | unchanged                         |
+| Base station not connected to the broker | cloud value once the base station reported `offline` or after 35 minutes, `UNDEF` without cloud    | cloud values   | unchanged                         |
+
+¹ After the next failed poll of the cloud.
+² The binding reconnects 10 seconds after the connection was lost, then every 60 seconds.
+After a restart of the broker the base station reconnects as well and starts a new 15 minute interval.
 
 There is no separate online channel, the thing status shows whether a device is reachable:
 
