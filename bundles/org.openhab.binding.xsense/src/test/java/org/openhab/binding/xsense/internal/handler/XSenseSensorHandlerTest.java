@@ -220,6 +220,39 @@ public class XSenseSensorHandlerTest {
     }
 
     @Test
+    public void localCoStateIsUsedWithoutTheCloud() {
+        XSenseSensorHandler handler = handler(THING_TYPE_CO);
+        handler.updateFromInventory(device(QUIET), PATH);
+        handler.updateLocalState(new XSenseLocalState(true, false, 1, 4.0));
+        assertEquals(OnOffType.OFF, states.get(CHANNEL_ALARM_CO));
+        assertEquals(QuantityType.valueOf("4 ppm"), states.get(CHANNEL_CO_PPM));
+
+        handler.bridgeStatusChanged(ThingStatusInfoBuilder.create(ThingStatus.OFFLINE).build());
+        assertLiveStates(
+                Map.of(CHANNEL_ALARM_CO, OnOffType.OFF, CHANNEL_CO_PPM, QuantityType.valueOf("4 ppm"), CHANNEL_BATTERY,
+                        UnDefType.UNDEF, CHANNEL_LOW_BATTERY, UnDefType.UNDEF, CHANNEL_SIGNAL, UnDefType.UNDEF));
+
+        handler.updateLocalState(new XSenseLocalState(true, true, 2, 95.0));
+        assertEquals(OnOffType.ON, states.get(CHANNEL_ALARM_CO));
+        assertEquals(QuantityType.valueOf("95 ppm"), states.get(CHANNEL_CO_PPM));
+
+        handler.updateLocalState(XSenseLocalState.UNKNOWN);
+        assertEquals(UnDefType.UNDEF, states.get(CHANNEL_ALARM_CO));
+        assertEquals(UnDefType.UNDEF, states.get(CHANNEL_CO_PPM));
+    }
+
+    @Test
+    public void cloudCoLevelIsUsedWithoutALocalOne() {
+        XSenseSensorHandler handler = handler(THING_TYPE_CO);
+        handler.updateLocalState(new XSenseLocalState(true, false, 1, 4.0));
+
+        handler.updateLocalState(new XSenseLocalState(true, false, 1, null));
+        handler.updateFromInventory(device(ALARM), PATH);
+
+        assertEquals(QuantityType.valueOf("80 ppm"), states.get(CHANNEL_CO_PPM));
+    }
+
+    @Test
     public void sensorWithoutLiveChannelsFollowsTheInventory() {
         XSenseSensorHandler handler = handler(THING_TYPE_STROBE);
 

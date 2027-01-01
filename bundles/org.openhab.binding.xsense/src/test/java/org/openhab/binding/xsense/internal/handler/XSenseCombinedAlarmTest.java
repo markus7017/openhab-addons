@@ -20,14 +20,14 @@ import org.junit.jupiter.api.Test;
 import org.openhab.binding.xsense.internal.mqtt.XSenseLocalState;
 
 /**
- * Tests which source decides on the smoke alarm in {@link XSenseSmokeAlarm}.
+ * Tests which source decides on the smoke alarm in {@link XSenseCombinedAlarm}.
  *
  * @author Markus Michels - Initial contribution
  */
 @NonNullByDefault
-public class XSenseSmokeAlarmTest {
+public class XSenseCombinedAlarmTest {
 
-    private final XSenseSmokeAlarm alarm = new XSenseSmokeAlarm();
+    private final XSenseCombinedAlarm alarm = new XSenseCombinedAlarm();
 
     private void local(@Nullable Boolean value, long time) {
         alarm.updateLocal(new XSenseLocalState(value != null ? true : null, value, time));

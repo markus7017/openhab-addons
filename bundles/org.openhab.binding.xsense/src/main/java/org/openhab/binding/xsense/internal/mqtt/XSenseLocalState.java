@@ -16,17 +16,26 @@ import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 
 /**
- * State of a smoke detector as published by its base station to the local MQTT broker. A value is null while it is
- * unknown.
+ * State of a smoke or CO detector as published by its base station to the local MQTT broker. A value is null while it
+ * is unknown.
  *
  * @param online whether the detector is connected to the base station
- * @param smokeAlarm whether the detector reports a smoke alarm
- * @param smokeAlarmTime when that report was received ({@link System#nanoTime()}), meaningless without a value
+ * @param alarm whether the detector reports a smoke or CO alarm, depending on its kind
+ * @param alarmTime when that report was received ({@link System#nanoTime()}), meaningless without a value
+ * @param coPpm the carbon monoxide concentration in ppm, always null for a smoke detector
  *
  * @author Markus Michels - Initial contribution
  */
 @NonNullByDefault
-public record XSenseLocalState(@Nullable Boolean online, @Nullable Boolean smokeAlarm, long smokeAlarmTime) {
+public record XSenseLocalState(@Nullable Boolean online, @Nullable Boolean alarm, long alarmTime,
+        @Nullable Double coPpm) {
 
-    public static final XSenseLocalState UNKNOWN = new XSenseLocalState(null, null, 0);
+    public static final XSenseLocalState UNKNOWN = new XSenseLocalState(null, null, 0, null);
+
+    /**
+     * Creates the state without a CO level.
+     */
+    public XSenseLocalState(@Nullable Boolean online, @Nullable Boolean alarm, long alarmTime) {
+        this(online, alarm, alarmTime, null);
+    }
 }

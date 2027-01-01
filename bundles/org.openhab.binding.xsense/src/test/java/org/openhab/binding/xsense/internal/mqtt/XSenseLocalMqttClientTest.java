@@ -34,6 +34,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InOrder;
 import org.openhab.binding.xsense.internal.config.XSenseMqttConfiguration;
 import org.openhab.binding.xsense.internal.mqtt.XSenseLocalMqttClient.Detector;
+import org.openhab.binding.xsense.internal.mqtt.XSenseLocalMqttClient.Kind;
 import org.openhab.core.io.transport.mqtt.MqttBrokerConnection;
 import org.openhab.core.io.transport.mqtt.MqttConnectionState;
 
@@ -51,6 +52,13 @@ public class XSenseLocalMqttClientTest {
     private static final String ONLINE_TOPIC = NODE + "online/state";
     private static final String ALARM_TOPIC = NODE + "smokealarm/state";
     private static final String AVAILABILITY_TOPIC = "xsense/sbs50/SBS500A1B2C3D/availability";
+    private static final String CO_DETECTOR = "00000007";
+    private static final String CO_NODE = "SBS500A1B2C3D_00000007";
+    private static final String CO_ONLINE_TOPIC = "homeassistant/binary_sensor/" + CO_NODE + "/" + CO_NODE
+            + "_online/state";
+    private static final String CO_ALARM_TOPIC = "homeassistant/binary_sensor/" + CO_NODE + "/" + CO_NODE
+            + "_coalarm/state";
+    private static final String CO_PPM_TOPIC = "homeassistant/sensor/" + CO_NODE + "/" + CO_NODE + "_co_ppm/state";
 
     private static final XSenseLocalState ALARM = new XSenseLocalState(true, true, 0);
     private static final XSenseLocalState NO_ALARM = new XSenseLocalState(true, false, 0);
@@ -108,12 +116,12 @@ public class XSenseLocalMqttClientTest {
 
     private XSenseLocalState state() {
         // Without the time, which has its own test
-        XSenseLocalState state = client().getState(new Detector(STATION, DETECTOR));
-        return new XSenseLocalState(state.online(), state.smokeAlarm(), 0);
+        XSenseLocalState state = client().getState(new Detector(STATION, DETECTOR, Kind.SMOKE));
+        return new XSenseLocalState(state.online(), state.alarm(), 0);
     }
 
     private static List<Detector> detectors(String stationSn, String... deviceSns) {
-        return Stream.of(deviceSns).map(deviceSn -> new Detector(stationSn, deviceSn)).toList();
+        return Stream.of(deviceSns).map(deviceSn -> new Detector(stationSn, deviceSn, Kind.SMOKE)).toList();
     }
 
     @Test
@@ -125,7 +133,8 @@ public class XSenseLocalMqttClientTest {
         time.addAndGet(2);
         receiveStatus(ONLINE_TOPIC, "Online");
 
-        assertEquals(new XSenseLocalState(true, false, repeated), client().getState(new Detector(STATION, DETECTOR)));
+        assertEquals(new XSenseLocalState(true, false, repeated),
+                client().getState(new Detector(STATION, DETECTOR, Kind.SMOKE)));
     }
 
     @Test
@@ -367,6 +376,102 @@ public class XSenseLocalMqttClientTest {
 
         client().connectionStateChanged(MqttConnectionState.CONNECTED, null);
         verify(connection, times(1)).stop();
+    }
+
+    private void connectWithCoDetector() {
+        client().start();
+        client().setDetectors(List.of(new Detector(STATION, CO_DETECTOR, Kind.CO)));
+        connectionState(MqttConnectionState.CONNECTED);
+    }
+
+    /** Receives the reports of the CO detector, retained ones and optionally their repetition by the base station. */
+    private void receiveCo(String online, String alarm, String ppm, boolean repeated) {
+        for (int i = 0; i < (repeated ? 2 : 1); i++) {
+            if (i > 0) {
+                time.addAndGet(TimeUnit.SECONDS.toNanos(XSenseLocalMqttClient.RETAINED_DELIVERY_SEC));
+            }
+            receive(AVAILABILITY_TOPIC, "online");
+            receiveStatus(CO_ONLINE_TOPIC, online);
+            receiveStatus(CO_ALARM_TOPIC, alarm);
+            receive(CO_PPM_TOPIC, ppm);
+        }
+    }
+
+    private XSenseLocalState coState() {
+        XSenseLocalState state = client().getState(new Detector(STATION, CO_DETECTOR, Kind.CO));
+        return new XSenseLocalState(state.online(), state.alarm(), 0, state.coPpm());
+    }
+
+    @Test
+    public void coAlarmAndLevelAreReported() {
+        connectWithCoDetector();
+        assertEquals(XSenseLocalState.UNKNOWN, coState());
+
+        receiveCo("Online", "Cleared", "0", true);
+        assertEquals(new XSenseLocalState(true, false, 0, 0.0), coState());
+
+        receiveStatus(CO_ALARM_TOPIC, "Detected");
+        receive(CO_PPM_TOPIC, "85");
+        assertEquals(new XSenseLocalState(true, true, 0, 85.0), coState());
+
+        receive(CO_PPM_TOPIC, "12.5\n");
+        assertEquals(new XSenseLocalState(true, true, 0, 12.5), coState());
+    }
+
+    @Test
+    public void retainedCoLevelIsNotUsed() {
+        connectWithCoDetector();
+        receiveCo("Online", "Detected", "120", false);
+
+        assertEquals(new XSenseLocalState(null, true, 0, null), coState());
+    }
+
+    @Test
+    public void coLevelRequiresAConnectedDetector() {
+        connectWithCoDetector();
+        receiveCo("Online", "Cleared", "3", true);
+
+        receiveStatus(CO_ONLINE_TOPIC, "Offline");
+        assertEquals(new XSenseLocalState(false, null, 0, null), coState());
+    }
+
+    @Test
+    public void coLevelIsUnknownAfterAnOutageOfTheStation() {
+        connectWithCoDetector();
+        receiveCo("Online", "Cleared", "3", true);
+
+        receive(AVAILABILITY_TOPIC, "offline");
+        receive(AVAILABILITY_TOPIC, "online");
+        assertEquals(XSenseLocalState.UNKNOWN, coState());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "", "ppm", "-1", "NaN", "Infinity", "{\"value\":3}", "unavailable" })
+    public void unusableCoLevelIsUnknown(String payload) {
+        connectWithCoDetector();
+        receiveCo("Online", "Cleared", "3", true);
+
+        receive(CO_PPM_TOPIC, payload);
+        assertEquals(new XSenseLocalState(true, false, 0, null), coState());
+    }
+
+    @Test
+    public void coDetectorSubscribesToItsOwnTopics() {
+        client().setDetectors(List.of(new Detector(STATION, CO_DETECTOR, Kind.CO)));
+
+        verify(connection).subscribe(AVAILABILITY_TOPIC, client());
+        verify(connection).subscribe(CO_ONLINE_TOPIC, client());
+        verify(connection).subscribe(CO_ALARM_TOPIC, client());
+        verify(connection).subscribe(CO_PPM_TOPIC, client());
+        verifyNoMoreInteractions(connection);
+    }
+
+    @Test
+    public void smokeDetectorHasNoCoLevel() {
+        connectWithDetector();
+        receiveAll("Online", "Cleared");
+
+        assertNull(client().getState(new Detector(STATION, DETECTOR, Kind.SMOKE)).coPpm());
     }
 
     @Test

@@ -52,6 +52,7 @@ import org.openhab.binding.xsense.internal.live.XSenseLiveConnection;
 import org.openhab.binding.xsense.internal.live.XSenseLiveConnection.HeaderSupplier;
 import org.openhab.binding.xsense.internal.mqtt.XSenseLocalMqttClient;
 import org.openhab.binding.xsense.internal.mqtt.XSenseLocalMqttClient.Detector;
+import org.openhab.binding.xsense.internal.mqtt.XSenseLocalMqttClient.Kind;
 import org.openhab.binding.xsense.internal.mqtt.XSenseLocalState;
 import org.openhab.core.common.ThreadPoolManager;
 import org.openhab.core.config.core.Configuration;
@@ -460,7 +461,7 @@ public class XSenseAccountHandlerTest {
 
     /** Creates the account with one smoke detector, whose things exist before the first cloud request. */
     private XSenseAccountHandler accountWithDetector(String id, String stationSn, XSenseSensorHandler sensor) {
-        when(sensor.isSmokeDetector()).thenReturn(true);
+        when(sensor.getLocalKind()).thenReturn(Kind.SMOKE);
         when(sensor.getDeviceSn()).thenReturn("D1");
         Bridge stationThing = bridgeOf(sensor);
         XSenseStationHandler station = mock(XSenseStationHandler.class);
@@ -725,9 +726,9 @@ public class XSenseAccountHandlerTest {
         XSenseLocalMqttClient client = localClients.get(0);
         verify(client).start();
         // Before the first cloud request
-        verify(client).setDetectors(Set.of(new Detector("SN1", "D1")));
+        verify(client).setDetectors(Set.of(new Detector("SN1", "D1", Kind.SMOKE)));
         XSenseLocalState alarm = new XSenseLocalState(true, true, 0);
-        when(client.getState(new Detector("SN1", "D1"))).thenReturn(alarm);
+        when(client.getState(new Detector("SN1", "D1", Kind.SMOKE))).thenReturn(alarm);
         Runnable stateChanged = localListeners.get(0);
         stateChanged.run();
         verify(sensor).updateLocalState(alarm);
@@ -775,8 +776,8 @@ public class XSenseAccountHandlerTest {
         first.initialize();
         second.initialize();
         assertEquals(List.of(broker("broker"), broker("broker")), brokers);
-        verify(localClients.get(0)).setDetectors(Set.of(new Detector("SN1", "D1")));
-        verify(localClients.get(1)).setDetectors(Set.of(new Detector("SN2", "D1")));
+        verify(localClients.get(0)).setDetectors(Set.of(new Detector("SN1", "D1", Kind.SMOKE)));
+        verify(localClients.get(1)).setDetectors(Set.of(new Detector("SN2", "D1", Kind.SMOKE)));
 
         first.dispose();
         verify(localClients.get(0)).close();
@@ -810,7 +811,7 @@ public class XSenseAccountHandlerTest {
         InOrder order = inOrder(localClients.get(0), localClients.get(1));
         order.verify(localClients.get(0)).close();
         order.verify(localClients.get(1)).start();
-        order.verify(localClients.get(1)).setDetectors(Set.of(new Detector("SN1", "D1")));
+        order.verify(localClients.get(1)).setDetectors(Set.of(new Detector("SN1", "D1", Kind.SMOKE)));
 
         bindingConfig.mqtt = XSenseMqttConfiguration.DISABLED;
         clearInvocations(sensor);

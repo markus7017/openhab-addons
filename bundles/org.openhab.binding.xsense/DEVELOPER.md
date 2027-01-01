@@ -32,9 +32,10 @@ points rather than adding a parallel path.
 ## Cloud Connection Design
 
 The binding uses the X-Sense cloud, a thin layer over AWS services.
-The local MQTT output of the SBS50 is independent of it: `XSenseLocalMqttClient` subscribes to the topics of the configured `smoke` things and the account handler passes the states to `XSenseSensorHandler.updateLocalState(...)`.
-The MQTT transport does not tell retained messages from live ones, so the client does not trust the first "Cleared" or "Online" of a connection.
-`XSenseSmokeAlarm` decides between the local and the cloud value.
+The local MQTT output of the SBS50 is independent of it: `XSenseLocalMqttClient` subscribes to the topics of the configured `smoke` and `co` things and the account handler passes the states to `XSenseSensorHandler.updateLocalState(...)`.
+Per detector `<node>` = `SBS50<stationSn>_<deviceSn>`: `homeassistant/binary_sensor/<node>/<node>_online/state`, `..._smokealarm/state` or `..._coalarm/state` (JSON `{"status":...}`), for `co` also `homeassistant/sensor/<node>/<node>_co_ppm/state` (plain number); per station `xsense/sbs50/SBS50<stationSn>/availability`.
+The MQTT transport does not tell retained messages from live ones, so the client does not trust the first "Cleared" or "Online" of a connection, and uses a CO level only from a repeated report.
+`XSenseCombinedAlarm` decides between the local and the cloud alarm; a current local CO level takes precedence over the cloud one.
 
 The parts of the cloud interface:
 

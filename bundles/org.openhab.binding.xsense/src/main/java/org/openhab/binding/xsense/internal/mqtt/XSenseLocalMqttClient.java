@@ -46,8 +46,9 @@ import com.google.gson.JsonPrimitive;
 
 /**
  * The {@link XSenseLocalMqttClient} receives the states an SBS50 base station publishes for Home Assistant on the MQTT
- * broker of the user. Only the topics of the given detectors are subscribed, so messages of unknown devices are never
- * received and the number of kept reports is limited.
+ * broker of the user: the alarm of smoke and CO detectors and the CO level of CO detectors. Only the topics of the
+ * given detectors are subscribed, so messages of unknown devices are never received and the number of kept reports
+ * is limited.
  *
  * @author Markus Michels - Initial contribution
  */
@@ -64,13 +65,29 @@ public class XSenseLocalMqttClient implements MqttMessageSubscriber, MqttConnect
     private static final int CONNECT_TIMEOUT_MS = 10000;
     private static final int QOS_AT_LEAST_ONCE = 1;
     private static final String STATE_SUFFIX = "/state";
+    // Sensor states are plain values instead of JSON
+    private static final String SENSOR_PREFIX = "homeassistant/sensor/";
     // Excludes the topic separator and the wildcards
     private static final Pattern SERIAL_NUMBER = Pattern.compile("[0-9A-Za-z]{1,32}");
 
     /**
-     * Identifies a smoke detector by the serial numbers of its base station and its own.
+     * The kind of detector, which decides on the subscribed topics.
      */
-    public record Detector(String stationSn, String deviceSn) {
+    public enum Kind {
+        SMOKE("smokealarm"),
+        CO("coalarm");
+
+        private final String alarmEntity;
+
+        Kind(String alarmEntity) {
+            this.alarmEntity = alarmEntity;
+        }
+    }
+
+    /**
+     * Identifies a detector by the serial numbers of its base station and its own.
+     */
+    public record Detector(String stationSn, String deviceSn, Kind kind) {
     }
 
     /**
@@ -169,8 +186,7 @@ public class XSenseLocalMqttClient implements MqttMessageSubscriber, MqttConnect
     }
 
     /**
-     * Subscribes to the topics of the given smoke detectors and drops those of all others. Must not be called
-     * concurrently.
+     * Subscribes to the topics of the given detectors and drops those of all others. Must not be called concurrently.
      */
     public void setDetectors(Collection<Detector> detectors) {
         Set<String> topics = new HashSet<>();
@@ -180,7 +196,10 @@ public class XSenseLocalMqttClient implements MqttMessageSubscriber, MqttConnect
             if (SERIAL_NUMBER.matcher(stationSn).matches() && SERIAL_NUMBER.matcher(deviceSn).matches()) {
                 topics.add(availabilityTopic(stationSn));
                 topics.add(onlineTopic(stationSn, deviceSn));
-                topics.add(smokeAlarmTopic(stationSn, deviceSn));
+                topics.add(alarmTopic(detector));
+                if (detector.kind == Kind.CO) {
+                    topics.add(coPpmTopic(stationSn, deviceSn));
+                }
             } else {
                 logger.debug("Local MQTT: serial number {} or {} is not valid", stationSn, deviceSn);
             }
@@ -209,7 +228,8 @@ public class XSenseLocalMqttClient implements MqttMessageSubscriber, MqttConnect
     /**
      * Returns the current state of a detector. A reported alarm is only dropped when the broker or the base station is
      * gone or the report expired. No alarm is only returned when the detector is known to be connected and the base
-     * station has reported it during this connection, because a retained report may be from before an alarm.
+     * station has reported it during this connection, because a retained report may be from before an alarm. For the
+     * same reason the CO level is only returned from such a report.
      */
     public XSenseLocalState getState(Detector detector) {
         String stationSn = detector.stationSn;
@@ -222,13 +242,31 @@ public class XSenseLocalMqttClient implements MqttMessageSubscriber, MqttConnect
             }
             Boolean online = !"online".equals(station) ? null
                     : toBoolean(currentStatus(onlineTopic(stationSn, deviceSn), "Online"), "Online", "Offline");
-            Boolean alarm = toBoolean(currentStatus(smokeAlarmTopic(stationSn, deviceSn), "Cleared"), "Detected",
-                    "Cleared");
+            String alarmTopic = alarmTopic(detector);
+            Boolean alarm = toBoolean(currentStatus(alarmTopic, "Cleared"), "Detected", "Cleared");
             if (Boolean.FALSE.equals(alarm) && !Boolean.TRUE.equals(online)) {
                 alarm = null;
             }
-            Report alarmReport = reports.get(smokeAlarmTopic(stationSn, deviceSn));
-            return new XSenseLocalState(online, alarm, alarm != null && alarmReport != null ? alarmReport.time : 0);
+            Report alarmReport = reports.get(alarmTopic);
+            Double coPpm = detector.kind == Kind.CO && Boolean.TRUE.equals(online)
+                    ? toPpm(liveStatus(coPpmTopic(stationSn, deviceSn)))
+                    : null;
+            return new XSenseLocalState(online, alarm, alarm != null && alarmReport != null ? alarmReport.time : 0,
+                    coPpm);
+        }
+    }
+
+    private String liveStatus(String topic) {
+        Report report = reports.get(topic);
+        return report != null && report.live && isValid(report) ? report.status : "";
+    }
+
+    private static @Nullable Double toPpm(String status) {
+        try {
+            double ppm = Double.parseDouble(status);
+            return Double.isFinite(ppm) && ppm >= 0 ? ppm : null;
+        } catch (NumberFormatException e) {
+            return null;
         }
     }
 
@@ -237,8 +275,12 @@ public class XSenseLocalMqttClient implements MqttMessageSubscriber, MqttConnect
      */
     private String currentStatus(String topic, String normalStatus) {
         Report report = reports.get(topic);
-        return report != null && nanoTime.getAsLong() - report.time < TimeUnit.MINUTES.toNanos(REPORT_VALIDITY_MIN)
-                && (report.live || !normalStatus.equals(report.status)) ? report.status : "";
+        return report != null && isValid(report) && (report.live || !normalStatus.equals(report.status)) ? report.status
+                : "";
+    }
+
+    private boolean isValid(Report report) {
+        return nanoTime.getAsLong() - report.time < TimeUnit.MINUTES.toNanos(REPORT_VALIDITY_MIN);
     }
 
     private static @Nullable Boolean toBoolean(String status, String trueStatus, String falseStatus) {
@@ -247,8 +289,8 @@ public class XSenseLocalMqttClient implements MqttMessageSubscriber, MqttConnect
 
     @Override
     public void processMessage(String topic, byte[] payload) {
-        String status = topic.endsWith(STATE_SUFFIX) ? parseStatus(payload)
-                : payload.length <= MAX_PAYLOAD_BYTES ? new String(payload, StandardCharsets.UTF_8) : "";
+        String status = topic.endsWith(STATE_SUFFIX) && !topic.startsWith(SENSOR_PREFIX) ? parseStatus(payload)
+                : payload.length <= MAX_PAYLOAD_BYTES ? new String(payload, StandardCharsets.UTF_8).trim() : "";
         synchronized (reports) {
             if (closed || !reports.containsKey(topic)) {
                 return;
@@ -324,12 +366,20 @@ public class XSenseLocalMqttClient implements MqttMessageSubscriber, MqttConnect
         return detectorTopic(stationSn, deviceSn, "online");
     }
 
-    private static String smokeAlarmTopic(String stationSn, String deviceSn) {
-        return detectorTopic(stationSn, deviceSn, "smokealarm");
+    private static String alarmTopic(Detector detector) {
+        return detectorTopic(detector.stationSn, detector.deviceSn, detector.kind.alarmEntity);
+    }
+
+    private static String coPpmTopic(String stationSn, String deviceSn) {
+        return entityTopic(SENSOR_PREFIX, stationSn, deviceSn, "co_ppm");
     }
 
     private static String detectorTopic(String stationSn, String deviceSn, String entity) {
+        return entityTopic("homeassistant/binary_sensor/", stationSn, deviceSn, entity);
+    }
+
+    private static String entityTopic(String componentPrefix, String stationSn, String deviceSn, String entity) {
         String node = "SBS50" + stationSn + "_" + deviceSn;
-        return "homeassistant/binary_sensor/" + node + "/" + node + "_" + entity + STATE_SUFFIX;
+        return componentPrefix + node + "/" + node + "_" + entity + STATE_SUFFIX;
     }
 }

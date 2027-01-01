@@ -26,6 +26,7 @@ import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.xsense.internal.api.dto.XSenseApiDto.Device;
 import org.openhab.binding.xsense.internal.api.dto.XSenseDeviceState;
 import org.openhab.binding.xsense.internal.config.XSenseDeviceConfiguration;
+import org.openhab.binding.xsense.internal.mqtt.XSenseLocalMqttClient.Kind;
 import org.openhab.binding.xsense.internal.mqtt.XSenseLocalState;
 import org.openhab.core.library.types.DecimalType;
 import org.openhab.core.library.types.OnOffType;
@@ -54,7 +55,7 @@ import org.slf4j.LoggerFactory;
  * The {@link XSenseSensorHandler} represents a sensor attached to an X-Sense base station (smoke,
  * CO, heat, water leak or thermo-hygrometer). It maintains the thing status and properties from the
  * cloud inventory and the alarm and measurement channels from the live state reported by the station.
- * A smoke detector is also updated from the local MQTT broker.
+ * Smoke and CO detectors are also updated from the local MQTT broker.
  *
  * @author Markus Michels - Initial contribution
  * @author Andreas Rothstein - Live states
@@ -68,11 +69,8 @@ public class XSenseSensorHandler extends BaseThingHandler {
     // Channels updated from the live state; thing types not listed here have none
     private static final Map<ThingTypeUID, Map<String, Function<XSenseDeviceState, State>>> LIVE_CHANNELS = Map
             .ofEntries(
-                    // The smoke alarm is combined with the local one, see XSenseSmokeAlarm
-                    Map.entry(THING_TYPE_SMOKE, Map.of()),
-                    Map.entry(THING_TYPE_CO,
-                            Map.of(CHANNEL_ALARM_CO, XSenseSensorHandler::alarm, CHANNEL_CO_PPM,
-                                    XSenseSensorHandler::coPpm)),
+                    // The alarm and the CO level are combined with the local ones, see publishLocalChannels()
+                    Map.entry(THING_TYPE_SMOKE, Map.of()), Map.entry(THING_TYPE_CO, Map.of()),
                     Map.entry(THING_TYPE_SMOKECO,
                             Map.of(CHANNEL_ALARM, XSenseSensorHandler::alarm, CHANNEL_CO_PPM,
                                     XSenseSensorHandler::coPpm)),
@@ -114,7 +112,9 @@ public class XSenseSensorHandler extends BaseThingHandler {
     // Guarded by statusLock
     private XSenseLocalState localState = XSenseLocalState.UNKNOWN;
     // Guarded by statusLock
-    private XSenseSmokeAlarm smokeAlarm = new XSenseSmokeAlarm();
+    private XSenseCombinedAlarm combinedAlarm = new XSenseCombinedAlarm();
+    // Guarded by statusLock. The CO level of the last cloud report
+    private @Nullable Integer cloudCoPpm;
     // Guarded by statusLock. ONLINE, UNKNOWN or OFFLINE (disconnected) according to the last inventory, null without
     private @Nullable ThingStatus inventoryStatus;
 
@@ -131,8 +131,9 @@ public class XSenseSensorHandler extends BaseThingHandler {
         }
         disconnected = false;
         synchronized (statusLock) {
-            smokeAlarm = new XSenseSmokeAlarm();
-            smokeAlarm.updateLocal(localState);
+            combinedAlarm = new XSenseCombinedAlarm();
+            combinedAlarm.updateLocal(localState);
+            cloudCoPpm = null;
         }
         Bridge bridge = getBridge();
         if (bridge != null && bridge.getStatus() == ThingStatus.OFFLINE) {
@@ -145,7 +146,7 @@ public class XSenseSensorHandler extends BaseThingHandler {
             }
             requestRefresh();
         }
-        if (isSmokeDetector() && bridge != null && bridge.getHandler() instanceof XSenseStationHandler station) {
+        if (getLocalKind() != null && bridge != null && bridge.getHandler() instanceof XSenseStationHandler station) {
             station.updateLocalDetectors();
         }
     }
@@ -290,10 +291,11 @@ public class XSenseSensorHandler extends BaseThingHandler {
         if (channels == null) {
             return false;
         }
-        if (isSmokeDetector()) {
+        if (getLocalKind() != null) {
             synchronized (statusLock) {
-                smokeAlarm.updateCloud(state.alarm(), time);
-                publishSmokeAlarm();
+                combinedAlarm.updateCloud(state.alarm(), time);
+                cloudCoPpm = state.coPpm();
+                publishLocalChannels();
             }
         }
         channels.forEach((channelId, value) -> updateChannel(channelId, value.apply(state)));
@@ -313,16 +315,26 @@ public class XSenseSensorHandler extends BaseThingHandler {
     }
 
     private static State coPpm(XSenseDeviceState state) {
-        return toState(state.coPpm(), ppm -> new QuantityType<>(ppm, Units.PARTS_PER_MILLION));
+        return toState(state.coPpm(), XSenseSensorHandler::ppm);
     }
 
-    boolean isSmokeDetector() {
-        return THING_TYPE_SMOKE.equals(getThing().getThingTypeUID());
+    private static State ppm(Number ppm) {
+        return new QuantityType<>(ppm, Units.PARTS_PER_MILLION);
     }
 
     /**
-     * Applies the state a smoke detector reports through the local MQTT broker. The alarm is published regardless of
-     * the thing status, because the broker may be reachable while the cloud is not.
+     * Returns the kind of detector whose states the base station publishes to the local MQTT broker, or null if this
+     * thing type has none.
+     */
+    @Nullable
+    Kind getLocalKind() {
+        ThingTypeUID thingType = getThing().getThingTypeUID();
+        return THING_TYPE_SMOKE.equals(thingType) ? Kind.SMOKE : THING_TYPE_CO.equals(thingType) ? Kind.CO : null;
+    }
+
+    /**
+     * Applies the state a detector reports through the local MQTT broker. The values are published regardless of the
+     * thing status, because the broker may be reachable while the cloud is not.
      */
     void updateLocalState(XSenseLocalState state) {
         synchronized (statusLock) {
@@ -332,17 +344,30 @@ public class XSenseSensorHandler extends BaseThingHandler {
             }
             boolean onlineChanged = !Objects.equals(localState.online(), state.online());
             localState = state;
-            smokeAlarm.updateLocal(state);
-            publishSmokeAlarm();
+            combinedAlarm.updateLocal(state);
+            publishLocalChannels();
             if (onlineChanged) {
                 updateConnectionStatus();
             }
         }
     }
 
-    // Called with statusLock held
-    private void publishSmokeAlarm() {
-        updateChannel(CHANNEL_ALARM_SMOKE, toState(smokeAlarm.get(), OnOffType::from));
+    /**
+     * Publishes the channels that combine the cloud and the local values. A current local CO level takes precedence
+     * over the one of the last cloud report. Called with statusLock held.
+     */
+    private void publishLocalChannels() {
+        Kind kind = getLocalKind();
+        if (kind == null) {
+            return;
+        }
+        updateChannel(kind == Kind.CO ? CHANNEL_ALARM_CO : CHANNEL_ALARM_SMOKE,
+                toState(combinedAlarm.get(), OnOffType::from));
+        if (kind == Kind.CO) {
+            Double localPpm = localState.coPpm();
+            updateChannel(CHANNEL_CO_PPM,
+                    localPpm != null ? ppm(localPpm) : toState(cloudCoPpm, XSenseSensorHandler::ppm));
+        }
     }
 
     private void updateInventoryStatus(ThingStatus status) {

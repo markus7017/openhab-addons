@@ -15,7 +15,7 @@ With [Live Updates](#live-updates), which are enabled by default, the cloud pass
 Either way this only works while the internet connection and the X-Sense cloud are available.
 Use the binding for additional notifications and automations, never as a replacement for the acoustic alarm of the detectors or the notifications of the X-Sense app.
 A lower `refreshInterval` (at least 30 seconds) shortens the delay of polling.
-With [Local MQTT](#local-mqtt) smoke alarms are received from the base station without this delay and without the cloud.
+With [Local MQTT](#local-mqtt) smoke and CO alarms are received from the base station without this delay and without the cloud.
 
 Things are organized as `account` → `home` → `station` → sensor, with any number of each.
 
@@ -27,11 +27,11 @@ Things are organized as `account` → `home` → `station` → sensor, with any 
 1. In openHAB, add an `account` bridge thing with that account's email and password.
 1. Once the `account` bridge is online, your home appears in the inbox — add it.
 1. Adding the `home` thing surfaces its base stations together with their smoke/water sensors — add the `station` first, then the sensors.
-1. Optionally set up [Local MQTT](#local-mqtt) to receive smoke alarms without the cloud.
+1. Optionally set up [Local MQTT](#local-mqtt) to receive smoke and CO alarms without the cloud.
 
 ### Local MQTT
 
-An SBS50 with firmware 1.7.1 or later can publish the states of its smoke detectors (`smoke` things) to an MQTT broker in your network.
+An SBS50 with firmware 1.7.1 or later can publish the states of its smoke detectors (`smoke` things) and CO detectors (`co` things) to an MQTT broker in your network.
 
 #### MQTT Setup
 
@@ -56,10 +56,10 @@ An SBS50 with firmware 1.7.1 or later can publish the states of its smoke detect
    Repeat this for every base station.
 1. In openHAB, enter the same broker in the `mqtt...` parameters of the [binding configuration](#binding-configuration) (Settings → Add-on Settings → X-Sense Binding), or in `services/xsense.cfg`.
    The binding connects on its own; the MQTT binding and its things are not needed.
-1. Create the `smoke` things if they do not exist yet.
-   Only smoke detectors of existing things are subscribed.
+1. Create the `smoke` and `co` things if they do not exist yet.
+   Only detectors of existing things are subscribed.
 
-To check that the base station publishes, watch its topics, e.g. with `mosquitto_sub -h <broker> -u xsense -P <password> -v -t 'xsense/#' -t 'homeassistant/binary_sensor/#'`.
+To check that the base station publishes, watch its topics, e.g. with `mosquitto_sub -h <broker> -u xsense -P <password> -v -t 'xsense/#' -t 'homeassistant/binary_sensor/#' -t 'homeassistant/sensor/#'`.
 `xsense/sbs50/SBS50<station serial>/availability` must show `online`, and every detector publishes topics with `SBS50<station serial>_<detector serial>` in their name.
 The base station repeats all states every 15 minutes.
 
@@ -74,28 +74,39 @@ The base station itself connects without TLS, so use a broker in a trusted netwo
 All base stations must publish to this broker, it is used for all `account` things.
 The cloud account is still required, because it provides the devices.
 
-Local alarms are received for all existing `smoke` things, even while the cloud is not reachable or if openHAB was started without it.
+Local values are received for all existing `smoke` and `co` things, even while the cloud is not reachable or if openHAB was started without it:
+
+| Thing type | Channel       | Topic                                                        | Payload                                           |
+|------------|---------------|--------------------------------------------------------------|---------------------------------------------------|
+| `smoke`    | `alarm#smoke` | `homeassistant/binary_sensor/<node>/<node>_smokealarm/state` | `{"status":"Detected"}` or `{"status":"Cleared"}` |
+| `co`       | `alarm#co`    | `homeassistant/binary_sensor/<node>/<node>_coalarm/state`    | `{"status":"Detected"}` or `{"status":"Cleared"}` |
+| `co`       | `alarm#coPpm` | `homeassistant/sensor/<node>/<node>_co_ppm/state`            | CO level in ppm, e.g. `0`                         |
+| both       | thing status  | `homeassistant/binary_sensor/<node>/<node>_online/state`     | `{"status":"Online"}` or `{"status":"Offline"}`   |
+
+`<node>` is `SBS50<station serial>_<detector serial>`.
+The fault states (`..._smokefault`, `..._cofault`) are not used, the binding has no fault channel.
+The `smokeco` and all other thing types only use the cloud.
 Self test results are only reported through the cloud, the base station does not publish them locally.
 
-The binding combines both sources for `alarm#smoke`:
+The binding combines both sources for `alarm#smoke` and `alarm#co`:
 
-- An alarm reported by the cloud or through MQTT switches `alarm#smoke` to `ON` immediately.
+- An alarm reported by the cloud or through MQTT switches the channel to `ON` immediately.
 - While the local value is current, it decides when the alarm is over and whether the detector is connected.
 - Otherwise the cloud value is used, unless it is older than the last local report.
-- Without any reliable value `alarm#smoke` is `UNDEF`.
+- Without any reliable value the channel is `UNDEF`.
 
 The local value is current while the binding is connected to the broker, the base station and the detector are connected, and the base station has repeated its report within the last 35 minutes.
 The base station repeats all states every 15 minutes, counted from the moment it connected to the broker.
 The broker may have stored a report from before an alarm, so after the binding connects to the broker or the base station was offline, a reported alarm is used immediately, but "no alarm" and "connected" only once the base station repeated them, which can take up to 15 minutes.
 A reported alarm stays `ON` if only the detector loses its connection.
+`alarm#coPpm` shows the local CO level once the base station repeated it during the connection and while the detector is connected, otherwise the level of the last cloud report.
 
-All other channels and thing types only use the cloud.
-Their values are `UNDEF` as soon as the cloud can't provide them, see [Sensor States](#sensor-states).
-This is why, e.g., `alarm#co` changes to `UNDEF` while `alarm#smoke` keeps its local value:
+All other channels, e.g. `device#battery`, only use the cloud.
+Their values are `UNDEF` as soon as the cloud can't provide them, see [Sensor States](#sensor-states), while the local channels keep their local values:
 
-| Situation                                | `alarm#smoke`                                                                                      | Other channels | Thing status                      |
+| Situation                                | `alarm#smoke`, `alarm#co`, `alarm#coPpm`                                                           | Other channels | Thing status                      |
 |------------------------------------------|----------------------------------------------------------------------------------------------------|----------------|-----------------------------------|
-| Cloud and broker reachable               | `ON`/`OFF`, combined as above                                                                      | cloud values   | `ONLINE`                          |
+| Cloud and broker reachable               | combined as above                                                                                  | cloud values   | `ONLINE`                          |
 | Cloud not reachable, broker reachable    | local value, `UNDEF` after 35 minutes without a report                                             | `UNDEF`¹       | `OFFLINE` (BRIDGE_OFFLINE)¹       |
 | Broker connection lost                   | cloud value, `UNDEF` if the cloud is not reachable either                                          | cloud values   | unchanged, `account` shows a note |
 | Broker connection restored²              | `ON` immediately, `OFF` after the next report (up to 15 minutes), cloud value or `UNDEF` meanwhile | cloud values   | unchanged                         |
@@ -107,9 +118,9 @@ After a restart of the broker the base station reconnects as well and starts a n
 
 There is no separate online channel, the thing status shows whether a device is reachable:
 
-- A `smoke` thing whose detector lost its connection to the base station is `OFFLINE` (COMMUNICATION_ERROR).
+- A `smoke` or `co` thing whose detector lost its connection to the base station is `OFFLINE` (COMMUNICATION_ERROR).
 - A base station without cloud connection is `OFFLINE` (COMMUNICATION_ERROR), its sensors are `OFFLINE` (BRIDGE_OFFLINE).
-  `alarm#smoke` still shows local alarms then.
+  `alarm#smoke`, `alarm#co` and `alarm#coPpm` still show local values then.
 - If the broker is not reachable, the `account` stays `ONLINE` with a corresponding note.
 
 ## Binding Configuration
@@ -243,7 +254,7 @@ These channels depend on the thing type, where "sensors with states" are `smoke`
 ### Sensor States
 
 If there is no current report for a sensor, its `device`, `alarm` and `sensor` channels are `UNDEF` instead of keeping an outdated value.
-Only `alarm#smoke` keeps showing the local value if [Local MQTT](#local-mqtt) provides one.
+Only `alarm#smoke`, `alarm#co` and `alarm#coPpm` of `co` things keep showing the local value if [Local MQTT](#local-mqtt) provides one.
 Rules should therefore handle `UNDEF`, and it is recommended to monitor the thing status as well:
 
 | Thing Status                    | Meaning                                                                   |

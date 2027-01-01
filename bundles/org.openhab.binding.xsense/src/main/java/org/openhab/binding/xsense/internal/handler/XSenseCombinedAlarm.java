@@ -17,7 +17,7 @@ import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.xsense.internal.mqtt.XSenseLocalState;
 
 /**
- * Combines the smoke alarm of a detector as reported by the cloud and by the local MQTT broker.
+ * Combines the smoke or CO alarm of a detector as reported by the cloud and by the local MQTT broker.
  *
  * Each source can raise the alarm. While there is a current local value it decides on the all-clear, otherwise the
  * cloud value counts. All times are {@link System#nanoTime()} values. Not thread-safe.
@@ -25,7 +25,7 @@ import org.openhab.binding.xsense.internal.mqtt.XSenseLocalState;
  * @author Markus Michels - Initial contribution
  */
 @NonNullByDefault
-class XSenseSmokeAlarm {
+class XSenseCombinedAlarm {
 
     private @Nullable Boolean cloudAlarm;
     private long cloudTime;
@@ -53,10 +53,10 @@ class XSenseSmokeAlarm {
 
     void updateLocal(XSenseLocalState state) {
         local = state;
-        Boolean alarm = state.smokeAlarm();
+        Boolean alarm = state.alarm();
         if (alarm != null) {
             lastLocalAlarm = alarm;
-            lastLocalTime = state.smokeAlarmTime();
+            lastLocalTime = state.alarmTime();
         }
     }
 
@@ -66,7 +66,7 @@ class XSenseSmokeAlarm {
     @Nullable
     Boolean get() {
         Boolean cloud = cloudAlarm;
-        Boolean localAlarm = local.smokeAlarm();
+        Boolean localAlarm = local.alarm();
         if (localAlarm != null) {
             // An alarm the cloud keeps repeating since before the local all-clear is outdated
             Long since = cloudAlarmSince;

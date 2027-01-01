@@ -55,6 +55,7 @@ import org.openhab.binding.xsense.internal.live.XSenseLiveConnection.HeaderSuppl
 import org.openhab.binding.xsense.internal.live.XSenseLiveTopics;
 import org.openhab.binding.xsense.internal.mqtt.XSenseLocalMqttClient;
 import org.openhab.binding.xsense.internal.mqtt.XSenseLocalMqttClient.Detector;
+import org.openhab.binding.xsense.internal.mqtt.XSenseLocalMqttClient.Kind;
 import org.openhab.binding.xsense.internal.mqtt.XSenseLocalState;
 import org.openhab.core.i18n.LocaleProvider;
 import org.openhab.core.i18n.TranslationProvider;
@@ -261,7 +262,7 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
         }
         // Sensor handlers stay initialized when the account is disabled and must not keep their local values
         synchronized (localStateLock) {
-            forEachSmokeDetector((sensor, detector) -> sensor.updateLocalState(XSenseLocalState.UNKNOWN));
+            forEachLocalDetector((sensor, detector) -> sensor.updateLocalState(XSenseLocalState.UNKNOWN));
         }
         closeLiveConnections();
         stopJob(pollJob, true);
@@ -917,14 +918,14 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
             if (disposed) {
                 return;
             }
-            forEachSmokeDetector((sensor, detector) -> sensor
+            forEachLocalDetector((sensor, detector) -> sensor
                     .updateLocalState(client == null ? XSenseLocalState.UNKNOWN : client.getState(detector)));
         }
     }
 
     /**
-     * Subscribes to the smoke detectors that exist as things. Based on their configuration instead of the inventory, so
-     * alarms are also received when openHAB starts while the cloud is not reachable.
+     * Subscribes to the smoke and CO detectors that exist as things. Based on their configuration instead of the
+     * inventory, so alarms are also received when openHAB starts while the cloud is not reachable.
      */
     void updateLocalDetectors() {
         synchronized (localClientLock) {
@@ -933,18 +934,19 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
                 return;
             }
             Set<Detector> detectors = new HashSet<>();
-            forEachSmokeDetector((sensor, detector) -> detectors.add(detector));
+            forEachLocalDetector((sensor, detector) -> detectors.add(detector));
             client.setDetectors(detectors);
         }
         updateLocalStates();
     }
 
-    private void forEachSmokeDetector(BiConsumer<XSenseSensorHandler, Detector> action) {
+    private void forEachLocalDetector(BiConsumer<XSenseSensorHandler, Detector> action) {
         for (XSenseHomeHandler home : childHandlers(getThing(), XSenseHomeHandler.class)) {
             for (XSenseStationHandler station : childHandlers(home.getThing(), XSenseStationHandler.class)) {
                 for (XSenseSensorHandler sensor : childHandlers(station.getThing(), XSenseSensorHandler.class)) {
-                    if (sensor.isSmokeDetector()) {
-                        action.accept(sensor, new Detector(station.getStationSn(), sensor.getDeviceSn()));
+                    Kind kind = sensor.getLocalKind();
+                    if (kind != null) {
+                        action.accept(sensor, new Detector(station.getStationSn(), sensor.getDeviceSn(), kind));
                     }
                 }
             }
