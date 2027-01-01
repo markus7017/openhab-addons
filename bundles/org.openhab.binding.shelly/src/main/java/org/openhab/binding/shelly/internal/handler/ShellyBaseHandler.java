@@ -1593,6 +1593,15 @@ public abstract class ShellyBaseHandler extends BaseThingHandler
         }
     }
 
+    @Override
+    public void updateDeviceIp(String deviceIp) {
+        scheduler.execute(() -> {
+            if (!isStopping() && !deviceIp.equals(config.getDeviceIp())) {
+                handleConfigurationUpdate(Map.of(CONFIG_DEVICEIP, deviceIp));
+            }
+        });
+    }
+
     private boolean isWaitingForDevice() {
         ThingStatusDetail detail = getThingStatusDetail();
         return switch (getThingStatus()) {

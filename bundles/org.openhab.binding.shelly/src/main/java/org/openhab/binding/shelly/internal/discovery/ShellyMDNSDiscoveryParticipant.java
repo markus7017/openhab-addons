@@ -15,6 +15,7 @@ package org.openhab.binding.shelly.internal.discovery;
 import static org.openhab.binding.shelly.internal.ShellyBindingConstants.BINDING_ID;
 import static org.openhab.binding.shelly.internal.ShellyDevices.SUPPORTED_THING_TYPES;
 import static org.openhab.binding.shelly.internal.util.ShellyUtils.*;
+import static org.openhab.core.thing.Thing.PROPERTY_MAC_ADDRESS;
 
 import java.io.IOException;
 import java.net.Inet4Address;
@@ -38,6 +39,8 @@ import org.openhab.core.config.discovery.mdns.MDNSDiscoveryParticipant;
 import org.openhab.core.i18n.LocaleProvider;
 import org.openhab.core.io.net.http.HttpClientFactory;
 import org.openhab.core.net.NetworkAddressService;
+import org.openhab.core.thing.ThingStatus;
+import org.openhab.core.thing.ThingStatusDetail;
 import org.openhab.core.thing.ThingTypeUID;
 import org.openhab.core.thing.ThingUID;
 import org.osgi.service.cm.Configuration;
@@ -85,6 +88,9 @@ public class ShellyMDNSDiscoveryParticipant implements MDNSDiscoveryParticipant 
     private final ShellyThingTable thingTable;
     private final HttpClient httpClient;
     private final ConfigurationAdmin configurationAdmin;
+
+    private static final Pattern SHELLY_MDNS_IPV4_ADDRESS_PATTERN = Pattern.compile("^\\d{1,3}(\\.\\d{1,3}){3}$");
+    private static final String SHELLY_MDNS_MAC_SEPARATOR = ":";
 
     public static final Pattern SHELLY_SERVICE_NAME_PATTERN = Pattern
             .compile("^([a-z0-9]*shelly[a-z0-9]*)-([a-z0-9]+)$", Pattern.CASE_INSENSITIVE);
@@ -180,28 +186,67 @@ public class ShellyMDNSDiscoveryParticipant implements MDNSDiscoveryParticipant 
         }
 
         if (result != null) {
-            handleAnnouncement(serviceName, address);
+            handleAnnouncement(result, serviceName, address);
         }
         return result;
     }
 
     /**
      * A sleeping battery device announces itself each time it wakes up, the Thing of the device decides whether to
-     * use this short window for an update.
+     * use this short window for an update. A device announcing a new IP address moves its Thing there if
+     * {@link #canMoveToAddress} allows it and the probe result of the new address {@link #isSameDevice matches} the
+     * Thing.
+     *
+     * @param result discovery result of the device probed at the announced address
      */
-    private void handleAnnouncement(String serviceName, String address) {
+    private void handleAnnouncement(DiscoveryResult result, String serviceName, String address) {
         ShellyThingInterface thing = thingTable.findAnnouncedThing(serviceName, address);
         if (thing == null) {
             return;
         }
 
         if (!thing.isIdentifiedBy(address)) {
-            // Polls go to the configured address, which may no longer reach the device
+            if (canMoveToAddress(thing, serviceName) && isSameDevice(thing, result)) {
+                logger.info("{}: Device moved to IP address {}, updating the Thing configuration", thing.getThingName(),
+                        address);
+                thing.updateDeviceIp(address);
+                return;
+            }
             logger.debug("{}: Device announced IP address {}, which differs from the Thing configuration",
                     thing.getThingName(), address);
         }
 
         thing.onDeviceWakeup();
+    }
+
+    /**
+     * Check whether the Thing may follow its device to an announced address: the announcement must match the
+     * Thing's service name, the Thing must be configured with a plain IP address and must have lost the connection
+     * to it. Battery devices qualify at once, because they announce themselves only while awake.
+     */
+    static boolean canMoveToAddress(ShellyThingInterface thing, String serviceName) {
+        if (!serviceName.equalsIgnoreCase(thing.getApiConfig().getRealm())
+                || !SHELLY_MDNS_IPV4_ADDRESS_PATTERN.matcher(thing.getThingConfig().getDeviceIp()).matches()) {
+            return false;
+        }
+        return thing.getProfile().hasBattery || (thing.getThingStatus() == ThingStatus.OFFLINE
+                && thing.getThingStatusDetail() == ThingStatusDetail.COMMUNICATION_ERROR);
+    }
+
+    /**
+     * Check whether the device probed at the announced address is the device of the Thing: it must be the same
+     * model (thing type) and report the MAC address of the Thing.
+     */
+    static boolean isSameDevice(ShellyThingInterface thing, DiscoveryResult result) {
+        String thingMac = normalizeMac(thing.getProperty(PROPERTY_MAC_ADDRESS));
+        String deviceMac = result.getProperties().get(PROPERTY_MAC_ADDRESS) instanceof String mac ? normalizeMac(mac)
+                : "";
+        return !thingMac.isEmpty() && thingMac.equals(deviceMac)
+                && thing.getThing().getThingTypeUID().equals(result.getThingTypeUID());
+    }
+
+    private static String normalizeMac(String mac) {
+        return mac.replace(SHELLY_MDNS_MAC_SEPARATOR, "").toLowerCase(Locale.ROOT);
     }
 
     @Override

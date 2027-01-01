@@ -77,6 +77,13 @@ public interface ShellyThingInterface {
 
     void onDeviceWakeup();
 
+    /**
+     * Move the Thing to a new device IP address by updating its configuration, which re-initializes the Thing.
+     *
+     * @param deviceIp new IP address of the device
+     */
+    void updateDeviceIp(String deviceIp);
+
     void triggerUpdateFromCoap();
 
     void reinitializeThing();

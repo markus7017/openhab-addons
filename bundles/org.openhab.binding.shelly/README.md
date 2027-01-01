@@ -251,6 +251,15 @@ This allows routing the CoIoT/CoAP messages across multiple IP subnets without s
 You could use Shelly Manager (doc/ShellyManager.md) to easily do the setup (configuring the openHAB host as CoAP peer address).
 Keep Multicast mode if you have multiple hosts, which should receive the CoAP updates.
 
+### Changed IP Address
+
+If a device gets a new IP address, e.g. from DHCP, the binding follows it when the device announces itself at the new address.
+The Thing configuration (`deviceIp`) is updated only if the Thing is configured with a plain IP address, the Thing is offline with a communication error because the old address can't be reached (battery devices don't need to be offline) and the device at the new address is the same model and reports the MAC address of the Thing.
+A Thing configured with a hostname or an `address:port` keeps its configuration.
+A password protected device that doesn't reveal its MAC address without authentication isn't followed either.
+A Thing defined in a `.things` file keeps the new address only until the file is reloaded, so the file has to be adjusted manually.
+A DHCP reservation for each device is still the recommended setup.
+
 ### Discovery of BLU Devices
 
 The BLU devices use Bluetooth Low Energy (BLE).
