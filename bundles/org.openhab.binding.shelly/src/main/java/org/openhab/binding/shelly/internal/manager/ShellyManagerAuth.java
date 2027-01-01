@@ -20,34 +20,49 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
+import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
+import java.util.Comparator;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
+import org.eclipse.jetty.http.HttpHeader;
 import org.openhab.core.auth.AuthenticationException;
 import org.openhab.core.auth.Role;
 import org.openhab.core.io.rest.auth.AuthFilter;
 
+import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import jakarta.servlet.http.HttpSession;
 import jakarta.ws.rs.core.SecurityContext;
 
 /**
  * Uses openHAB's OAuth authorization code flow to establish an administrator session for Shelly Manager.
+ * The sessions are kept by the binding and identified by a cookie, independent of the servlet container's
+ * HTTP session handling.
  *
  * @author Leo Siepel - Initial contribution
+ * @author Markus Michels - Keep sessions independent of the servlet container
  */
 @NonNullByDefault
 final class ShellyManagerAuth {
     static final String LOGIN_URI = SHELLY_MANAGER_URI + "/login";
     static final String CSRF_PARAMETER = "shellyManagerCsrf";
     static final String CSRF_PLACEHOLDER = "{{shellyManagerCsrf}}";
-    private static final String PENDING_LOGIN = ShellyManagerAuth.class.getName() + ".pending";
-    private static final String ADMIN_SESSION = ShellyManagerAuth.class.getName() + ".admin";
+    static final String SHELLY_MGR_AUTH_SESSION_COOKIE = "ShellyManagerSession";
+    static final String SHELLY_MGR_AUTH_LOGIN_COOKIE = "ShellyManagerLogin";
+    static final Duration SHELLY_MGR_AUTH_SESSION_IDLE_TIMEOUT = Duration.ofMinutes(10);
+    private static final Duration SHELLY_MGR_AUTH_LOGIN_TIMEOUT = Duration.ofMinutes(5);
+    private static final int SHELLY_MGR_AUTH_MAX_ENTRIES = 1000;
+    private static final String SHELLY_MGR_AUTH_COOKIE_PATH = "; Path=";
+    private static final String SHELLY_MGR_AUTH_COOKIE_FLAGS = "; HttpOnly; SameSite=Lax";
+    private static final String SHELLY_MGR_AUTH_COOKIE_SECURE = "; Secure";
+    private static final String SHELLY_MGR_AUTH_COOKIE_EXPIRED = "; Max-Age=0";
     private static final String TOKEN_HEADER = "X-OPENHAB-TOKEN";
-    private static final int LOGIN_TIMEOUT_SECONDS = 300;
     private static final SecureRandom RANDOM = new SecureRandom();
     private static final Base64.Encoder BASE64 = Base64.getUrlEncoder().withoutPadding();
 
@@ -93,18 +108,37 @@ final class ShellyManagerAuth {
             """;
 
     private final AuthFilter authFilter;
+    private final Clock clock;
+    private final Map<String, PendingLogin> pendingLogins = new ConcurrentHashMap<>();
+    private final Map<String, AdminSession> sessions = new ConcurrentHashMap<>();
 
-    private record PendingLogin(String state, String verifier, Instant expiresAt) {
-        boolean matches(@Nullable String providedState) {
-            return state.equals(providedState) && Instant.now().isBefore(expiresAt);
+    private interface Expiring {
+        Instant expiresAt();
+
+        default boolean isValid(Instant now) {
+            return now.isBefore(expiresAt());
         }
     }
 
-    private record AdminSession(String token, String csrfToken) {
+    private record PendingLogin(String state, String verifier, Instant expiresAt) implements Expiring {
+        boolean matches(@Nullable String providedState, Instant now) {
+            return state.equals(providedState) && isValid(now);
+        }
+    }
+
+    private record AdminSession(String token, String csrfToken, Instant expiresAt) implements Expiring {
+        AdminSession extend(Instant now) {
+            return new AdminSession(token, csrfToken, now.plus(SHELLY_MGR_AUTH_SESSION_IDLE_TIMEOUT));
+        }
     }
 
     ShellyManagerAuth(AuthFilter authFilter) {
+        this(authFilter, Clock.systemUTC());
+    }
+
+    ShellyManagerAuth(AuthFilter authFilter, Clock clock) {
         this.authFilter = authFilter;
+        this.clock = clock;
     }
 
     static String randomToken() {
@@ -115,14 +149,18 @@ final class ShellyManagerAuth {
 
     @Nullable
     String csrfToken(HttpServletRequest request) {
-        HttpSession session = request.getSession(false);
-        if (session != null && session.getAttribute(ADMIN_SESSION) instanceof AdminSession admin) {
-            if (isAdministrator(admin.token())) {
-                return admin.csrfToken();
-            }
-            session.removeAttribute(ADMIN_SESSION);
+        String id = cookie(request, SHELLY_MGR_AUTH_SESSION_COOKIE);
+        AdminSession admin = id != null ? sessions.get(id) : null;
+        if (id == null || admin == null) {
+            return null;
         }
-        return null;
+        Instant now = clock.instant();
+        if (!admin.isValid(now) || !isAdministrator(admin.token())) {
+            sessions.remove(id, admin);
+            return null;
+        }
+        sessions.replace(id, admin, admin.extend(now));
+        return admin.csrfToken();
     }
 
     void handleLogin(HttpServletRequest request, HttpServletResponse response) throws IOException {
@@ -136,9 +174,8 @@ final class ShellyManagerAuth {
     private void renderLogin(HttpServletRequest request, HttpServletResponse response) throws IOException {
         String page;
         if (request.getParameter("code") != null) {
-            HttpSession session = request.getSession(false);
-            if (session == null || !(session.getAttribute(PENDING_LOGIN) instanceof PendingLogin pending)
-                    || !pending.matches(request.getParameter("state"))) {
+            PendingLogin pending = pendingLogin(request);
+            if (pending == null || !pending.matches(request.getParameter("state"), clock.instant())) {
                 response.sendError(HttpServletResponse.SC_FORBIDDEN);
                 return;
             }
@@ -147,10 +184,12 @@ final class ShellyManagerAuth {
             response.sendError(HttpServletResponse.SC_FORBIDDEN);
             return;
         } else {
+            String id = randomToken();
             String state = randomToken();
             String verifier = randomToken();
-            request.getSession().setAttribute(PENDING_LOGIN,
-                    new PendingLogin(state, verifier, Instant.now().plusSeconds(LOGIN_TIMEOUT_SECONDS)));
+            Instant now = clock.instant();
+            store(pendingLogins, id, new PendingLogin(state, verifier, now.plus(SHELLY_MGR_AUTH_LOGIN_TIMEOUT)), now);
+            setCookie(request, response, SHELLY_MGR_AUTH_LOGIN_COOKIE, id, LOGIN_URI);
             page = START_PAGE.formatted(challenge(verifier), state);
         }
         response.setHeader("Referrer-Policy", "no-referrer");
@@ -161,21 +200,71 @@ final class ShellyManagerAuth {
     }
 
     private void completeLogin(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        HttpSession session = request.getSession(false);
-        if (session == null || !(session.getAttribute(PENDING_LOGIN) instanceof PendingLogin pending)
-                || !pending.matches(request.getHeader("X-Shelly-Login-State"))) {
+        String loginId = cookie(request, SHELLY_MGR_AUTH_LOGIN_COOKIE);
+        PendingLogin pending = loginId != null ? pendingLogins.get(loginId) : null;
+        Instant now = clock.instant();
+        if (loginId == null || pending == null || !pending.matches(request.getHeader("X-Shelly-Login-State"), now)
+                || !pendingLogins.remove(loginId, pending)) {
             response.sendError(HttpServletResponse.SC_FORBIDDEN);
             return;
         }
-        session.removeAttribute(PENDING_LOGIN);
+        clearCookie(request, response, SHELLY_MGR_AUTH_LOGIN_COOKIE, LOGIN_URI);
         String token = request.getHeader(TOKEN_HEADER);
         if (token == null || !isAdministrator(token)) {
             response.sendError(HttpServletResponse.SC_FORBIDDEN);
             return;
         }
-        request.changeSessionId();
-        session.setAttribute(ADMIN_SESSION, new AdminSession(token, randomToken()));
+        String previous = cookie(request, SHELLY_MGR_AUTH_SESSION_COOKIE);
+        if (previous != null) {
+            sessions.remove(previous);
+        }
+        String id = randomToken();
+        store(sessions, id, new AdminSession(token, randomToken(), now.plus(SHELLY_MGR_AUTH_SESSION_IDLE_TIMEOUT)),
+                now);
+        setCookie(request, response, SHELLY_MGR_AUTH_SESSION_COOKIE, id, SHELLY_MANAGER_URI);
         response.setStatus(HttpServletResponse.SC_NO_CONTENT);
+    }
+
+    private @Nullable PendingLogin pendingLogin(HttpServletRequest request) {
+        String id = cookie(request, SHELLY_MGR_AUTH_LOGIN_COOKIE);
+        return id != null ? pendingLogins.get(id) : null;
+    }
+
+    private static <T extends Expiring> void store(Map<String, T> entries, String id, T entry, Instant now) {
+        entries.values().removeIf(existing -> !existing.isValid(now));
+        while (entries.size() >= SHELLY_MGR_AUTH_MAX_ENTRIES) {
+            entries.entrySet().stream().min(Comparator.comparing(existing -> existing.getValue().expiresAt()))
+                    .ifPresent(oldest -> entries.remove(oldest.getKey()));
+        }
+        entries.put(id, entry);
+    }
+
+    private static @Nullable String cookie(HttpServletRequest request, String name) {
+        Cookie[] cookies = request.getCookies();
+        if (cookies != null) {
+            for (Cookie cookie : cookies) {
+                if (name.equals(cookie.getName())) {
+                    return cookie.getValue();
+                }
+            }
+        }
+        return null;
+    }
+
+    private static void setCookie(HttpServletRequest request, HttpServletResponse response, String name, String value,
+            String path) {
+        response.addHeader(HttpHeader.SET_COOKIE.asString(), cookieHeader(request, name, value, path));
+    }
+
+    private static void clearCookie(HttpServletRequest request, HttpServletResponse response, String name,
+            String path) {
+        response.addHeader(HttpHeader.SET_COOKIE.asString(),
+                cookieHeader(request, name, "", path) + SHELLY_MGR_AUTH_COOKIE_EXPIRED);
+    }
+
+    private static String cookieHeader(HttpServletRequest request, String name, String value, String path) {
+        return name + "=" + value + SHELLY_MGR_AUTH_COOKIE_PATH + path + SHELLY_MGR_AUTH_COOKIE_FLAGS
+                + (request.isSecure() ? SHELLY_MGR_AUTH_COOKIE_SECURE : "");
     }
 
     private boolean isAdministrator(String token) {

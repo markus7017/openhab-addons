@@ -8,6 +8,7 @@ To open the Shelly Manage launch the following URL in your browser
 - https://&lt;openHAB IP address&gt;:8443/shelly/manager
 
 Use the port configured for your installation and sign in with an openHAB administrator account.
+The sign-in ends after 10 minutes without activity, and at the latest when the openHAB access token expires.
 
 Shelly Manager makes you various device insights available to get an overview of your Shellys
 

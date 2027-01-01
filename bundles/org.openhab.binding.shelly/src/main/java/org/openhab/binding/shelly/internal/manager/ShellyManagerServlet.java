@@ -64,9 +64,13 @@ public class ShellyManagerServlet extends HttpServlet {
 
     @Activate
     public ShellyManagerServlet(@Reference ShellyManager shellyManager, @Reference AuthFilter authFilter) {
+        this(shellyManager, new ShellyManagerAuth(authFilter));
+    }
+
+    ShellyManagerServlet(ShellyManager shellyManager, ShellyManagerAuth auth) {
         className = getClass().getSimpleName();
         this.manager = shellyManager;
-        this.auth = new ShellyManagerAuth(authFilter);
+        this.auth = auth;
         logger.debug("{} started", className);
     }
 
