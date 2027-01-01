@@ -486,6 +486,7 @@ public class XSenseAccountHandlerTest {
 
     private final List<XSenseLiveConnection> liveConnections = new ArrayList<>();
     private final List<XSenseLiveConnection.Listener> liveListeners = new ArrayList<>();
+    private final List<Runnable> liveSubscribedListeners = new ArrayList<>();
     private static final String SHADOW_TOPIC = "$aws/things/SBS50st1/shadow/name/2nd_mainpage/update";
 
     /** Logs in and polls once an account whose home has an AWS IoT endpoint and one base station. */
@@ -545,6 +546,29 @@ public class XSenseAccountHandlerTest {
 
         accountHandler.dispose();
         verify(connection).close();
+    }
+
+    @Test
+    public void subscribedLiveConnectionRequestsASingleRefresh() throws Exception {
+        XSenseAccountHandler accountHandler = accountWithLiveUpdates(true);
+        ContentResponse houses = response(apiResponse(
+                "[{\"houseId\":\"h1\",\"mqttRegion\":\"eu-central-1\",\"mqttServer\":\"a1-ats.iot.eu-central-1.amazonaws.com\"}]"));
+        ContentResponse stations = response(apiResponse("""
+                {"stations":[{"stationSn":"st1","category":"SBS50","onLine":1,"devices":[{"deviceSn":"sn1"}]}]}
+                """));
+        ContentResponse shadow = response("""
+                {"state":{"reported":{"devs":{"sn1":{"online":"1","status":{"alarmStatus":"0"}}}}}}
+                """);
+        doReturn(houses, stations, shadow).when(request).send();
+        clearInvocations(scheduler);
+
+        liveSubscribedListeners.get(0).run();
+        liveSubscribedListeners.get(0).run();
+        executedTask(1).run();
+
+        assertEquals(false, Objects.requireNonNull(state(accountHandler)).alarm());
+        assertEquals(1, liveConnections.size());
+        verify(scheduler).execute(any());
     }
 
     @Test
@@ -844,11 +868,12 @@ public class XSenseAccountHandlerTest {
 
                 @Override
                 XSenseLiveConnection createLiveConnection(String host, HeaderSupplier headers,
-                        XSenseLiveConnection.Listener listener) {
+                        XSenseLiveConnection.Listener listener, Runnable subscribedListener) {
                     XSenseLiveConnection connection = mock(XSenseLiveConnection.class);
                     when(connection.getHost()).thenReturn(host);
                     liveConnections.add(connection);
                     liveListeners.add(listener);
+                    liveSubscribedListeners.add(subscribedListener);
                     return connection;
                 }
             };

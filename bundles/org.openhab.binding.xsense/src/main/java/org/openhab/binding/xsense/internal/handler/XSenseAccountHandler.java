@@ -719,7 +719,7 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
                     }
                     if (connection == null) {
                         connection = createLiveConnection(host, () -> apiClient.liveConnectionHeaders(region, host),
-                                (topic, payload) -> liveMessageReceived(houseId, topic, payload));
+                                (topic, payload) -> liveMessageReceived(houseId, topic, payload), this::requestRefresh);
                         liveConnections.put(houseId, connection);
                     }
                     connection.setTopics(XSenseLiveTopics.forHouse(houseId, stationThings));
@@ -748,8 +748,8 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
     }
 
     XSenseLiveConnection createLiveConnection(String host, HeaderSupplier headers,
-            XSenseLiveConnection.Listener listener) {
-        return new XSenseLiveConnection(host, headers, listener, scheduler);
+            XSenseLiveConnection.Listener listener, Runnable subscribedListener) {
+        return new XSenseLiveConnection(host, headers, listener, subscribedListener, scheduler);
     }
 
     private void liveMessageReceived(String houseId, String topic, String payload) {

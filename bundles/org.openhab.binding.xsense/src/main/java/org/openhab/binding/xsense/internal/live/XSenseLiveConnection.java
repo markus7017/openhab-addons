@@ -17,6 +17,7 @@ import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
@@ -39,6 +40,7 @@ import com.hivemq.client.mqtt.lifecycle.MqttClientDisconnectedContext;
 import com.hivemq.client.mqtt.mqtt3.Mqtt3AsyncClient;
 import com.hivemq.client.mqtt.mqtt3.message.auth.Mqtt3SimpleAuth;
 import com.hivemq.client.mqtt.mqtt3.message.publish.Mqtt3Publish;
+import com.hivemq.client.mqtt.mqtt3.message.subscribe.suback.Mqtt3SubAck;
 
 /**
  * The {@link XSenseLiveConnection} receives the shadow updates, presence changes and events of one home from the AWS
@@ -87,6 +89,7 @@ public class XSenseLiveConnection {
     private final String host;
     private final HeaderSupplier headers;
     private final Listener listener;
+    private final Runnable subscribedListener;
     private final ScheduledExecutorService scheduler;
     private final Object lock = new Object();
 
@@ -104,11 +107,16 @@ public class XSenseLiveConnection {
     private @Nullable ScheduledFuture<?> restartJob;
     private volatile boolean closed;
 
-    public XSenseLiveConnection(String host, HeaderSupplier headers, Listener listener,
+    /**
+     * @param subscribedListener called after every connect, once the cloud has accepted the subscriptions of all
+     *            topics: changes before that were not received. Called on a thread of the MQTT client.
+     */
+    public XSenseLiveConnection(String host, HeaderSupplier headers, Listener listener, Runnable subscribedListener,
             ScheduledExecutorService scheduler) {
         this.host = host;
         this.headers = headers;
         this.listener = listener;
+        this.subscribedListener = subscribedListener;
         this.scheduler = scheduler;
     }
 
@@ -147,14 +155,18 @@ public class XSenseLiveConnection {
                 scheduleRestart();
                 return;
             }
-            Mqtt3SimpleAuth auth = Mqtt3SimpleAuth.builder().username(USER_NAME).build();
-            Mqtt3AsyncClient newClient = MqttClient.builder().useMqttVersion3().identifier(UUID.randomUUID().toString())
-                    .transportConfig(transport).simpleAuth(auth).addConnectedListener(this::connected)
-                    .addDisconnectedListener(this::disconnected).buildAsync();
+            Mqtt3AsyncClient newClient = createClient(transport);
             newClient.publishes(MqttGlobalPublishFilter.SUBSCRIBED, this::publishReceived);
             client = newClient;
             newClient.connectWith().cleanSession(true).keepAlive(KEEP_ALIVE_SEC).send();
         }
+    }
+
+    Mqtt3AsyncClient createClient(MqttClientTransportConfig transport) {
+        Mqtt3SimpleAuth auth = Mqtt3SimpleAuth.builder().username(USER_NAME).build();
+        return MqttClient.builder().useMqttVersion3().identifier(UUID.randomUUID().toString())
+                .transportConfig(transport).simpleAuth(auth).addConnectedListener(this::connected)
+                .addDisconnectedListener(this::disconnected).buildAsync();
     }
 
     MqttClientTransportConfig transportConfig() throws XSenseApiException {
@@ -165,14 +177,29 @@ public class XSenseLiveConnection {
     }
 
     void connected(MqttClientConnectedContext context) {
+        Mqtt3AsyncClient current;
+        CompletableFuture<?>[] subscriptions;
         synchronized (lock) {
             connectedSince = System.nanoTime();
-            Mqtt3AsyncClient current = client;
-            if (current != null && !closed) {
-                logger.debug("Live updates from {}: connected, subscribing {} topic(s)", host, topics.size());
-                topics.forEach(topic -> subscribe(current, topic));
+            current = client;
+            if (current == null || closed) {
+                return;
+            }
+            logger.debug("Live updates from {}: connected, subscribing {} topic(s)", host, topics.size());
+            subscriptions = topics.stream().map(topic -> subscribe(current, topic))
+                    .toArray(CompletableFuture<?>[]::new);
+        }
+        // Not run if a subscription is refused, so a connection that is closed for that reason has no effect
+        CompletableFuture.allOf(subscriptions).thenRun(() -> subscribed(current));
+    }
+
+    private void subscribed(Mqtt3AsyncClient subscribedClient) {
+        synchronized (lock) {
+            if (closed || !subscribedClient.equals(client)) {
+                return;
             }
         }
+        subscribedListener.run();
     }
 
     /**
@@ -224,12 +251,14 @@ public class XSenseLiveConnection {
         }
     }
 
-    private void subscribe(Mqtt3AsyncClient current, String topic) {
-        current.subscribeWith().topicFilter(topic).qos(MqttQos.AT_LEAST_ONCE).send().whenComplete((ack, error) -> {
-            if (error != null) {
-                logger.debug("Live updates from {}: subscribing {} failed: {}", host, topic, error.getMessage());
-            }
-        });
+    private CompletableFuture<Mqtt3SubAck> subscribe(Mqtt3AsyncClient current, String topic) {
+        return current.subscribeWith().topicFilter(topic).qos(MqttQos.AT_LEAST_ONCE).send()
+                .whenComplete((ack, error) -> {
+                    if (error != null) {
+                        logger.debug("Live updates from {}: subscribing {} failed: {}", host, topic,
+                                error.getMessage());
+                    }
+                });
     }
 
     private void publishReceived(Mqtt3Publish publish) {
