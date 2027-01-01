@@ -37,6 +37,8 @@ import java.util.concurrent.ScheduledExecutorService;
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InOrder;
 import org.mockito.invocation.Invocation;
 import org.openhab.binding.shelly.internal.api.ShellyDeviceProfile;
@@ -193,6 +195,37 @@ public class ShellyCameraHandlerTest {
 
         verify(api).setCameraConfig(argThat(c -> c.rtsp != null && Boolean.TRUE.equals(c.rtsp.enable) && c.audio == null
                 && c.motion == null && c.nightVision == null));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "auto", "day", "night" })
+    public void nightVisionModeCommandSendsOnlyTheMode(String mode) throws Exception {
+        ShellyCameraHandler handler = createHandler();
+
+        handler.handleDeviceCommand(channel(CHANNEL_GROUP_CAMERA, CHANNEL_CAMERA_NIGHT_VISION), new StringType(mode));
+
+        verify(api).setCameraConfig(
+                argThat(c -> ("{\"night_vision\":{\"mode\":\"" + mode + "\"}}").equals(gson.toJson(c))));
+    }
+
+    @Test
+    public void nightVisionModeCommandIsSentWithoutNightVisionConfig() throws Exception {
+        ShellyCameraHandler handler = createHandler();
+        profile.cameraConfig.nightVision = null;
+
+        handler.handleDeviceCommand(channel(CHANNEL_GROUP_CAMERA, CHANNEL_CAMERA_NIGHT_VISION), new StringType("day"));
+
+        verify(api).setCameraConfig(argThat(c -> "{\"night_vision\":{\"mode\":\"day\"}}".equals(gson.toJson(c))));
+    }
+
+    @Test
+    public void imageSettingCommandSendsPartialConfig() throws Exception {
+        ShellyCameraHandler handler = createHandler();
+
+        handler.handleDeviceCommand(channel(CHANNEL_GROUP_CAMERA, CHANNEL_CAMERA_CONTRAST), new DecimalType(60));
+
+        verify(api).setCameraConfig(argThat(c -> "{\"video\":{\"contrast\":60}}".equals(gson.toJson(c))));
+        verify(handler).updateChannel(CHANNEL_GROUP_CAMERA, CHANNEL_CAMERA_BRIGHTNESS, new DecimalType(50));
     }
 
     @Test

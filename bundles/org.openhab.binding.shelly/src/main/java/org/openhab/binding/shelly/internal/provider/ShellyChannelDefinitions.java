@@ -490,6 +490,18 @@ public class ShellyChannelDefinitions {
                         ITEMT_SWITCH))
                 .add(new ShellyChannel(m, CHGR_CAMERA, CHANNEL_CAMERA_RTSP, "cameraRtspEnabled", ITEMT_SWITCH))
                 .add(new ShellyChannel(m, CHGR_CAMERA, CHANNEL_CAMERA_ONVIF, "cameraOnvifEnabled", ITEMT_SWITCH))
+                .add(new ShellyChannel(m, CHGR_CAMERA, CHANNEL_CAMERA_BRIGHTNESS, "cameraImageBrightness",
+                        ITEMT_NUMBER))
+                .add(new ShellyChannel(m, CHGR_CAMERA, CHANNEL_CAMERA_CONTRAST, "cameraImageContrast", ITEMT_NUMBER))
+                .add(new ShellyChannel(m, CHGR_CAMERA, CHANNEL_CAMERA_SATURATION, "cameraImageSaturation",
+                        ITEMT_NUMBER))
+                .add(new ShellyChannel(m, CHGR_CAMERA, CHANNEL_CAMERA_SHARPNESS, "cameraImageSharpness", ITEMT_NUMBER))
+                .add(new ShellyChannel(m, CHGR_CAMERA, CHANNEL_CAMERA_TINT, "cameraImageTint", ITEMT_NUMBER))
+                .add(new ShellyChannel(m, CHGR_CAMERA, CHANNEL_CAMERA_TEMPERATURE, "cameraImageTemperature",
+                        ITEMT_NUMBER))
+                .add(new ShellyChannel(m, CHGR_CAMERA, CHANNEL_CAMERA_FLIP, "cameraImageFlip", ITEMT_SWITCH))
+                .add(new ShellyChannel(m, CHGR_CAMERA, CHANNEL_CAMERA_MIRROR, "cameraImageMirror", ITEMT_SWITCH))
+                .add(new ShellyChannel(m, CHGR_CAMERA, CHANNEL_CAMERA_ANTI_FLICKER, "cameraAntiFlicker", ITEMT_STRING))
                 .add(new ShellyChannel(m, CHGR_CAMERA, CHANNEL_CAMERA_SNAPSHOT, "cameraSnapshot", ITEMT_IMAGE))
                 .add(new ShellyChannel(m, CHGR_CAMERA, CHANNEL_CAMERA_WEBRTC_MAIN, "cameraWebRtcUrlMain", ITEMT_STRING))
                 .add(new ShellyChannel(m, CHGR_CAMERA, CHANNEL_CAMERA_WEBRTC_SUB, "cameraWebRtcUrlSub", ITEMT_STRING))

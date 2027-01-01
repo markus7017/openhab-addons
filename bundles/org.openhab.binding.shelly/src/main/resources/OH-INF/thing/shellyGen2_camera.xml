@@ -216,6 +216,103 @@
 		</tags>
 	</channel-type>
 
+	<channel-type id="cameraImageBrightness" advanced="true">
+		<item-type>Number</item-type>
+		<label>Image Brightness</label>
+		<description>Brightness of the video image, 0 to 100</description>
+		<tags>
+			<point>Control</point>
+			<property>Brightness</property>
+		</tags>
+		<state min="0" max="100" step="1" pattern="%d"/>
+	</channel-type>
+
+	<channel-type id="cameraImageContrast" advanced="true">
+		<item-type>Number</item-type>
+		<label>Image Contrast</label>
+		<description>Contrast of the video image, 0 to 100</description>
+		<tags>
+			<point>Control</point>
+		</tags>
+		<state min="0" max="100" step="1" pattern="%d"/>
+	</channel-type>
+
+	<channel-type id="cameraImageSaturation" advanced="true">
+		<item-type>Number</item-type>
+		<label>Image Saturation</label>
+		<description>Color saturation of the video image, 0 to 100</description>
+		<tags>
+			<point>Control</point>
+		</tags>
+		<state min="0" max="100" step="1" pattern="%d"/>
+	</channel-type>
+
+	<channel-type id="cameraImageSharpness" advanced="true">
+		<item-type>Number</item-type>
+		<label>Image Sharpness</label>
+		<description>Sharpness of the video image, 0 to 100</description>
+		<tags>
+			<point>Control</point>
+		</tags>
+		<state min="0" max="100" step="1" pattern="%d"/>
+	</channel-type>
+
+	<channel-type id="cameraImageTint" advanced="true">
+		<item-type>Number</item-type>
+		<label>Image Tint</label>
+		<description>Tint correction of the video image, -256 to 256</description>
+		<tags>
+			<point>Control</point>
+		</tags>
+		<state min="-256" max="256" step="1" pattern="%d"/>
+	</channel-type>
+
+	<channel-type id="cameraImageTemperature" advanced="true">
+		<item-type>Number</item-type>
+		<label>Image Color Temperature</label>
+		<description>Color temperature correction of the video image, -256 to 256</description>
+		<tags>
+			<point>Control</point>
+		</tags>
+		<state min="-256" max="256" step="1" pattern="%d"/>
+	</channel-type>
+
+	<channel-type id="cameraImageFlip" advanced="true">
+		<item-type>Switch</item-type>
+		<label>Flip Image</label>
+		<description>ON: the video image is flipped vertically</description>
+		<tags>
+			<point>Switch</point>
+			<property>Enabled</property>
+		</tags>
+	</channel-type>
+
+	<channel-type id="cameraImageMirror" advanced="true">
+		<item-type>Switch</item-type>
+		<label>Mirror Image</label>
+		<description>ON: the video image is mirrored horizontally</description>
+		<tags>
+			<point>Switch</point>
+			<property>Enabled</property>
+		</tags>
+	</channel-type>
+
+	<channel-type id="cameraAntiFlicker" advanced="true">
+		<item-type>String</item-type>
+		<label>Anti-Flicker</label>
+		<description>Mains frequency used to avoid flicker caused by artificial light</description>
+		<tags>
+			<point>Control</point>
+			<property>Frequency</property>
+		</tags>
+		<state>
+			<options>
+				<option value="50Hz">50 Hz</option>
+				<option value="60Hz">60 Hz</option>
+			</options>
+		</state>
+	</channel-type>
+
 	<channel-type id="cameraSnapshot">
 		<item-type>Image</item-type>
 		<label>Snapshot</label>

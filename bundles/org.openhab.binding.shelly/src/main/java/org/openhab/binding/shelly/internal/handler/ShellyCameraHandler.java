@@ -39,12 +39,14 @@ import org.openhab.binding.shelly.internal.api2.dto.ShellyCameraJsonDTO.Shelly2C
 import org.openhab.binding.shelly.internal.api2.dto.ShellyCameraJsonDTO.Shelly2CameraConfig.Shelly2CameraEnable;
 import org.openhab.binding.shelly.internal.api2.dto.ShellyCameraJsonDTO.Shelly2CameraConfig.Shelly2CameraMotion;
 import org.openhab.binding.shelly.internal.api2.dto.ShellyCameraJsonDTO.Shelly2CameraConfig.Shelly2CameraNightVision;
+import org.openhab.binding.shelly.internal.api2.dto.ShellyCameraJsonDTO.Shelly2CameraConfig.Shelly2CameraVideo;
 import org.openhab.binding.shelly.internal.api2.dto.ShellyCameraJsonDTO.Shelly2CameraStatus;
 import org.openhab.binding.shelly.internal.api2.dto.ShellyCameraJsonDTO.Shelly2CameraStatus.Shelly2CameraVision;
 import org.openhab.binding.shelly.internal.api2.dto.ShellyCameraJsonDTO.Shelly2CameraZoneConfig;
 import org.openhab.binding.shelly.internal.api2.dto.ShellyCameraJsonDTO.Shelly2CameraZoneEntry;
 import org.openhab.binding.shelly.internal.config.ShellyBindingRuntimeConfig;
 import org.openhab.binding.shelly.internal.handler.component.ShellyComponentCameraStream;
+import org.openhab.binding.shelly.internal.handler.component.ShellyComponentCameraVideo;
 import org.openhab.binding.shelly.internal.provider.ShellyChannelDefinitions;
 import org.openhab.binding.shelly.internal.provider.ShellyStateDescriptionProvider;
 import org.openhab.binding.shelly.internal.provider.ShellyTranslationProvider;
@@ -276,6 +278,10 @@ public class ShellyCameraHandler extends ShellyBaseHandler {
             updated |= updateString(CHANNEL_CAMERA_MOTION_SENSITIVITY, motion.sensitivity);
             updated |= updateSwitch(CHANNEL_GROUP_CAMERA, CHANNEL_CAMERA_RECORD_ON_MOTION, getEnable(motion.recording));
         }
+        Shelly2CameraVideo video = config.video;
+        if (video != null) {
+            updated |= ShellyComponentCameraVideo.updateChannels(this, video);
+        }
         updated |= updateSwitch(CHANNEL_GROUP_CAMERA, CHANNEL_CAMERA_RTSP, getEnable(config.rtsp));
         updated |= updateSwitch(CHANNEL_GROUP_CAMERA, CHANNEL_CAMERA_ONVIF, getEnable(config.onvif));
         updated |= updateSwitch(CHANNEL_GROUP_DEV_STATUS, CHANNEL_LED_STATUS_DISABLE, negate(getEnable(config.led)));
@@ -451,7 +457,8 @@ public class ShellyCameraHandler extends ShellyBaseHandler {
                 config.audio = audio;
                 break;
             default:
-                return null;
+                config.video = ShellyComponentCameraVideo.buildConfig(channel, command);
+                return config.video != null ? config : null;
         }
         return config;
     }

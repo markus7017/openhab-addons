@@ -90,12 +90,25 @@ public class ShellyCameraJsonDTO {
             public @Nullable Boolean irLeds;
         }
 
+        public static class Shelly2CameraVideo {
+            public @Nullable Integer brightness; // 0..100
+            public @Nullable Integer contrast; // 0..100
+            public @Nullable Integer saturation; // 0..100
+            public @Nullable Integer sharpness; // 0..100
+            public @Nullable Integer tint; // -256..256
+            public @Nullable Integer temperature; // -256..256
+            public @Nullable Boolean flip; // vertical
+            public @Nullable Boolean mirror; // horizontal
+            public @Nullable String antiflicker; // 50Hz|60Hz
+        }
+
         public @Nullable Shelly2CameraEnable led;
         public @Nullable Shelly2CameraAudio audio;
         public @Nullable Shelly2CameraEnable sounds;
         public @Nullable Shelly2CameraMotion motion;
         @SerializedName("night_vision")
         public @Nullable Shelly2CameraNightVision nightVision;
+        public @Nullable Shelly2CameraVideo video;
         public @Nullable Shelly2CameraEnable rtsp;
         public @Nullable Shelly2CameraEnable onvif; // user/pass are not mapped, the account is managed in the app
     }

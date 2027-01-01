@@ -1971,6 +1971,15 @@ Channels are only created for settings the device reports.
 |         | recordOnMotion     | Switch   | r/w       | ON: A recording is started when motion is detected                              |
 |         | rtspEnabled        | Switch   | r/w       | ON: RTSP video streams are enabled                                              |
 |         | onvifEnabled       | Switch   | r/w       | ON: Video clients can use the camera by ONVIF, also enables RTSP                |
+|         | imageBrightness    | Number   | r/w       | Brightness of the video image, 0..100                                           |
+|         | imageContrast      | Number   | r/w       | Contrast of the video image, 0..100                                             |
+|         | imageSaturation    | Number   | r/w       | Color saturation of the video image, 0..100                                     |
+|         | imageSharpness     | Number   | r/w       | Sharpness of the video image, 0..100                                            |
+|         | imageTint          | Number   | r/w       | Tint correction of the video image, -256..256                                   |
+|         | imageTemperature   | Number   | r/w       | Color temperature correction of the video image, -256..256                      |
+|         | imageFlip          | Switch   | r/w       | ON: Video image is flipped vertically                                           |
+|         | imageMirror        | Switch   | r/w       | ON: Video image is mirrored horizontally                                        |
+|         | antiFlicker        | String   | r/w       | Mains frequency, avoids flicker caused by artificial light: `50Hz` or `60Hz`    |
 |         | snapshot           | Image    | yes       | Latest camera image, updated on motion and on a `REFRESH` command               |
 |         | takeSnapshot       | Switch   | no        | ON: Fetch a new image into `snapshot`, switches back to OFF automatically       |
 |         | webrtcUrlMain      | String   | yes       | URL for the live view in the Main UI video widget, high resolution stream       |
@@ -1997,7 +2006,7 @@ For them, set up the additional ONVIF account for video clients in the device se
 The `storage*` channels report the microSD card (or the NFS share configured in the Shelly app), they are refreshed with every poll cycle.
 `diagnostics#totalFS` and `freeFS` refer to the device's internal filesystem, which the camera reports as 0.
 A changed camera configuration (e.g. in the Shelly app) is read again after the device reports it.
-Settings that are usually set once are not mapped to channels: image settings (brightness, contrast, flip/mirror, anti-flicker), on-screen display, stream resolution and bitrate, day/night switch thresholds, and the ONVIF account for video clients.
+Settings that are usually set once are not mapped to channels: on-screen display, stream resolution and bitrate, day/night switch thresholds, and the ONVIF account for video clients.
 Configure them in the Shelly app or the device web UI.
 
 `snapshot` and `lastEventImage` are fetched from the device when motion is detected.
