@@ -91,6 +91,7 @@ public class ShellyBindingConstants {
     public static final String CHANNEL_INPUT1 = "input1";
     public static final String CHANNEL_INPUT2 = "input2";
     public static final String CHANNEL_BRIGHTNESS = "brightness";
+    public static final String CHANNEL_BRIGHTNESS_VALUE = CHANNEL_BRIGHTNESS + "$Value"; // split channel
 
     public static final String CHANNEL_TIMER_AUTOON = "autoOn";
     public static final String CHANNEL_TIMER_AUTOOFF = "autoOff";

@@ -502,6 +502,11 @@ public abstract class ShellyBaseHandler extends BaseThingHandler
         String group = getString(channelUID.getGroupId());
         String channel = getString(channelUID.getIdWithoutGroup());
         State oldValue = getChannelValue(group, channel);
+        if (oldValue == UnDefType.NULL && CHANNEL_BRIGHTNESS.equals(channel)) {
+            // the dimmer brightness is cached as a split channel
+            channel = CHANNEL_BRIGHTNESS_VALUE;
+            oldValue = getChannelValue(group, channel);
+        }
         try {
             if (command instanceof RefreshType) {
                 String channelId = channelUID.getId();
@@ -672,6 +677,11 @@ public abstract class ShellyBaseHandler extends BaseThingHandler
                 requestUpdates(1, false);
             }
         } catch (ShellyApiException e) {
+            if (oldValue != UnDefType.NULL) {
+                logger.info("{}: Restore channel value to {}", thingName, oldValue);
+                // force: the cache still holds the old value, but the Item already shows the command
+                updateChannel(mkChannelId(group, channel), oldValue, true);
+            }
             if (!handleApiException(e)) {
                 return;
             }
@@ -688,12 +698,6 @@ public abstract class ShellyBaseHandler extends BaseThingHandler
                 logger.warn("{}: {} - {}", thingName, messages.get("command.failed", command, channelUID),
                         e.toString());
             }
-
-            if (oldValue != UnDefType.NULL) {
-                logger.info("{}: Restore channel value to {}", thingName, oldValue);
-                updateChannel(group, channel, oldValue);
-            }
-
         } catch (IllegalArgumentException e) {
             logger.debug("{}: {}", thingName, messages.get("command.failed", command, channelUID));
         }
