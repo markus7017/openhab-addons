@@ -47,12 +47,12 @@ import com.google.gson.JsonPrimitive;
 /**
  * The {@link XSenseLocalMqttClient} receives the states an SBS50 base station publishes for Home Assistant on the MQTT
  * broker of the user: the alarm and the fault state of smoke and CO detectors and the CO level of CO detectors. Only
- * the topics of the
- * given detectors are subscribed, so messages of unknown devices are never received and the number of kept reports
- * is limited.
+ * the topics of the given detectors are subscribed, so messages of unknown devices are never received and the number
+ * of kept reports is limited.
  * <p>
  * Optionally the client asks the base stations to publish all states again after every connect, with the birth message
- * of Home Assistant. Reports received after that request are live even if they repeat a retained one.
+ * of Home Assistant. Reports received a grace period after that request was confirmed are live even if they repeat a
+ * retained one.
  *
  * @author Markus Michels - Initial contribution
  */
@@ -64,6 +64,9 @@ public class XSenseLocalMqttClient implements MqttMessageSubscriber, MqttConnect
     // Well below the repetition interval, but longer than a retained message delivered twice by overlapping
     // subscriptions of the transport takes
     static final long RETAINED_DELIVERY_SEC = 60;
+    // The transport delivers messages and completed requests on separate threads, so the confirmation of the report
+    // request may overtake retained messages that are still queued
+    static final long REQUEST_GRACE_SEC = 3;
     static final int MAX_PAYLOAD_BYTES = 2048;
     static final String REPORT_REQUEST_TOPIC = "homeassistant/status";
     static final String REPORT_REQUEST_PAYLOAD = "online";
@@ -116,10 +119,12 @@ public class XSenseLocalMqttClient implements MqttMessageSubscriber, MqttConnect
     private final Map<String, @Nullable Report> reports = new HashMap<>();
     // Topics whose subscription was passed to the transport. Guarded by reports
     private final Set<String> subscribedTopics = new HashSet<>();
-    // Topics for which the broker has sent the retained report before it confirmed the report request of this
-    // connection, so later reports are live. Guarded by reports
+    // Topics whose retained report the broker sent before it confirmed the report request of this connection, so
+    // reports received after the grace period are live. Guarded by reports
     private final Set<String> requestedTopics = new HashSet<>();
     private boolean reportsRequested;
+    // When the report request of this connection was confirmed. Guarded by reports
+    private long requestTime;
     // Tells the report request of the current connection from one of an earlier connection. Guarded by reports
     private long connectionNumber;
     private volatile boolean closed;
@@ -335,7 +340,8 @@ public class XSenseLocalMqttClient implements MqttMessageSubscriber, MqttConnect
             boolean live = previous != null
                     && (previous.live || !previous.status.equals(status)
                             || now - previous.time >= TimeUnit.SECONDS.toNanos(RETAINED_DELIVERY_SEC))
-                    || reportsRequested && requestedTopics.contains(topic);
+                    || reportsRequested && now - requestTime >= TimeUnit.SECONDS.toNanos(REQUEST_GRACE_SEC)
+                            && requestedTopics.contains(topic);
             reports.put(topic, new Report(status, now, live));
             if ("offline".equals(status)) {
                 distrustReports(topic);
@@ -345,13 +351,15 @@ public class XSenseLocalMqttClient implements MqttMessageSubscriber, MqttConnect
     }
 
     /**
-     * Handles the reports of a lost base station like retained ones, because an alarm may start before it is back.
+     * Handles the reports of a lost base station like retained ones, because an alarm may start before it is back. The
+     * report request of the connection no longer makes its reports live for the same reason.
      */
     private void distrustReports(String availabilityTopic) {
         String nodePrefix = "/" + availabilityTopic.split("/")[2] + "_";
         reports.replaceAll((topic, report) -> report != null && topic.contains(nodePrefix)
                 ? new Report(report.status, report.time, false)
                 : report);
+        requestedTopics.removeIf(topic -> topic.contains(nodePrefix));
     }
 
     /**
@@ -401,8 +409,8 @@ public class XSenseLocalMqttClient implements MqttMessageSubscriber, MqttConnect
 
     /**
      * Publishes the birth message of Home Assistant, which makes integrations publish their states again. The broker
-     * has sent the retained reports of all subscribed topics before it confirms the message, so reports received
-     * after the confirmation are live.
+     * has sent the retained reports of all subscribed topics before it confirms the message, but the transport may
+     * deliver them after the confirmation. So only reports received a grace period after the confirmation are live.
      */
     private void requestReports(long number) {
         logger.debug("Local MQTT: requesting the states of the base stations");
@@ -410,7 +418,10 @@ public class XSenseLocalMqttClient implements MqttMessageSubscriber, MqttConnect
                 QOS_AT_LEAST_ONCE, false).whenComplete((success, error) -> {
                     if (Boolean.TRUE.equals(success)) {
                         synchronized (reports) {
-                            reportsRequested = number == connectionNumber;
+                            if (number == connectionNumber) {
+                                reportsRequested = true;
+                                requestTime = nanoTime.getAsLong();
+                            }
                         }
                     } else {
                         logger.debug("Local MQTT: requesting the states failed{}",

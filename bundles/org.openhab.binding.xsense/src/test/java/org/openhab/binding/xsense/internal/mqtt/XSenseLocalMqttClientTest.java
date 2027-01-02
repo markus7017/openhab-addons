@@ -489,6 +489,11 @@ public class XSenseLocalMqttClientTest {
         createdClient = new XSenseLocalMqttClient(connection, true, scheduler, listener, time::get);
     }
 
+    private void confirmRequest(CompletableFuture<Boolean> confirmation) {
+        confirmation.complete(true);
+        time.addAndGet(TimeUnit.SECONDS.toNanos(XSenseLocalMqttClient.REQUEST_GRACE_SEC));
+    }
+
     private void verifyReportRequests(int count) {
         verify(connection, times(count)).publish(XSenseLocalMqttClient.REPORT_REQUEST_TOPIC,
                 "online".getBytes(StandardCharsets.UTF_8), 1, false);
@@ -521,7 +526,7 @@ public class XSenseLocalMqttClientTest {
         receiveOnce("Online", "Cleared");
         assertEquals(XSenseLocalState.UNKNOWN, state(), "retained");
 
-        request.complete(true);
+        confirmRequest(request);
         receiveOnce("Online", "Cleared");
         assertEquals(NO_ALARM, state());
     }
@@ -530,10 +535,44 @@ public class XSenseLocalMqttClientTest {
     public void firstReportsAfterTheRequestAreLive() {
         requestReports();
         connectWithDetector();
-        request.complete(true);
+        confirmRequest(request);
 
         receiveOnce("Online", "Cleared");
         assertEquals(NO_ALARM, state());
+    }
+
+    @Test
+    public void retainedReportsDeliveredAfterTheConfirmationAreNotLive() {
+        requestReports();
+        connectWithDetector();
+        // The confirmation overtakes the retained reports that are still queued in the transport
+        request.complete(true);
+        receiveOnce("Online", "Cleared");
+        assertEquals(XSenseLocalState.UNKNOWN, state(), "retained");
+        time.addAndGet(TimeUnit.SECONDS.toNanos(XSenseLocalMqttClient.REQUEST_GRACE_SEC) - 1);
+        receiveOnce("Online", "Cleared");
+        assertEquals(XSenseLocalState.UNKNOWN, state(), "within the grace period");
+
+        time.addAndGet(1);
+        receiveOnce("Online", "Cleared");
+        assertEquals(NO_ALARM, state());
+    }
+
+    @Test
+    public void requestIsNotTrustedAfterAnOutageOfTheStation() {
+        requestReports();
+        connectWithDetector();
+        confirmRequest(request);
+        receiveOnce("Online", "Cleared");
+        assertEquals(NO_ALARM, state());
+
+        receive(AVAILABILITY_TOPIC, "offline");
+        receiveOnce("Online", "Cleared");
+        assertEquals(XSenseLocalState.UNKNOWN, state());
+
+        time.addAndGet(TimeUnit.SECONDS.toNanos(XSenseLocalMqttClient.RETAINED_DELIVERY_SEC));
+        receiveOnce("Online", "Cleared");
+        assertEquals(NO_ALARM, state(), "repeated by the base station");
     }
 
     @Test
@@ -543,7 +582,7 @@ public class XSenseLocalMqttClientTest {
         client().setDetectors(detectors(STATION, DETECTOR, "00000004"));
         client().setDetectors(detectors(STATION, "00000004"));
         client().setDetectors(detectors(STATION, DETECTOR, "00000004"));
-        request.complete(true);
+        confirmRequest(request);
 
         receiveOnce("Online", "Cleared");
         assertEquals(XSenseLocalState.UNKNOWN, state());
@@ -556,12 +595,12 @@ public class XSenseLocalMqttClientTest {
         connectionState(MqttConnectionState.DISCONNECTED);
         connectionState(MqttConnectionState.CONNECTED);
 
-        request.complete(true);
+        confirmRequest(request);
         receiveOnce("Online", "Cleared");
         receiveOnce("Online", "Cleared");
         assertEquals(XSenseLocalState.UNKNOWN, state());
 
-        nextRequest.complete(true);
+        confirmRequest(nextRequest);
         receiveOnce("Online", "Cleared");
         assertEquals(NO_ALARM, state());
     }
