@@ -20,6 +20,7 @@ import static org.openhab.binding.xsense.internal.XSenseBindingConstants.*;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -40,8 +41,10 @@ import org.openhab.core.thing.ThingStatus;
 import org.openhab.core.thing.ThingStatusDetail;
 import org.openhab.core.thing.ThingStatusInfo;
 import org.openhab.core.thing.ThingTypeUID;
+import org.openhab.core.thing.ThingUID;
 import org.openhab.core.thing.binding.ThingHandlerCallback;
 import org.openhab.core.thing.binding.builder.BridgeBuilder;
+import org.openhab.core.thing.binding.builder.ChannelBuilder;
 import org.openhab.core.thing.binding.builder.ThingBuilder;
 import org.openhab.core.thing.binding.builder.ThingStatusInfoBuilder;
 import org.openhab.core.types.State;
@@ -66,8 +69,11 @@ public class XSenseSensorHandlerTest {
     private final ThingHandlerCallback callback = mock(ThingHandlerCallback.class);
     private final Map<String, State> states = new HashMap<>();
 
-    private XSenseSensorHandler handler(ThingTypeUID thingType) {
-        Thing thing = ThingBuilder.create(thingType, "test")
+    private XSenseSensorHandler handler(ThingTypeUID thingType, String... channelIds) {
+        ThingUID uid = new ThingUID(thingType, "test");
+        Thing thing = ThingBuilder
+                .create(thingType, uid).withChannels(Stream.of(channelIds)
+                        .map(id -> ChannelBuilder.create(new ChannelUID(uid, id)).build()).toList())
                 .withConfiguration(new Configuration(Map.of("deviceSn", "sn1"))).build();
         doAnswer(invocation -> {
             thing.setStatusInfo(invocation.getArgument(1));
@@ -221,7 +227,7 @@ public class XSenseSensorHandlerTest {
 
     @Test
     public void localCoStateIsUsedWithoutTheCloud() {
-        XSenseSensorHandler handler = handler(THING_TYPE_CO);
+        XSenseSensorHandler handler = handler(THING_TYPE_CO, CHANNEL_CO_FAULT);
         handler.updateFromInventory(device(QUIET), PATH);
         handler.updateLocalState(new XSenseLocalState(true, false, 1, 4.0));
         assertEquals(OnOffType.OFF, states.get(CHANNEL_ALARM_CO));
@@ -243,7 +249,7 @@ public class XSenseSensorHandlerTest {
 
     @Test
     public void localFaultIsPublishedRegardlessOfTheCloud() {
-        XSenseSensorHandler smoke = handler(THING_TYPE_SMOKE);
+        XSenseSensorHandler smoke = handler(THING_TYPE_SMOKE, CHANNEL_SMOKE_FAULT);
         smoke.updateFromInventory(device(QUIET), PATH);
         assertNull(states.get(CHANNEL_SMOKE_FAULT), "only reported locally");
 
@@ -258,8 +264,17 @@ public class XSenseSensorHandlerTest {
         assertEquals(UnDefType.UNDEF, states.get(CHANNEL_SMOKE_FAULT));
         assertNull(states.get(CHANNEL_CO_FAULT));
 
-        handler(THING_TYPE_CO).updateLocalState(new XSenseLocalState(true, false, 1, 0.0, true));
+        handler(THING_TYPE_CO, CHANNEL_CO_FAULT).updateLocalState(new XSenseLocalState(true, false, 1, 0.0, true));
         assertEquals(OnOffType.ON, states.get(CHANNEL_CO_FAULT));
+    }
+
+    @Test
+    public void faultIsNotPublishedWithoutItsChannel() {
+        XSenseSensorHandler smoke = handler(THING_TYPE_SMOKE);
+
+        smoke.updateLocalState(new XSenseLocalState(true, true, 1, null, true));
+        assertEquals(OnOffType.ON, states.get(CHANNEL_ALARM_SMOKE));
+        assertFalse(states.containsKey(CHANNEL_SMOKE_FAULT));
     }
 
     @Test

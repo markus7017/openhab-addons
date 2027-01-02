@@ -347,10 +347,11 @@ public class XSenseSensorHandler extends BaseThingHandler {
             combinedAlarm.updateLocal(state);
             publishLocalChannels();
             Kind kind = getLocalKind();
-            if (kind != null) {
+            String faultChannel = kind == Kind.CO ? CHANNEL_CO_FAULT : CHANNEL_SMOKE_FAULT;
+            // Things created by an earlier version have no fault channel
+            if (kind != null && getThing().getChannel(faultChannel) != null) {
                 // Only reported locally, so the cloud does not affect it
-                updateChannel(kind == Kind.CO ? CHANNEL_CO_FAULT : CHANNEL_SMOKE_FAULT,
-                        toState(state.fault(), OnOffType::from));
+                updateChannel(faultChannel, toState(state.fault(), OnOffType::from));
             }
             if (onlineChanged) {
                 updateConnectionStatus();
