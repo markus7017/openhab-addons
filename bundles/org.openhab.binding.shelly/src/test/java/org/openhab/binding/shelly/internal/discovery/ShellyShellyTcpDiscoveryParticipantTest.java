@@ -32,6 +32,7 @@ import org.openhab.binding.shelly.internal.provider.ShellyTranslationProvider;
 import org.openhab.core.i18n.LocaleProvider;
 import org.openhab.core.io.net.http.HttpClientFactory;
 import org.openhab.core.net.NetworkAddressService;
+import org.openhab.core.thing.ThingRegistry;
 import org.openhab.core.thing.ThingUID;
 import org.osgi.service.cm.ConfigurationAdmin;
 import org.osgi.service.component.ComponentContext;
@@ -101,7 +102,7 @@ public class ShellyShellyTcpDiscoveryParticipantTest {
 
         return new ShellyShellyTcpDiscoveryParticipant(mock(ConfigurationAdmin.class), httpClientFactory,
                 mock(LocaleProvider.class), mock(ShellyTranslationProvider.class), mock(ShellyThingTable.class),
-                mock(NetworkAddressService.class), componentContext);
+                mock(NetworkAddressService.class), mock(ThingRegistry.class), componentContext);
     }
 
     private static ShellyMDNSDiscoveryParticipant createHttpParticipant() {
@@ -113,6 +114,6 @@ public class ShellyShellyTcpDiscoveryParticipantTest {
 
         return new ShellyMDNSDiscoveryParticipant(mock(ConfigurationAdmin.class), httpClientFactory,
                 mock(LocaleProvider.class), mock(ShellyTranslationProvider.class), mock(ShellyThingTable.class),
-                mock(NetworkAddressService.class), componentContext);
+                mock(NetworkAddressService.class), mock(ThingRegistry.class), componentContext);
     }
 }

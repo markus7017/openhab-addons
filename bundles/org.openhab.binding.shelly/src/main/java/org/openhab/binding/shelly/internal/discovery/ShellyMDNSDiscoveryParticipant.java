@@ -13,6 +13,8 @@
 package org.openhab.binding.shelly.internal.discovery;
 
 import static org.openhab.binding.shelly.internal.ShellyBindingConstants.BINDING_ID;
+import static org.openhab.binding.shelly.internal.ShellyBindingConstants.CONFIG_DEVICEIP;
+import static org.openhab.binding.shelly.internal.ShellyBindingConstants.PROPERTY_SERVICE_NAME;
 import static org.openhab.binding.shelly.internal.ShellyDevices.SUPPORTED_THING_TYPES;
 import static org.openhab.binding.shelly.internal.util.ShellyUtils.*;
 import static org.openhab.core.thing.Thing.PROPERTY_MAC_ADDRESS;
@@ -39,6 +41,8 @@ import org.openhab.core.config.discovery.mdns.MDNSDiscoveryParticipant;
 import org.openhab.core.i18n.LocaleProvider;
 import org.openhab.core.io.net.http.HttpClientFactory;
 import org.openhab.core.net.NetworkAddressService;
+import org.openhab.core.thing.Thing;
+import org.openhab.core.thing.ThingRegistry;
 import org.openhab.core.thing.ThingStatus;
 import org.openhab.core.thing.ThingStatusDetail;
 import org.openhab.core.thing.ThingTypeUID;
@@ -58,6 +62,7 @@ import org.slf4j.LoggerFactory;
  *
  * On discovery result
  * - Extract IPv4 address from ServiceInfo.getInet4Addresses()
+ * - Skip the probe for a device that has a Thing, see {@link #createResult(ServiceInfo)}
  * - Read the gen TXT record ("2", "3", "4" → Gen2) and fall back to
  * ShellyDeviceProfile.isGeneration2(serviceName) for older firmware that
  * does not publish the property
@@ -88,9 +93,11 @@ public class ShellyMDNSDiscoveryParticipant implements MDNSDiscoveryParticipant 
     private final ShellyThingTable thingTable;
     private final HttpClient httpClient;
     private final ConfigurationAdmin configurationAdmin;
+    private final ThingRegistry thingRegistry;
 
     private static final Pattern SHELLY_MDNS_IPV4_ADDRESS_PATTERN = Pattern.compile("^\\d{1,3}(\\.\\d{1,3}){3}$");
     private static final String SHELLY_MDNS_MAC_SEPARATOR = ":";
+    private static final String SHELLY_MDNS_SERVICE_NAME_SEPARATOR = "-";
 
     public static final Pattern SHELLY_SERVICE_NAME_PATTERN = Pattern
             .compile("^([a-z0-9]*shelly[a-z0-9]*)-([a-z0-9]+)$", Pattern.CASE_INSENSITIVE);
@@ -103,9 +110,11 @@ public class ShellyMDNSDiscoveryParticipant implements MDNSDiscoveryParticipant 
     public ShellyMDNSDiscoveryParticipant(@Reference ConfigurationAdmin configurationAdmin,
             @Reference HttpClientFactory httpClientFactory, @Reference LocaleProvider localeProvider,
             @Reference ShellyTranslationProvider translationProvider, @Reference ShellyThingTable thingTable,
-            @Reference NetworkAddressService networkAddressService, ComponentContext componentContext) {
+            @Reference NetworkAddressService networkAddressService, @Reference ThingRegistry thingRegistry,
+            ComponentContext componentContext) {
         logger.debug("Activating Shelly mDNS discovery service");
         this.configurationAdmin = configurationAdmin;
+        this.thingRegistry = thingRegistry;
         this.messages = translationProvider;
         this.httpClient = httpClientFactory.getCommonHttpClient();
         this.thingTable = thingTable;
@@ -139,6 +148,20 @@ public class ShellyMDNSDiscoveryParticipant implements MDNSDiscoveryParticipant 
         bindingConfig.update(rawConfig, networkAddressService);
     }
 
+    /**
+     * Devices announce themselves every few seconds. Only a device without a Thing is probed and put into the
+     * inbox, a configured device gets no request:
+     * <ul>
+     * <li>A Thing with a handler at the announced address is notified of the wake-up, see
+     * {@link ShellyThingInterface#onDeviceWakeup()}.</li>
+     * <li>A Thing with a handler at another address is probed only if it {@link #canMoveToAddress can move} there,
+     * to check whether the device moved, see {@link #handleAnnouncement}. Otherwise it is notified of the wake-up
+     * like a Thing at the announced address, e.g. for a Pro device announcing the address of its other network
+     * interface.</li>
+     * <li>A Thing without a handler (disabled or not yet initialized) is left alone, see
+     * {@link #hasRegisteredThing}.</li>
+     * </ul>
+     */
     @Override
     public @Nullable DiscoveryResult createResult(final ServiceInfo service) {
         // Shelly Duo: Name starts with "Shelly" rather than "shelly"
@@ -157,6 +180,23 @@ public class ShellyMDNSDiscoveryParticipant implements MDNSDiscoveryParticipant 
             return null;
         }
         logger.debug("{}: Shelly device discovered: IP address={}", serviceName, address);
+
+        ShellyThingInterface thing = thingTable.findAnnouncedThing(serviceName, address);
+        if (thing == null && hasRegisteredThing(serviceName, address)) {
+            logger.debug("{}: Device has a Thing without handler (e.g. disabled), skipping probe", serviceName);
+            return null;
+        }
+        if (thing != null && thing.isIdentifiedBy(address)) {
+            logger.trace("{}: Device announced the address of its Thing, skipping probe", serviceName);
+            thing.onDeviceWakeup();
+            return null;
+        }
+        if (thing != null && !canMoveToAddress(thing, serviceName)) {
+            logger.trace("{}: Device announced IP address {}, Thing can't move there, skipping probe", serviceName,
+                    address);
+            thing.onDeviceWakeup();
+            return null;
+        }
 
         @Nullable
         DiscoveryResult result;
@@ -185,48 +225,78 @@ public class ShellyMDNSDiscoveryParticipant implements MDNSDiscoveryParticipant 
             return null;
         }
 
-        if (result != null) {
-            handleAnnouncement(result, serviceName, address);
+        if (result != null && thing != null) {
+            handleAnnouncement(thing, result, address);
         }
         return result;
     }
 
     /**
-     * A sleeping battery device announces itself each time it wakes up, the Thing of the device decides whether to
-     * use this short window for an update. A device announcing a new IP address moves its Thing there if
-     * {@link #canMoveToAddress} allows it and the probe result of the new address {@link #isSameDevice matches} the
-     * Thing.
+     * Check the Thing registry for a Thing of the announced device. It covers a Thing without handler, which is
+     * missing in the {@link ShellyThingTable}: a disabled Thing or one whose handler is just being created.
+     * <p>
+     * The Thing UID can't be derived from the service name reliably: a Thing from a .things file may have any UID,
+     * and the thing type may depend on the device mode. So the Thing is matched by its service name property, which
+     * the handler stores on its first initialization. A Thing without that property is matched by the device id of
+     * its UID (as created by the discovery) or by its configured IP address.
+     * <p>
+     * A disabled Thing doesn't follow its device to another address, because moving the Thing requires its handler.
+     * The device is left alone until the Thing is enabled again.
+     */
+    private boolean hasRegisteredThing(String serviceName, String address) {
+        for (Thing thing : thingRegistry.getAll()) {
+            if (BINDING_ID.equals(thing.getThingTypeUID().getBindingId())
+                    && isThingOfDevice(thing, serviceName, address)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    static boolean isThingOfDevice(Thing thing, String serviceName, String address) {
+        String thingServiceName = getString(thing.getProperties().get(PROPERTY_SERVICE_NAME));
+        if (!thingServiceName.isEmpty()) {
+            return thingServiceName.equalsIgnoreCase(serviceName);
+        }
+        return thing.getUID().getId()
+                .equalsIgnoreCase(substringAfterLast(serviceName, SHELLY_MDNS_SERVICE_NAME_SEPARATOR))
+                || address.equals(thing.getConfiguration().get(CONFIG_DEVICEIP));
+    }
+
+    /**
+     * A device announcing a new IP address moves its Thing there if the probe result of the new address
+     * {@link #isSameDevice matches} the Thing. Otherwise the Thing is notified of the wake-up, a sleeping battery
+     * device announces itself each time it wakes up and the Thing decides whether to use this short window for an
+     * update.
      *
+     * @param thing Thing of the device, configured with another address, which {@link #canMoveToAddress} allows to
+     *            move
      * @param result discovery result of the device probed at the announced address
      */
-    private void handleAnnouncement(DiscoveryResult result, String serviceName, String address) {
-        ShellyThingInterface thing = thingTable.findAnnouncedThing(serviceName, address);
-        if (thing == null) {
+    private void handleAnnouncement(ShellyThingInterface thing, DiscoveryResult result, String address) {
+        if (isSameDevice(thing, result)) {
+            logger.info("{}: Device moved to IP address {}, updating the Thing configuration", thing.getThingName(),
+                    address);
+            thing.updateDeviceIp(address);
             return;
         }
-
-        if (!thing.isIdentifiedBy(address)) {
-            if (canMoveToAddress(thing, serviceName) && isSameDevice(thing, result)) {
-                logger.info("{}: Device moved to IP address {}, updating the Thing configuration", thing.getThingName(),
-                        address);
-                thing.updateDeviceIp(address);
-                return;
-            }
-            logger.debug("{}: Device announced IP address {}, which differs from the Thing configuration",
-                    thing.getThingName(), address);
-        }
-
+        logger.debug("{}: Device announced IP address {}, which differs from the Thing configuration",
+                thing.getThingName(), address);
         thing.onDeviceWakeup();
     }
 
     /**
      * Check whether the Thing may follow its device to an announced address: the announcement must match the
      * Thing's service name, the Thing must be configured with a plain IP address and must have lost the connection
-     * to it. Battery devices qualify at once, because they announce themselves only while awake.
+     * to it. Battery devices qualify at once, because they announce themselves only while awake. A Thing without MAC
+     * address property can't move, because {@link #isSameDevice} can't match it.
+     * <p>
+     * The device is probed at the announced address only if this method allows a move.
      */
     static boolean canMoveToAddress(ShellyThingInterface thing, String serviceName) {
         if (!serviceName.equalsIgnoreCase(thing.getApiConfig().getRealm())
-                || !SHELLY_MDNS_IPV4_ADDRESS_PATTERN.matcher(thing.getThingConfig().getDeviceIp()).matches()) {
+                || !SHELLY_MDNS_IPV4_ADDRESS_PATTERN.matcher(thing.getThingConfig().getDeviceIp()).matches()
+                || normalizeMac(thing.getProperty(PROPERTY_MAC_ADDRESS)).isEmpty()) {
             return false;
         }
         return thing.getProfile().hasBattery || (thing.getThingStatus() == ThingStatus.OFFLINE

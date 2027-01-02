@@ -19,6 +19,7 @@ import org.openhab.core.config.discovery.mdns.MDNSDiscoveryParticipant;
 import org.openhab.core.i18n.LocaleProvider;
 import org.openhab.core.io.net.http.HttpClientFactory;
 import org.openhab.core.net.NetworkAddressService;
+import org.openhab.core.thing.ThingRegistry;
 import org.osgi.service.cm.ConfigurationAdmin;
 import org.osgi.service.component.ComponentContext;
 import org.osgi.service.component.annotations.Activate;
@@ -41,9 +42,10 @@ public class ShellyShellyTcpDiscoveryParticipant extends ShellyMDNSDiscoveryPart
     public ShellyShellyTcpDiscoveryParticipant(@Reference ConfigurationAdmin configurationAdmin,
             @Reference HttpClientFactory httpClientFactory, @Reference LocaleProvider localeProvider,
             @Reference ShellyTranslationProvider translationProvider, @Reference ShellyThingTable thingTable,
-            @Reference NetworkAddressService networkAddressService, ComponentContext componentContext) {
+            @Reference NetworkAddressService networkAddressService, @Reference ThingRegistry thingRegistry,
+            ComponentContext componentContext) {
         super(configurationAdmin, httpClientFactory, localeProvider, translationProvider, thingTable,
-                networkAddressService, componentContext);
+                networkAddressService, thingRegistry, componentContext);
     }
 
     @Override

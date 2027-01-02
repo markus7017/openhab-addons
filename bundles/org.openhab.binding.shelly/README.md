@@ -243,6 +243,12 @@ Most devices announce themselves as a web server (`_http._tcp`), newer firmware 
 The binding listens to both, so no additional setup is required.
 Sometimes you need to run the manual discovery multiple times until you see all your devices.
 
+The binding queries a device without a Thing on an announcement, so it can be added to the Inbox.
+A device that announces the address of its Thing isn't queried, the Thing reads the device settings itself on initialization.
+A device whose Thing is disabled isn't queried either, whatever address it announces.
+A disabled Thing doesn't follow its device to a new address, so check the address when you enable it again.
+A device announcing another address is queried only if its Thing can move to that address, i.e. the Thing is offline after a connection error or it's a battery device, see [Changed IP Address](#changed-ip-address).
+
 `Important for Generation 1 Devices:`
 It's strongly recommended to enable CoIoT in the device settings for faster response times (event driven rather than polling).
 Open the device's Web UI, section "COIOT settings" and select "Enable COCIOT".

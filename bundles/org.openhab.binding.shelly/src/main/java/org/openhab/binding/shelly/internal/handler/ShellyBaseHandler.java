@@ -119,6 +119,7 @@ public abstract class ShellyBaseHandler extends BaseThingHandler
     private final ShellyTranslationProvider messages;
     private final ShellyChannelCache cache;
     private static final long DEPRECATED_CHANNEL_WARNING_INTERVAL_MS = TimeUnit.DAYS.toMillis(1);
+    static final long SHELLY_REPEATED_WAKEUP_WINDOW_NANOS = TimeUnit.SECONDS.toNanos(5);
 
     private final Map<String, Long> deprecatedChannelWarnings = new ConcurrentHashMap<>();
     private final int cacheCount = UPDATE_SETTINGS_INTERVAL_SECONDS / UPDATE_STATUS_INTERVAL_SECONDS;
@@ -137,6 +138,8 @@ public abstract class ShellyBaseHandler extends BaseThingHandler
     private volatile boolean stopping = false;
     private final AtomicInteger vibrationFilter = new AtomicInteger();
     private final AtomicReference<String> lastWakeupReason = new AtomicReference<>("");
+    private boolean deviceWokeUp = false; // guarded by this
+    private long lastDeviceWakeup = 0; // guarded by this, System.nanoTime() of the last accepted wake-up
     private volatile boolean updateMarkerSet;
 
     // Scheduler
@@ -1576,10 +1579,17 @@ public abstract class ShellyBaseHandler extends BaseThingHandler
      * <p>
      * Always-on devices report their status event driven and BLU devices can't be polled, both are left out. These
      * flags are derived from the Thing type, so they are valid before the device was initialized.
+     * <p>
+     * A Gen2+ device announces itself as {@code _http._tcp} and {@code _shelly._tcp} at the same time, both
+     * announcements call this method. The second call is ignored, see {@link #isRepeatedWakeup(long)}.
      */
     @Override
     public void onDeviceWakeup() {
         if (profile.alwaysOn || profile.isBlu) {
+            return;
+        }
+        if (isRepeatedWakeup(System.nanoTime())) {
+            logger.trace("{}: Repeated wake-up announcement ignored", thingName);
             return;
         }
         if (getThingStatusDetail() != ThingStatusDetail.CONFIGURATION_ERROR) {
@@ -1591,6 +1601,22 @@ public abstract class ShellyBaseHandler extends BaseThingHandler
             requestUpdates(1, false);
             scheduler.execute(this::refreshStatus);
         }
+    }
+
+    /**
+     * Check whether a wake-up follows the last accepted one within {@link #SHELLY_REPEATED_WAKEUP_WINDOW_NANOS}, and
+     * remember the wake-up otherwise.
+     *
+     * @param nanoTime current value of {@link System#nanoTime()}
+     * @return true if the wake-up repeats the last one and is to be ignored
+     */
+    synchronized boolean isRepeatedWakeup(long nanoTime) {
+        if (deviceWokeUp && nanoTime - lastDeviceWakeup < SHELLY_REPEATED_WAKEUP_WINDOW_NANOS) {
+            return true;
+        }
+        deviceWokeUp = true;
+        lastDeviceWakeup = nanoTime;
+        return false;
     }
 
     @Override

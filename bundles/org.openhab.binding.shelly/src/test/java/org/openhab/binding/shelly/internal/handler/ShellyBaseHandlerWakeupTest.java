@@ -168,6 +168,43 @@ class ShellyBaseHandlerWakeupTest {
         assertEquals(0, handler.scheduledUpdates);
     }
 
+    @Test
+    void onDeviceWakeupIgnoresRepeatedAnnouncement() throws Exception {
+        ScheduledExecutorService scheduler = mock(ScheduledExecutorService.class);
+        ShellyBaseHandler handler = buildWakeupHandler(THING_TYPE_SHELLYPLUSSMOKE, true, ThingStatus.OFFLINE,
+                ThingStatusDetail.COMMUNICATION_ERROR, scheduler);
+
+        handler.onDeviceWakeup();
+        handler.onDeviceWakeup();
+
+        verify(handler, times(1)).startUpdateJob();
+        verify(handler, times(1)).requestUpdates(1, false);
+        verify(scheduler, times(1)).execute(any());
+    }
+
+    @Test
+    void isRepeatedWakeupAcceptsWakeupAfterWindow() {
+        ShellyBaseHandler handler = mock(ShellyBaseHandler.class, CALLS_REAL_METHODS);
+        long start = -12345L;
+        long window = ShellyBaseHandler.SHELLY_REPEATED_WAKEUP_WINDOW_NANOS;
+
+        assertFalse(handler.isRepeatedWakeup(start));
+        assertTrue(handler.isRepeatedWakeup(start + window - 1));
+        assertFalse(handler.isRepeatedWakeup(start + window));
+        assertTrue(handler.isRepeatedWakeup(start + window + 1));
+        assertFalse(handler.isRepeatedWakeup(start + 2 * window));
+    }
+
+    @Test
+    void isRepeatedWakeupMeasuresWindowFromAcceptedWakeup() {
+        ShellyBaseHandler handler = mock(ShellyBaseHandler.class, CALLS_REAL_METHODS);
+        long window = ShellyBaseHandler.SHELLY_REPEATED_WAKEUP_WINDOW_NANOS;
+
+        assertFalse(handler.isRepeatedWakeup(0));
+        assertTrue(handler.isRepeatedWakeup(window - 2));
+        assertFalse(handler.isRepeatedWakeup(window));
+    }
+
     private static void runWakeup(ShellyBaseHandler handler, ScheduledExecutorService scheduler) {
         handler.onDeviceWakeup();
         ArgumentCaptor<Runnable> job = ArgumentCaptor.forClass(Runnable.class);
