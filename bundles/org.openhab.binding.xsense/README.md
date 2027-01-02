@@ -98,23 +98,28 @@ The binding combines both sources for `alarm#smoke` and `alarm#co`:
 The local value is current while the binding is connected to the broker, the base station and the detector are connected, and the base station has repeated its report within the last 35 minutes.
 The base station repeats all states every 15 minutes, counted from the moment it connected to the broker.
 The broker may have stored a report from before an alarm, so after the binding connects to the broker or the base station was offline, a reported alarm is used immediately, but "no alarm" and "connected" only once the base station repeated them, which can take up to 15 minutes.
+To shorten this, the binding publishes the Home Assistant birth message (`online` to `homeassistant/status`, not retained) after every connect to the broker, asking the base stations to publish all states again (`account` parameter `requestLocalReports`, on by default).
+Whether the SBS50 reacts to it is not verified yet.
+If it does, `UNDEF` disappears within a few seconds after the connect; otherwise it behaves as described above.
+Other Home Assistant integrations on the same broker may publish their states and discovery messages again as well; switch the parameter off if that is not wanted.
 A reported alarm stays `ON` if only the detector loses its connection.
 `alarm#coPpm` shows the local CO level once the base station repeated it during the connection and while the detector is connected, otherwise the level of the last cloud report, or `UNDEF` if the cloud reports the detector as disconnected.
 
 All other channels, e.g. `device#battery`, only use the cloud.
 Their values are `UNDEF` as soon as the cloud can't provide them, see [Sensor States](#sensor-states), while the local channels keep their local values:
 
-| Situation                                | `alarm#smoke`, `alarm#co`, `alarm#coPpm`                                                           | Other channels | Thing status                      |
-|------------------------------------------|----------------------------------------------------------------------------------------------------|----------------|-----------------------------------|
-| Cloud and broker reachable               | combined as above                                                                                  | cloud values   | `ONLINE`                          |
-| Cloud not reachable, broker reachable    | local value, `UNDEF` after 35 minutes without a report                                             | `UNDEF`¹       | `OFFLINE` (BRIDGE_OFFLINE)¹       |
-| Broker connection lost                   | cloud value, `UNDEF` if the cloud is not reachable either                                          | cloud values   | unchanged, `account` shows a note |
-| Broker connection restored²              | `ON` immediately, `OFF` after the next report (up to 15 minutes), cloud value or `UNDEF` meanwhile | cloud values   | unchanged                         |
-| Base station not connected to the broker | cloud value once the base station reported `offline` or after 35 minutes, `UNDEF` without cloud    | cloud values   | unchanged                         |
+| Situation                                | `alarm#smoke`, `alarm#co`, `alarm#coPpm`                                                            | Other channels | Thing status                      |
+|------------------------------------------|-----------------------------------------------------------------------------------------------------|----------------|-----------------------------------|
+| Cloud and broker reachable               | combined as above                                                                                   | cloud values   | `ONLINE`                          |
+| Cloud not reachable, broker reachable    | local value, `UNDEF` after 35 minutes without a report                                              | `UNDEF`¹       | `OFFLINE` (BRIDGE_OFFLINE)¹       |
+| Broker connection lost                   | cloud value, `UNDEF` if the cloud is not reachable either                                           | cloud values   | unchanged, `account` shows a note |
+| Broker connection restored²              | `ON` immediately, `OFF` after the next report (up to 15 minutes)³, cloud value or `UNDEF` meanwhile | cloud values   | unchanged                         |
+| Base station not connected to the broker | cloud value once the base station reported `offline` or after 35 minutes, `UNDEF` without cloud     | cloud values   | unchanged                         |
 
 ¹ After the next failed poll of the cloud.
 ² The binding reconnects 10 seconds after the connection was lost, then every 60 seconds.
 After a restart of the broker the base station reconnects as well and starts a new 15 minute interval.
+³ Within seconds if the base station answers the report request, see above.
 
 There is no separate online channel, the thing status shows whether a device is reachable:
 
@@ -179,15 +184,16 @@ Unsupported device models are logged on debug level, please report them so suppo
 
 ## Thing Configuration
 
-| Thing       | Name            | Type    | Description                                                             | Default         | Required | Advanced |
-|-------------|-----------------|---------|-------------------------------------------------------------------------|-----------------|----------|----------|
-| `account`   | email           | text    | Email address of your X-Sense account                                   | N/A             | yes      | no       |
-| `account`   | password        | text    | Password of your X-Sense account                                        | N/A             | yes      | no       |
-| `account`   | refreshInterval | integer | Interval in seconds for polling the device inventory (min 30)           | binding default | no       | yes      |
-| `account`   | liveUpdates     | boolean | Receive state changes as they happen, see [Live Updates](#live-updates) | true            | no       | no       |
-| `home`      | houseId         | text    | Identifier of the home in the X-Sense cloud                             | N/A             | yes      | no       |
-| `station`   | stationSn       | text    | Serial number of the base station                                       | N/A             | yes      | no       |
-| all sensors | deviceSn        | text    | Serial number of the sensor                                             | N/A             | yes      | no       |
+| Thing       | Name                | Type    | Description                                                                                        | Default         | Required | Advanced |
+|-------------|---------------------|---------|----------------------------------------------------------------------------------------------------|-----------------|----------|----------|
+| `account`   | email               | text    | Email address of your X-Sense account                                                              | N/A             | yes      | no       |
+| `account`   | password            | text    | Password of your X-Sense account                                                                   | N/A             | yes      | no       |
+| `account`   | refreshInterval     | integer | Interval in seconds for polling the device inventory (min 30)                                      | binding default | no       | yes      |
+| `account`   | liveUpdates         | boolean | Receive state changes as they happen, see [Live Updates](#live-updates)                            | true            | no       | no       |
+| `account`   | requestLocalReports | boolean | Ask the base stations for all states after connecting to the broker, see [Local MQTT](#local-mqtt) | true            | no       | yes      |
+| `home`      | houseId             | text    | Identifier of the home in the X-Sense cloud                                                        | N/A             | yes      | no       |
+| `station`   | stationSn           | text    | Serial number of the base station                                                                  | N/A             | yes      | no       |
+| all sensors | deviceSn            | text    | Serial number of the sensor                                                                        | N/A             | yes      | no       |
 
 ### Full Example (`.things` file)
 

@@ -18,6 +18,7 @@ import static org.mockito.Mockito.*;
 
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
@@ -73,7 +74,7 @@ public class XSenseLocalMqttClientTest {
     @BeforeEach
     public void setUp() {
         doReturn(expiryJob).when(scheduler).scheduleWithFixedDelay(any(), anyLong(), anyLong(), any());
-        createdClient = new XSenseLocalMqttClient(connection, scheduler, listener, time::get);
+        createdClient = new XSenseLocalMqttClient(connection, false, scheduler, listener, time::get);
     }
 
     private XSenseLocalMqttClient client() {
@@ -472,6 +473,102 @@ public class XSenseLocalMqttClientTest {
         receiveAll("Online", "Cleared");
 
         assertNull(client().getState(new Detector(STATION, DETECTOR, Kind.SMOKE)).coPpm());
+    }
+
+    private final CompletableFuture<Boolean> request = new CompletableFuture<>();
+    private final CompletableFuture<Boolean> nextRequest = new CompletableFuture<>();
+
+    private void requestReports() {
+        when(connection.publish(anyString(), any(), anyInt(), anyBoolean())).thenReturn(request, nextRequest);
+        createdClient = new XSenseLocalMqttClient(connection, true, scheduler, listener, time::get);
+    }
+
+    private void verifyReportRequests(int count) {
+        verify(connection, times(count)).publish(XSenseLocalMqttClient.REPORT_REQUEST_TOPIC,
+                "online".getBytes(StandardCharsets.UTF_8), 1, false);
+    }
+
+    @Test
+    public void reportsAreRequestedAfterEveryConnect() {
+        requestReports();
+        connectWithDetector();
+        verifyReportRequests(1);
+
+        connectionState(MqttConnectionState.DISCONNECTED);
+        connectionState(MqttConnectionState.CONNECTING);
+        verifyReportRequests(1);
+        connectionState(MqttConnectionState.CONNECTED);
+        verifyReportRequests(2);
+    }
+
+    @Test
+    public void reportsAreNotRequestedIfSwitchedOff() {
+        connectWithDetector();
+
+        verify(connection, never()).publish(any(), any(), anyInt(), anyBoolean());
+    }
+
+    @Test
+    public void repeatedReportsAfterTheRequestAreLive() {
+        requestReports();
+        connectWithDetector();
+        receiveOnce("Online", "Cleared");
+        assertEquals(XSenseLocalState.UNKNOWN, state(), "retained");
+
+        request.complete(true);
+        receiveOnce("Online", "Cleared");
+        assertEquals(NO_ALARM, state());
+    }
+
+    @Test
+    public void firstReportsAfterTheRequestAreLive() {
+        requestReports();
+        connectWithDetector();
+        request.complete(true);
+
+        receiveOnce("Online", "Cleared");
+        assertEquals(NO_ALARM, state());
+    }
+
+    @Test
+    public void retainedReportsOfDetectorsAddedAfterConnectingAreNotLive() {
+        requestReports();
+        connectWithDetector();
+        client().setDetectors(detectors(STATION, DETECTOR, "00000004"));
+        client().setDetectors(detectors(STATION, "00000004"));
+        client().setDetectors(detectors(STATION, DETECTOR, "00000004"));
+        request.complete(true);
+
+        receiveOnce("Online", "Cleared");
+        assertEquals(XSenseLocalState.UNKNOWN, state());
+    }
+
+    @Test
+    public void requestOfAnEarlierConnectionIsIgnored() {
+        requestReports();
+        connectWithDetector();
+        connectionState(MqttConnectionState.DISCONNECTED);
+        connectionState(MqttConnectionState.CONNECTED);
+
+        request.complete(true);
+        receiveOnce("Online", "Cleared");
+        receiveOnce("Online", "Cleared");
+        assertEquals(XSenseLocalState.UNKNOWN, state());
+
+        nextRequest.complete(true);
+        receiveOnce("Online", "Cleared");
+        assertEquals(NO_ALARM, state());
+    }
+
+    @Test
+    public void failedRequestKeepsTheRulesForRetainedReports() {
+        requestReports();
+        connectWithDetector();
+        request.completeExceptionally(new IllegalStateException("not connected"));
+
+        receiveOnce("Online", "Cleared");
+        receiveOnce("Online", "Cleared");
+        assertEquals(XSenseLocalState.UNKNOWN, state());
     }
 
     @Test

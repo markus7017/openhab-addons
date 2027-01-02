@@ -210,7 +210,8 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
             closeLocalClient();
             XSenseMqttConfiguration mqttConfig = bindingConfig.get().mqtt;
             if (localClientAllowed && mqttConfig.isEnabled()) {
-                XSenseLocalMqttClient client = createLocalClient(mqttConfig, this::localStateChanged);
+                XSenseLocalMqttClient client = createLocalClient(mqttConfig, config.requestLocalReports,
+                        this::localStateChanged);
                 localClient = client;
                 client.start();
             }
@@ -227,8 +228,9 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
         }
     }
 
-    XSenseLocalMqttClient createLocalClient(XSenseMqttConfiguration mqttConfig, Runnable listener) {
-        return new XSenseLocalMqttClient(mqttConfig, scheduler, listener);
+    XSenseLocalMqttClient createLocalClient(XSenseMqttConfiguration mqttConfig, boolean requestReports,
+            Runnable listener) {
+        return new XSenseLocalMqttClient(mqttConfig, requestReports, scheduler, listener);
     }
 
     /**

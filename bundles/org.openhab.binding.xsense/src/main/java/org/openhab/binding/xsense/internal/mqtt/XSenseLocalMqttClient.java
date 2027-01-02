@@ -49,6 +49,9 @@ import com.google.gson.JsonPrimitive;
  * broker of the user: the alarm of smoke and CO detectors and the CO level of CO detectors. Only the topics of the
  * given detectors are subscribed, so messages of unknown devices are never received and the number of kept reports
  * is limited.
+ * <p>
+ * Optionally the client asks the base stations to publish all states again after every connect, with the birth message
+ * of Home Assistant. Reports received after that request are live even if they repeat a retained one.
  *
  * @author Markus Michels - Initial contribution
  */
@@ -61,6 +64,8 @@ public class XSenseLocalMqttClient implements MqttMessageSubscriber, MqttConnect
     // subscriptions of the transport takes
     static final long RETAINED_DELIVERY_SEC = 60;
     static final int MAX_PAYLOAD_BYTES = 2048;
+    static final String REPORT_REQUEST_TOPIC = "homeassistant/status";
+    static final String REPORT_REQUEST_PAYLOAD = "online";
 
     private static final int CONNECT_TIMEOUT_MS = 10000;
     private static final int QOS_AT_LEAST_ONCE = 1;
@@ -102,25 +107,36 @@ public class XSenseLocalMqttClient implements MqttMessageSubscriber, MqttConnect
     private final Runnable listener;
     private final LongSupplier nanoTime;
     private final ScheduledFuture<?> expiryJob;
+    private final boolean requestReports;
 
     // The subscribed topics with their latest report, null until one is received. Guarded by itself
     private final Map<String, @Nullable Report> reports = new HashMap<>();
+    // Topics whose subscription was passed to the transport. Guarded by reports
+    private final Set<String> subscribedTopics = new HashSet<>();
+    // Topics for which the broker has sent the retained report before it confirmed the report request of this
+    // connection, so later reports are live. Guarded by reports
+    private final Set<String> requestedTopics = new HashSet<>();
+    private boolean reportsRequested;
+    // Tells the report request of the current connection from one of an earlier connection. Guarded by reports
+    private long connectionNumber;
     private volatile boolean closed;
     private final AtomicBoolean stopped = new AtomicBoolean();
 
     /**
      * Creates the client for the configured broker. Every client uses its own generated client id.
      *
+     * @param requestReports whether to ask the base stations to publish all states again after every connect
      * @param listener called without any lock whenever a state may have changed, also because it expired
      */
-    public XSenseLocalMqttClient(XSenseMqttConfiguration config, ScheduledExecutorService scheduler,
-            Runnable listener) {
-        this(createConnection(config, scheduler), scheduler, listener, System::nanoTime);
+    public XSenseLocalMqttClient(XSenseMqttConfiguration config, boolean requestReports,
+            ScheduledExecutorService scheduler, Runnable listener) {
+        this(createConnection(config, scheduler), requestReports, scheduler, listener, System::nanoTime);
     }
 
-    XSenseLocalMqttClient(MqttBrokerConnection connection, ScheduledExecutorService scheduler, Runnable listener,
-            LongSupplier nanoTime) {
+    XSenseLocalMqttClient(MqttBrokerConnection connection, boolean requestReports, ScheduledExecutorService scheduler,
+            Runnable listener, LongSupplier nanoTime) {
         this.connection = connection;
+        this.requestReports = requestReports;
         this.listener = listener;
         this.nanoTime = nanoTime;
         expiryJob = scheduler.scheduleWithFixedDelay(this::notifyListener, 1, 1, TimeUnit.MINUTES);
@@ -213,6 +229,10 @@ public class XSenseLocalMqttClient implements MqttMessageSubscriber, MqttConnect
             added.removeAll(reports.keySet());
             added.forEach(topic -> reports.put(topic, null));
             reports.keySet().removeAll(removed);
+            // Their retained reports may arrive after the report request
+            requestedTopics.removeAll(added);
+            requestedTopics.removeAll(removed);
+            subscribedTopics.removeAll(removed);
         }
         if (closed) {
             return;
@@ -220,6 +240,10 @@ public class XSenseLocalMqttClient implements MqttMessageSubscriber, MqttConnect
         // Outside the lock, because the transport may deliver a retained message right away
         removed.forEach(topic -> connection.unsubscribe(topic, this));
         added.forEach(topic -> connection.subscribe(topic, this));
+        synchronized (reports) {
+            // Only complete subscriptions precede a later report request
+            added.stream().filter(reports::containsKey).forEach(subscribedTopics::add);
+        }
         if (!added.isEmpty() || !removed.isEmpty()) {
             logger.debug("Local MQTT: {} topic(s) added, {} removed", added.size(), removed.size());
         }
@@ -300,8 +324,10 @@ public class XSenseLocalMqttClient implements MqttMessageSubscriber, MqttConnect
             }
             long now = nanoTime.getAsLong();
             Report previous = reports.get(topic);
-            boolean live = previous != null && (previous.live || !previous.status.equals(status)
-                    || now - previous.time >= TimeUnit.SECONDS.toNanos(RETAINED_DELIVERY_SEC));
+            boolean live = previous != null
+                    && (previous.live || !previous.status.equals(status)
+                            || now - previous.time >= TimeUnit.SECONDS.toNanos(RETAINED_DELIVERY_SEC))
+                    || reportsRequested && requestedTopics.contains(topic);
             reports.put(topic, new Report(status, now, live));
             if ("offline".equals(status)) {
                 distrustReports(topic);
@@ -346,13 +372,43 @@ public class XSenseLocalMqttClient implements MqttMessageSubscriber, MqttConnect
             return;
         }
         logger.debug("Local MQTT: broker connection is {}{}", state, error != null ? ": " + error.getMessage() : "");
-        if (state != MqttConnectionState.CONNECTED) {
-            // The broker sends the retained messages again after the next connect
-            synchronized (reports) {
+        long number;
+        synchronized (reports) {
+            number = ++connectionNumber;
+            reportsRequested = false;
+            requestedTopics.clear();
+            if (state != MqttConnectionState.CONNECTED) {
+                // The broker sends the retained messages again after the next connect
                 reports.replaceAll((topic, report) -> null);
+            } else if (requestReports) {
+                // The transport reports the connection once it restored all subscriptions
+                requestedTopics.addAll(subscribedTopics);
             }
         }
+        if (state == MqttConnectionState.CONNECTED && requestReports) {
+            requestReports(number);
+        }
         notifyListener();
+    }
+
+    /**
+     * Publishes the birth message of Home Assistant, which makes integrations publish their states again. The broker
+     * has sent the retained reports of all subscribed topics before it confirms the message, so reports received
+     * after the confirmation are live.
+     */
+    private void requestReports(long number) {
+        logger.debug("Local MQTT: requesting the states of the base stations");
+        connection.publish(REPORT_REQUEST_TOPIC, REPORT_REQUEST_PAYLOAD.getBytes(StandardCharsets.UTF_8),
+                QOS_AT_LEAST_ONCE, false).whenComplete((success, error) -> {
+                    if (Boolean.TRUE.equals(success)) {
+                        synchronized (reports) {
+                            reportsRequested = number == connectionNumber;
+                        }
+                    } else {
+                        logger.debug("Local MQTT: requesting the states failed{}",
+                                error != null ? ": " + error.getMessage() : "");
+                    }
+                });
     }
 
     private void notifyListener() {

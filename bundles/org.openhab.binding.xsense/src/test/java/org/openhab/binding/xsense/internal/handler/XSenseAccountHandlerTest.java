@@ -458,6 +458,7 @@ public class XSenseAccountHandlerTest {
     private final List<XSenseLocalMqttClient> localClients = new ArrayList<>();
     private final List<XSenseMqttConfiguration> brokers = new ArrayList<>();
     private final List<Runnable> localListeners = new ArrayList<>();
+    private final List<Boolean> reportRequests = new ArrayList<>();
 
     /** Creates the account with one smoke detector, whose things exist before the first cloud request. */
     private XSenseAccountHandler accountWithDetector(String id, String stationSn, XSenseSensorHandler sensor) {
@@ -776,12 +777,23 @@ public class XSenseAccountHandlerTest {
         first.initialize();
         second.initialize();
         assertEquals(List.of(broker("broker"), broker("broker")), brokers);
+        assertEquals(List.of(true, true), reportRequests, "reports are requested by default");
         verify(localClients.get(0)).setDetectors(Set.of(new Detector("SN1", "D1", Kind.SMOKE)));
         verify(localClients.get(1)).setDetectors(Set.of(new Detector("SN2", "D1", Kind.SMOKE)));
 
         first.dispose();
         verify(localClients.get(0)).close();
         verify(localClients.get(1), never()).close();
+    }
+
+    @Test
+    public void reportRequestCanBeSwitchedOff() {
+        bindingConfig.mqtt = broker("broker");
+        XSenseAccountHandler accountHandler = accountWithDetector("test", "SN1", sensor);
+        accountHandler.getThing().getConfiguration().put("requestLocalReports", false);
+
+        accountHandler.initialize();
+        assertEquals(List.of(false), reportRequests);
     }
 
     @Test
@@ -858,10 +870,12 @@ public class XSenseAccountHandlerTest {
             return new XSenseAccountHandler(bridge, httpClient, () -> bindingConfig, mock(TranslationProvider.class),
                     mock(LocaleProvider.class)) {
                 @Override
-                XSenseLocalMqttClient createLocalClient(XSenseMqttConfiguration mqttConfig, Runnable listener) {
+                XSenseLocalMqttClient createLocalClient(XSenseMqttConfiguration mqttConfig, boolean requestReports,
+                        Runnable listener) {
                     XSenseLocalMqttClient client = mock(XSenseLocalMqttClient.class);
                     when(client.getState(any())).thenReturn(XSenseLocalState.UNKNOWN);
                     brokers.add(mqttConfig);
+                    reportRequests.add(requestReports);
                     localListeners.add(listener);
                     localClients.add(client);
                     return client;
