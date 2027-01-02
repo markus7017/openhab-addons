@@ -777,7 +777,7 @@ public class XSenseAccountHandlerTest {
         first.initialize();
         second.initialize();
         assertEquals(List.of(broker("broker"), broker("broker")), brokers);
-        assertEquals(List.of(true, true), reportRequests, "reports are requested by default");
+        assertEquals(List.of(false, false), reportRequests, "reports are not requested by default");
         verify(localClients.get(0)).setDetectors(Set.of(new Detector("SN1", "D1", Kind.SMOKE)));
         verify(localClients.get(1)).setDetectors(Set.of(new Detector("SN2", "D1", Kind.SMOKE)));
 
@@ -787,13 +787,13 @@ public class XSenseAccountHandlerTest {
     }
 
     @Test
-    public void reportRequestCanBeSwitchedOff() {
+    public void reportRequestCanBeSwitchedOn() {
         bindingConfig.mqtt = broker("broker");
         XSenseAccountHandler accountHandler = accountWithDetector("test", "SN1", sensor);
-        accountHandler.getThing().getConfiguration().put("requestLocalReports", false);
+        accountHandler.getThing().getConfiguration().put("requestLocalReports", true);
 
         accountHandler.initialize();
-        assertEquals(List.of(false), reportRequests);
+        assertEquals(List.of(true), reportRequests);
     }
 
     @Test

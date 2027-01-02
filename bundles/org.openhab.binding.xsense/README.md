@@ -102,10 +102,10 @@ The binding combines both sources for `alarm#smoke` and `alarm#co`:
 The local value is current while the binding is connected to the broker, the base station and the detector are connected, and the base station has repeated its report within the last 35 minutes.
 The base station repeats all states every 15 minutes, counted from the moment it connected to the broker.
 The broker may have stored a report from before an alarm, so after the binding connects to the broker or the base station was offline, a reported alarm is used immediately, but "no alarm" and "connected" only once the base station repeated them, which can take up to 15 minutes.
-To shorten this, the binding publishes the Home Assistant birth message (`online` to `homeassistant/status`, not retained) after every connect to the broker, asking the base stations to publish all states again (`account` parameter `requestLocalReports`, on by default).
-Whether the SBS50 reacts to it is not verified yet.
-If it does, `UNDEF` disappears within a few seconds after the connect; otherwise it behaves as described above.
-Other Home Assistant integrations on the same broker may publish their states and discovery messages again as well; switch the parameter off if that is not wanted.
+To shorten this, the binding can publish the Home Assistant birth message (`online` to `homeassistant/status`, not retained) after every connect to the broker, asking the base stations to publish all states again (`account` parameter `requestLocalReports`, off by default).
+Whether the SBS50 reacts to it is not verified yet; testers are welcome to switch the parameter on and report the result.
+If it does, `UNDEF` disappears with its first reports that arrive more than 3 seconds after the request, because earlier ones may still be stored ones; otherwise it behaves as described above.
+Other Home Assistant integrations on the same broker may publish their states and discovery messages again as well.
 A reported alarm stays `ON` if only the detector loses its connection.
 `alarm#coPpm` shows the local CO level once the base station repeated it during the connection and while the detector is connected, otherwise the level of the last cloud report, or `UNDEF` if the cloud reports the detector as disconnected.
 
@@ -194,7 +194,7 @@ Unsupported device models are logged on debug level, please report them so suppo
 | `account`   | password            | text    | Password of your X-Sense account                                                                   | N/A             | yes      | no       |
 | `account`   | refreshInterval     | integer | Interval in seconds for polling the device inventory (min 30)                                      | binding default | no       | yes      |
 | `account`   | liveUpdates         | boolean | Receive state changes as they happen, see [Live Updates](#live-updates)                            | true            | no       | no       |
-| `account`   | requestLocalReports | boolean | Ask the base stations for all states after connecting to the broker, see [Local MQTT](#local-mqtt) | true            | no       | yes      |
+| `account`   | requestLocalReports | boolean | Ask the base stations for all states after connecting to the broker, see [Local MQTT](#local-mqtt) | false           | no       | yes      |
 | `home`      | houseId             | text    | Identifier of the home in the X-Sense cloud                                                        | N/A             | yes      | no       |
 | `station`   | stationSn           | text    | Serial number of the base station                                                                  | N/A             | yes      | no       |
 | all sensors | deviceSn            | text    | Serial number of the sensor                                                                        | N/A             | yes      | no       |

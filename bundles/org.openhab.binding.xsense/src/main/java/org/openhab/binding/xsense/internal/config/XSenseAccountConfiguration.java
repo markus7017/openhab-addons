@@ -26,5 +26,5 @@ public class XSenseAccountConfiguration {
     // 0 = not configured, the binding configuration default applies
     public int refreshInterval;
     public boolean liveUpdates = true;
-    public boolean requestLocalReports = true;
+    public boolean requestLocalReports;
 }

@@ -28,10 +28,8 @@
 		</parameter>
 		<parameter name="requestLocalReports" type="boolean">
 			<label>Request Fresh Reports</label>
-			<description>Asks the base stations to publish all states again after connecting to the local MQTT broker, by
-				sending
-				the Home Assistant birth message. Not yet verified with a real base station.</description>
-			<default>true</default>
+			<description>Asks the base stations for all states after connecting to the local MQTT broker. Not yet verified.</description>
+			<default>false</default>
 			<advanced>true</advanced>
 		</parameter>
 	</config-description>

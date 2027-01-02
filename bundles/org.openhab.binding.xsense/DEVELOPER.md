@@ -35,10 +35,11 @@ The binding uses the X-Sense cloud, a thin layer over AWS services.
 The local MQTT output of the SBS50 is independent of it: `XSenseLocalMqttClient` subscribes to the topics of the configured `smoke` and `co` things and the account handler passes the states to `XSenseSensorHandler.updateLocalState(...)`.
 Per detector `<node>` = `SBS50<stationSn>_<deviceSn>`: `homeassistant/binary_sensor/<node>/<node>_online/state`, `..._smokealarm/state` and `..._smokefault/state` or `..._coalarm/state` and `..._cofault/state` (JSON `{"status":...}`), for `co` also `homeassistant/sensor/<node>/<node>_co_ppm/state` (plain number); per station `xsense/sbs50/SBS50<stationSn>/availability`.
 The MQTT transport does not tell retained messages from live ones, so the client does not trust the first "Cleared" or "Online" of a connection, and uses a CO level only from a repeated report.
-A report counts as repeated if its status changed, if it arrives at least 60 seconds after the previous one, or if it arrives after the report request of the connection.
-With `requestLocalReports` (default on) the client publishes `online` to `homeassistant/status` (QoS 1, not retained) whenever the transport reports the connection, which it does only after restoring all subscriptions.
-The broker sends the retained messages of a subscription before it handles the later request, so every report of those topics received after the PUBACK is live.
-Topics subscribed after the connect are excluded, because their retained message may arrive after the PUBACK.
+A report counts as repeated if its status changed, if it arrives at least 60 seconds after the previous one, or if it arrives at least 3 seconds after the report request of the connection was confirmed.
+With `requestLocalReports` (default off) the client publishes `online` to `homeassistant/status` (QoS 1, not retained) whenever the transport reports the connection, which it does only after restoring all subscriptions.
+The broker sends the retained messages of a subscription before the PUBACK of the later request, but Paho delivers incoming messages and completed tokens on separate queues, so the PUBACK may overtake retained messages still queued.
+The client therefore records when the request completed and treats reports of those topics as live only after a grace period of 3 seconds (`REQUEST_GRACE_SEC`); a report the station repeats within it counts as retained.
+Topics subscribed after the connect are excluded, because their retained message may arrive even later, and so are the topics of a base station that went offline during the connection.
 Whether the SBS50 reacts to the birth message is not verified; without a reaction the rules above apply unchanged.
 The fault states (`Fault`/`Normal`) follow the rules of the alarm (`Detected`/`Cleared`) and only feed `alarm#smokeFault`/`alarm#coFault`, the cloud does not provide them.
 `XSenseCombinedAlarm` decides between the local and the cloud alarm; a current local CO level takes precedence over the cloud one.
