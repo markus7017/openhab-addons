@@ -1673,28 +1673,23 @@ public class Shelly2ApiClient extends ShellyHttpClient implements ShellyDiscover
             return;
         }
 
-        if (ds.temperature100 != null) {
-            ShellyShortTemp s1 = updateExtTempSensor(ds.temperature100);
-            ShellyShortTemp s2 = updateExtTempSensor(ds.temperature101);
-            ShellyShortTemp s3 = updateExtTempSensor(ds.temperature102);
-            ShellyShortTemp s4 = updateExtTempSensor(ds.temperature103);
-            ShellyShortTemp s5 = updateExtTempSensor(ds.temperature104);
-            if (s1 != null || s2 != null || s3 != null || s4 != null || s5 != null) {
-                ShellyExtTemperature extTemp = status.extTemperature;
-                if (extTemp == null) {
-                    extTemp = new ShellyExtTemperature();
-                    status.extTemperature = extTemp;
-                }
-                extTemp.sensor1 = s1;
-                extTemp.sensor2 = s2;
-                extTemp.sensor3 = s3;
-                extTemp.sensor4 = s4;
-                extTemp.sensor5 = s5;
-            } else {
-                // all sensors in this notification reported read errors — clear so
-                // hasAddon() returns false and sensors#lastUpdate is not written
-                status.extTemperature = null;
+        if (ds.temperature100 != null || ds.temperature101 != null || ds.temperature102 != null
+                || ds.temperature103 != null || ds.temperature104 != null) {
+            // NotifyStatus only includes the sensors which changed, keep the others
+            ShellyExtTemperature extTemp = status.extTemperature;
+            if (extTemp == null) {
+                extTemp = new ShellyExtTemperature();
             }
+            extTemp.sensor1 = updateExtTempSensor(ds.temperature100, extTemp.sensor1);
+            extTemp.sensor2 = updateExtTempSensor(ds.temperature101, extTemp.sensor2);
+            extTemp.sensor3 = updateExtTempSensor(ds.temperature102, extTemp.sensor3);
+            extTemp.sensor4 = updateExtTempSensor(ds.temperature103, extTemp.sensor4);
+            extTemp.sensor5 = updateExtTempSensor(ds.temperature104, extTemp.sensor5);
+            // all sensors reported read errors: clear so that hasAddon() returns false and sensors#lastUpdate is
+            // not written
+            boolean hasTemp = extTemp.sensor1 != null || extTemp.sensor2 != null || extTemp.sensor3 != null
+                    || extTemp.sensor4 != null || extTemp.sensor5 != null;
+            status.extTemperature = hasTemp ? extTemp : null;
         }
         Shelly2DeviceStatusHumidity humidity100 = ds.humidity100;
         if (humidity100 != null) {
@@ -1734,9 +1729,10 @@ public class Shelly2ApiClient extends ShellyHttpClient implements ShellyDiscover
         }
     }
 
-    private @Nullable ShellyShortTemp updateExtTempSensor(@Nullable Shelly2DeviceStatusTempId value) {
+    private @Nullable ShellyShortTemp updateExtTempSensor(@Nullable Shelly2DeviceStatusTempId value,
+            @Nullable ShellyShortTemp current) {
         if (value == null) {
-            return null;
+            return current;
         }
         if (hasReadError(value.errors)) {
             Integer idBox = value.id;

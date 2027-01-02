@@ -259,4 +259,27 @@ public class Shelly2AddonStatusTest {
 
         assertThat("valid voltage must set extVoltage", status.extVoltage, is(not(nullValue())));
     }
+
+    @Test
+    void fillDeviceStatusPartialUpdateKeepsOtherSensors() throws ShellyApiException {
+        Shelly2DeviceStatusResult full = new Shelly2DeviceStatusResult();
+        full.temperature100 = full.new Shelly2DeviceStatusTempId();
+        full.temperature100.id = 100;
+        full.temperature100.tC = 21.0;
+        full.temperature101 = full.new Shelly2DeviceStatusTempId();
+        full.temperature101.id = 101;
+        full.temperature101.tC = 18.0;
+        Shelly2DeviceStatusResult partial = new Shelly2DeviceStatusResult();
+        partial.temperature101 = partial.new Shelly2DeviceStatusTempId();
+        partial.temperature101.id = 101;
+        partial.temperature101.tC = 19.5;
+
+        ShellySettingsStatus status = new ShellySettingsStatus();
+        TestableApiClient client = newClient();
+        client.testFillDeviceStatus(status, full);
+        client.testFillDeviceStatus(status, partial);
+
+        assertThat(status.extTemperature.sensor1.tC, is(21.0));
+        assertThat(status.extTemperature.sensor2.tC, is(19.5));
+    }
 }
