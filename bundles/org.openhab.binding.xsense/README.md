@@ -99,7 +99,7 @@ The local value is current while the binding is connected to the broker, the bas
 The base station repeats all states every 15 minutes, counted from the moment it connected to the broker.
 The broker may have stored a report from before an alarm, so after the binding connects to the broker or the base station was offline, a reported alarm is used immediately, but "no alarm" and "connected" only once the base station repeated them, which can take up to 15 minutes.
 A reported alarm stays `ON` if only the detector loses its connection.
-`alarm#coPpm` shows the local CO level once the base station repeated it during the connection and while the detector is connected, otherwise the level of the last cloud report.
+`alarm#coPpm` shows the local CO level once the base station repeated it during the connection and while the detector is connected, otherwise the level of the last cloud report, or `UNDEF` if the cloud reports the detector as disconnected.
 
 All other channels, e.g. `device#battery`, only use the cloud.
 Their values are `UNDEF` as soon as the cloud can't provide them, see [Sensor States](#sensor-states), while the local channels keep their local values:

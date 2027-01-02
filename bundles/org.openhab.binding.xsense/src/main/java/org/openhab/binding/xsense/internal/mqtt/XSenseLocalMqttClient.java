@@ -262,6 +262,9 @@ public class XSenseLocalMqttClient implements MqttMessageSubscriber, MqttConnect
     }
 
     private static @Nullable Double toPpm(String status) {
+        if (!status.matches("[0-9]+(\\.[0-9]+)?")) {
+            return null;
+        }
         try {
             double ppm = Double.parseDouble(status);
             return Double.isFinite(ppm) && ppm >= 0 ? ppm : null;
