@@ -496,7 +496,7 @@ public class XSenseLocalMqttClientTest {
 
     private void verifyReportRequests(int count) {
         verify(connection, times(count)).publish(XSenseLocalMqttClient.REPORT_REQUEST_TOPIC,
-                "online".getBytes(StandardCharsets.UTF_8), 1, false);
+                XSenseLocalMqttClient.REPORT_REQUEST_PAYLOAD.getBytes(StandardCharsets.UTF_8), 1, false);
     }
 
     @Test

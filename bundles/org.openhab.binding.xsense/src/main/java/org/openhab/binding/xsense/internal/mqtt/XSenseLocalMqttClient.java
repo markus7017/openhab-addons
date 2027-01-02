@@ -29,6 +29,8 @@ import javax.net.ssl.TrustManager;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
+import org.openhab.binding.xsense.internal.XSenseBindingConstants;
+import org.openhab.binding.xsense.internal.api.XSenseShadowRequests;
 import org.openhab.binding.xsense.internal.config.XSenseMqttConfiguration;
 import org.openhab.core.io.transport.mqtt.MqttBrokerConnection;
 import org.openhab.core.io.transport.mqtt.MqttBrokerConnection.MqttVersion;
@@ -73,18 +75,41 @@ public class XSenseLocalMqttClient implements MqttMessageSubscriber, MqttConnect
 
     private static final int CONNECT_TIMEOUT_MS = 10000;
     private static final int QOS_AT_LEAST_ONCE = 1;
+    private static final String TOPIC_SEPARATOR = "/";
+    private static final String NODE_SEPARATOR = "_";
     private static final String STATE_SUFFIX = "/state";
+    private static final String BINARY_SENSOR_PREFIX = "homeassistant/binary_sensor/";
     // Sensor states are plain values instead of JSON
     private static final String SENSOR_PREFIX = "homeassistant/sensor/";
+    private static final String AVAILABILITY_PREFIX = "xsense/sbs50/";
+    private static final String AVAILABILITY_SUFFIX = "/availability";
+    private static final String ENTITY_ONLINE = "online";
+    private static final String ENTITY_SMOKE_ALARM = "smokealarm";
+    private static final String ENTITY_SMOKE_FAULT = "smokefault";
+    private static final String ENTITY_CO_ALARM = "coalarm";
+    private static final String ENTITY_CO_FAULT = "cofault";
+    private static final String ENTITY_CO_PPM = "co_ppm";
+    private static final String JSON_STATUS = "status";
+    private static final String AVAILABILITY_ONLINE = "online";
+    private static final String AVAILABILITY_OFFLINE = "offline";
+    private static final String STATUS_ONLINE = "Online";
+    private static final String STATUS_OFFLINE = "Offline";
+    private static final String STATUS_DETECTED = "Detected";
+    private static final String STATUS_CLEARED = "Cleared";
+    private static final String STATUS_FAULT = "Fault";
+    private static final String STATUS_NORMAL = "Normal";
+    // A missing, expired or unusable report
+    private static final String NO_STATUS = "";
     // Excludes the topic separator and the wildcards
     private static final Pattern SERIAL_NUMBER = Pattern.compile("[0-9A-Za-z]{1,32}");
+    private static final Pattern PPM = Pattern.compile("[0-9]+(\\.[0-9]+)?");
 
     /**
      * The kind of detector, which decides on the subscribed topics.
      */
     public enum Kind {
-        SMOKE("smokealarm", "smokefault"),
-        CO("coalarm", "cofault");
+        SMOKE(ENTITY_SMOKE_ALARM, ENTITY_SMOKE_FAULT),
+        CO(ENTITY_CO_ALARM, ENTITY_CO_FAULT);
 
         private final String alarmEntity;
         private final String faultEntity;
@@ -269,18 +294,19 @@ public class XSenseLocalMqttClient implements MqttMessageSubscriber, MqttConnect
         String deviceSn = detector.deviceSn;
         synchronized (reports) {
             Report availability = reports.get(availabilityTopic(stationSn));
-            String station = availability != null ? availability.status : "";
-            if (!isConnected() || "offline".equals(station)) {
+            String station = availability != null ? availability.status : NO_STATUS;
+            if (!isConnected() || AVAILABILITY_OFFLINE.equals(station)) {
                 return XSenseLocalState.UNKNOWN;
             }
-            Boolean online = !"online".equals(station) ? null
-                    : toBoolean(currentStatus(onlineTopic(stationSn, deviceSn), "Online"), "Online", "Offline");
+            Boolean online = !AVAILABILITY_ONLINE.equals(station) ? null
+                    : toBoolean(currentStatus(onlineTopic(stationSn, deviceSn), STATUS_ONLINE), STATUS_ONLINE,
+                            STATUS_OFFLINE);
             String alarmTopic = alarmTopic(detector);
-            Boolean alarm = toBoolean(currentStatus(alarmTopic, "Cleared"), "Detected", "Cleared");
+            Boolean alarm = toBoolean(currentStatus(alarmTopic, STATUS_CLEARED), STATUS_DETECTED, STATUS_CLEARED);
             if (Boolean.FALSE.equals(alarm) && !Boolean.TRUE.equals(online)) {
                 alarm = null;
             }
-            Boolean fault = toBoolean(currentStatus(faultTopic(detector), "Normal"), "Fault", "Normal");
+            Boolean fault = toBoolean(currentStatus(faultTopic(detector), STATUS_NORMAL), STATUS_FAULT, STATUS_NORMAL);
             if (Boolean.FALSE.equals(fault) && !Boolean.TRUE.equals(online)) {
                 fault = null;
             }
@@ -295,11 +321,11 @@ public class XSenseLocalMqttClient implements MqttMessageSubscriber, MqttConnect
 
     private String liveStatus(String topic) {
         Report report = reports.get(topic);
-        return report != null && report.live && isValid(report) ? report.status : "";
+        return report != null && report.live && isValid(report) ? report.status : NO_STATUS;
     }
 
     private static @Nullable Double toPpm(String status) {
-        if (!status.matches("[0-9]+(\\.[0-9]+)?")) {
+        if (!PPM.matcher(status).matches()) {
             return null;
         }
         try {
@@ -316,7 +342,7 @@ public class XSenseLocalMqttClient implements MqttMessageSubscriber, MqttConnect
     private String currentStatus(String topic, String normalStatus) {
         Report report = reports.get(topic);
         return report != null && isValid(report) && (report.live || !normalStatus.equals(report.status)) ? report.status
-                : "";
+                : NO_STATUS;
     }
 
     private boolean isValid(Report report) {
@@ -330,7 +356,7 @@ public class XSenseLocalMqttClient implements MqttMessageSubscriber, MqttConnect
     @Override
     public void processMessage(String topic, byte[] payload) {
         String status = topic.endsWith(STATE_SUFFIX) && !topic.startsWith(SENSOR_PREFIX) ? parseStatus(payload)
-                : payload.length <= MAX_PAYLOAD_BYTES ? new String(payload, StandardCharsets.UTF_8).trim() : "";
+                : payload.length <= MAX_PAYLOAD_BYTES ? new String(payload, StandardCharsets.UTF_8).trim() : NO_STATUS;
         synchronized (reports) {
             if (closed || !reports.containsKey(topic)) {
                 return;
@@ -343,7 +369,7 @@ public class XSenseLocalMqttClient implements MqttMessageSubscriber, MqttConnect
                     || reportsRequested && now - requestTime >= TimeUnit.SECONDS.toNanos(REQUEST_GRACE_SEC)
                             && requestedTopics.contains(topic);
             reports.put(topic, new Report(status, now, live));
-            if ("offline".equals(status)) {
+            if (AVAILABILITY_OFFLINE.equals(status)) {
                 distrustReports(topic);
             }
         }
@@ -355,7 +381,7 @@ public class XSenseLocalMqttClient implements MqttMessageSubscriber, MqttConnect
      * report request of the connection no longer makes its reports live for the same reason.
      */
     private void distrustReports(String availabilityTopic) {
-        String nodePrefix = "/" + availabilityTopic.split("/")[2] + "_";
+        String nodePrefix = TOPIC_SEPARATOR + availabilityTopic.split(TOPIC_SEPARATOR)[2] + NODE_SEPARATOR;
         reports.replaceAll((topic, report) -> report != null && topic.contains(nodePrefix)
                 ? new Report(report.status, report.time, false)
                 : report);
@@ -369,14 +395,14 @@ public class XSenseLocalMqttClient implements MqttMessageSubscriber, MqttConnect
         if (payload.length <= MAX_PAYLOAD_BYTES) {
             try {
                 if (JsonParser.parseString(new String(payload, StandardCharsets.UTF_8)) instanceof JsonObject state
-                        && state.get("status") instanceof JsonPrimitive status) {
+                        && state.get(JSON_STATUS) instanceof JsonPrimitive status) {
                     return status.getAsString();
                 }
             } catch (JsonParseException e) {
                 // Unusable like any other unexpected content
             }
         }
-        return "";
+        return NO_STATUS;
     }
 
     @Override
@@ -437,11 +463,11 @@ public class XSenseLocalMqttClient implements MqttMessageSubscriber, MqttConnect
     }
 
     private static String availabilityTopic(String stationSn) {
-        return "xsense/sbs50/SBS50" + stationSn + "/availability";
+        return AVAILABILITY_PREFIX + stationNode(stationSn) + AVAILABILITY_SUFFIX;
     }
 
     private static String onlineTopic(String stationSn, String deviceSn) {
-        return detectorTopic(stationSn, deviceSn, "online");
+        return detectorTopic(stationSn, deviceSn, ENTITY_ONLINE);
     }
 
     private static String alarmTopic(Detector detector) {
@@ -453,15 +479,19 @@ public class XSenseLocalMqttClient implements MqttMessageSubscriber, MqttConnect
     }
 
     private static String coPpmTopic(String stationSn, String deviceSn) {
-        return entityTopic(SENSOR_PREFIX, stationSn, deviceSn, "co_ppm");
+        return entityTopic(SENSOR_PREFIX, stationSn, deviceSn, ENTITY_CO_PPM);
     }
 
     private static String detectorTopic(String stationSn, String deviceSn, String entity) {
-        return entityTopic("homeassistant/binary_sensor/", stationSn, deviceSn, entity);
+        return entityTopic(BINARY_SENSOR_PREFIX, stationSn, deviceSn, entity);
     }
 
     private static String entityTopic(String componentPrefix, String stationSn, String deviceSn, String entity) {
-        String node = "SBS50" + stationSn + "_" + deviceSn;
-        return componentPrefix + node + "/" + node + "_" + entity + STATE_SUFFIX;
+        String node = stationNode(stationSn) + NODE_SEPARATOR + deviceSn;
+        return componentPrefix + node + TOPIC_SEPARATOR + node + NODE_SEPARATOR + entity + STATE_SUFFIX;
+    }
+
+    private static String stationNode(String stationSn) {
+        return XSenseShadowRequests.stationThingName(XSenseBindingConstants.STATION_TYPE_SBS50, stationSn);
     }
 }
