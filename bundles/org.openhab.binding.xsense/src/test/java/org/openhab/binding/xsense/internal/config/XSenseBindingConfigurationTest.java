@@ -50,9 +50,9 @@ public class XSenseBindingConfigurationTest {
 
     static Stream<Arguments> brokers() {
         XSenseMqttConfiguration configured = new XSenseMqttConfiguration("broker", 8884, "openhab", " pw ", true);
-        return Stream.of(Arguments.of(null, XSenseMqttConfiguration.DISABLED),
-                Arguments.of(Map.of(), XSenseMqttConfiguration.DISABLED),
-                Arguments.of(Map.of("mqttHost", " "), XSenseMqttConfiguration.DISABLED),
+        return Stream.of(Arguments.of(null, XSenseMqttConfiguration.XSENSE_MQTT_CONFIG_DISABLED),
+                Arguments.of(Map.of(), XSenseMqttConfiguration.XSENSE_MQTT_CONFIG_DISABLED),
+                Arguments.of(Map.of("mqttHost", " "), XSenseMqttConfiguration.XSENSE_MQTT_CONFIG_DISABLED),
                 Arguments.of(Map.of("mqttHost", "broker", "mqttPort", new BigDecimal(8884), "mqttUser", "openhab",
                         "mqttPassword", " pw ", "mqttSecure", true), configured),
                 Arguments.of(Map.of("mqttHost", " broker ", "mqttPort", " 8884 ", "mqttUser", "openhab", "mqttPassword",

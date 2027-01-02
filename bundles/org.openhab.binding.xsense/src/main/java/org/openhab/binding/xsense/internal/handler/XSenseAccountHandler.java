@@ -264,7 +264,8 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
         }
         // Sensor handlers stay initialized when the account is disabled and must not keep their local values
         synchronized (localStateLock) {
-            forEachLocalDetector((sensor, detector) -> sensor.updateLocalState(XSenseLocalState.UNKNOWN));
+            forEachLocalDetector(
+                    (sensor, detector) -> sensor.updateLocalState(XSenseLocalState.XSENSE_LOCAL_STATE_UNKNOWN));
         }
         closeLiveConnections();
         stopJob(pollJob, true);
@@ -642,7 +643,7 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
             long stateTime = System.nanoTime();
             JsonObject shadow = client.getStationShadow(mqttRegion,
                     XSenseShadowRequests.stationThingName(XSenseBindingConstants.STATION_TYPE_SBS50, stationSn),
-                    XSenseStationShadow.SHADOW_NAME_MAIN_PAGE);
+                    XSenseStationShadow.XSENSE_SHADOW_NAME_MAIN_PAGE);
             Map<String, XSenseDeviceState> states = XSenseStationShadow.deviceStates(shadow, devices);
             for (Device device : devices) {
                 device.state = states.get(device.deviceSn);
@@ -799,7 +800,7 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
             return;
         }
         logger.debug("{}: station {} {} (live)", logId(), station.stationSn, presence);
-        boolean connected = "connected".equals(presence);
+        boolean connected = XSenseLiveTopics.XSENSE_TOPIC_PRESENCE_CONNECTED.equals(presence);
         station.onLine = connected ? 1 : 0;
         if (connected) {
             requestRefresh();
@@ -836,7 +837,7 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
             logger.debug("{}: ignoring an unusable live shadow update", logId());
             return;
         }
-        if (XSenseStationShadow.SHADOW_NAME_SELF_TEST_REPORT.equals(shadowName)) {
+        if (XSenseStationShadow.XSENSE_SHADOW_NAME_SELF_TEST_REPORT.equals(shadowName)) {
             // Not part of the device state, which is replaced with every poll
             XSenseStationShadow.selfTestResults(shadow, devices)
                     .forEach((serial, passed) -> publishSelfTestResult(message.houseId, serial, passed));
@@ -920,8 +921,8 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
             if (disposed) {
                 return;
             }
-            forEachLocalDetector((sensor, detector) -> sensor
-                    .updateLocalState(client == null ? XSenseLocalState.UNKNOWN : client.getState(detector)));
+            forEachLocalDetector((sensor, detector) -> sensor.updateLocalState(
+                    client == null ? XSenseLocalState.XSENSE_LOCAL_STATE_UNKNOWN : client.getState(detector)));
         }
     }
 

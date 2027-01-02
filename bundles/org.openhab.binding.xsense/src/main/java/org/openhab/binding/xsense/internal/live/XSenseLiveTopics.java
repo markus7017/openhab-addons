@@ -47,13 +47,27 @@ public final class XSenseLiveTopics {
     public record Topic(Kind kind, String target, String detail) {
     }
 
+    /** Presence detail of a thing that connected. */
+    public static final String XSENSE_TOPIC_PRESENCE_CONNECTED = "connected";
+
     // Excludes the topic separator and the wildcards
-    private static final String NAME = "[A-Za-z0-9_-]+";
-    private static final Pattern NAME_PATTERN = Pattern.compile(NAME);
-    private static final Pattern SHADOW_UPDATE = Pattern
-            .compile("\\$aws/things/(" + NAME + ")/shadow/name/(" + NAME + ")/update");
-    private static final Pattern PRESENCE = Pattern.compile("\\$aws/events/presence/(" + NAME + ")/(" + NAME + ")");
-    private static final Pattern EVENT = Pattern.compile("@xsense/events/(" + NAME + ")/(" + NAME + ")");
+    private static final String XSENSE_TOPIC_NAME = "[A-Za-z0-9_-]+";
+    private static final String XSENSE_TOPIC_SEPARATOR = "/";
+    private static final String XSENSE_TOPIC_WILDCARD = "+";
+    private static final String XSENSE_TOPIC_THINGS_PREFIX = "$aws/things/";
+    private static final String XSENSE_TOPIC_SHADOW_NAME = "/shadow/name/";
+    private static final String XSENSE_TOPIC_UPDATE_SUFFIX = "/update";
+    private static final String XSENSE_TOPIC_PRESENCE_PREFIX = "$aws/events/presence/";
+    private static final String XSENSE_TOPIC_EVENTS_PREFIX = "@xsense/events/";
+    private static final String XSENSE_TOPIC_NAME_GROUP = "(" + XSENSE_TOPIC_NAME + ")";
+    private static final Pattern XSENSE_TOPIC_NAME_PATTERN = Pattern.compile(XSENSE_TOPIC_NAME);
+    private static final Pattern XSENSE_TOPIC_SHADOW_UPDATE = Pattern.compile(Pattern.quote(XSENSE_TOPIC_THINGS_PREFIX)
+            + XSENSE_TOPIC_NAME_GROUP + Pattern.quote(XSENSE_TOPIC_SHADOW_NAME) + XSENSE_TOPIC_NAME_GROUP
+            + Pattern.quote(XSENSE_TOPIC_UPDATE_SUFFIX));
+    private static final Pattern XSENSE_TOPIC_PRESENCE = Pattern.compile(Pattern.quote(XSENSE_TOPIC_PRESENCE_PREFIX)
+            + XSENSE_TOPIC_NAME_GROUP + XSENSE_TOPIC_SEPARATOR + XSENSE_TOPIC_NAME_GROUP);
+    private static final Pattern XSENSE_TOPIC_EVENT = Pattern.compile(Pattern.quote(XSENSE_TOPIC_EVENTS_PREFIX)
+            + XSENSE_TOPIC_NAME_GROUP + XSENSE_TOPIC_SEPARATOR + XSENSE_TOPIC_NAME_GROUP);
 
     private XSenseLiveTopics() {
     }
@@ -67,21 +81,22 @@ public final class XSenseLiveTopics {
      */
     public static Set<String> forHouse(String houseId, Collection<String> stationThings) {
         Set<String> topics = new LinkedHashSet<>();
-        if (NAME_PATTERN.matcher(houseId).matches()) {
-            topics.add("@xsense/events/+/" + houseId);
+        if (XSENSE_TOPIC_NAME_PATTERN.matcher(houseId).matches()) {
+            topics.add(XSENSE_TOPIC_EVENTS_PREFIX + XSENSE_TOPIC_WILDCARD + XSENSE_TOPIC_SEPARATOR + houseId);
             topics.add(shadowUpdates(houseId));
         }
         for (String thing : stationThings) {
-            if (NAME_PATTERN.matcher(thing).matches()) {
+            if (XSENSE_TOPIC_NAME_PATTERN.matcher(thing).matches()) {
                 topics.add(shadowUpdates(thing));
-                topics.add("$aws/events/presence/+/" + thing);
+                topics.add(XSENSE_TOPIC_PRESENCE_PREFIX + XSENSE_TOPIC_WILDCARD + XSENSE_TOPIC_SEPARATOR + thing);
             }
         }
         return topics;
     }
 
     private static String shadowUpdates(String thing) {
-        return "$aws/things/" + thing + "/shadow/name/+/update";
+        return XSENSE_TOPIC_THINGS_PREFIX + thing + XSENSE_TOPIC_SHADOW_NAME + XSENSE_TOPIC_WILDCARD
+                + XSENSE_TOPIC_UPDATE_SUFFIX;
     }
 
     /**
@@ -90,15 +105,15 @@ public final class XSenseLiveTopics {
      * @return the topic, or null if it is not one of those subscribed
      */
     public static @Nullable Topic parse(String topic) {
-        Matcher matcher = SHADOW_UPDATE.matcher(topic);
+        Matcher matcher = XSENSE_TOPIC_SHADOW_UPDATE.matcher(topic);
         if (matcher.matches()) {
             return new Topic(Kind.SHADOW_UPDATE, matcher.group(1), matcher.group(2));
         }
-        matcher = PRESENCE.matcher(topic);
+        matcher = XSENSE_TOPIC_PRESENCE.matcher(topic);
         if (matcher.matches()) {
             return new Topic(Kind.PRESENCE, matcher.group(2), matcher.group(1));
         }
-        matcher = EVENT.matcher(topic);
+        matcher = XSENSE_TOPIC_EVENT.matcher(topic);
         if (matcher.matches()) {
             return new Topic(Kind.EVENT, matcher.group(2), matcher.group(1));
         }

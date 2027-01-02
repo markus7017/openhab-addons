@@ -242,7 +242,7 @@ public class XSenseSensorHandlerTest {
         assertEquals(OnOffType.ON, states.get(CHANNEL_ALARM_CO));
         assertEquals(QuantityType.valueOf("95 ppm"), states.get(CHANNEL_CO_PPM));
 
-        handler.updateLocalState(XSenseLocalState.UNKNOWN);
+        handler.updateLocalState(XSenseLocalState.XSENSE_LOCAL_STATE_UNKNOWN);
         assertEquals(UnDefType.UNDEF, states.get(CHANNEL_ALARM_CO));
         assertEquals(UnDefType.UNDEF, states.get(CHANNEL_CO_PPM));
     }
@@ -260,7 +260,7 @@ public class XSenseSensorHandlerTest {
 
         smoke.updateLocalState(new XSenseLocalState(true, false, 1, null, false));
         assertEquals(OnOffType.OFF, states.get(CHANNEL_SMOKE_FAULT));
-        smoke.updateLocalState(XSenseLocalState.UNKNOWN);
+        smoke.updateLocalState(XSenseLocalState.XSENSE_LOCAL_STATE_UNKNOWN);
         assertEquals(UnDefType.UNDEF, states.get(CHANNEL_SMOKE_FAULT));
         assertNull(states.get(CHANNEL_CO_FAULT));
 

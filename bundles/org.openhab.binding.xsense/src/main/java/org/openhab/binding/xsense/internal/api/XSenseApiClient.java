@@ -79,16 +79,20 @@ public class XSenseApiClient {
     private static final String COGNITO_CONTENT_TYPE = "application/x-amz-json-1.1";
 
     // AWS IoT data plane (device shadow REST API), region taken from the house's mqttRegion
-    private static final String IOT_URL_FORMAT = "https://%s.x-sense-iot.com/things/%s/shadow?name=%s";
-    private static final String IOT_SERVICE = "iotdata";
+    private static final String XSENSE_API_IOT_URL_FORMAT = "https://%s.x-sense-iot.com/things/%s/shadow?name=%s";
+    private static final String XSENSE_API_IOT_SERVICE = "iotdata";
     /** Path of the WebSocket URL of the live connection. */
-    public static final String LIVE_PATH = "/mqtt";
-    private static final Pattern HOST_PATTERN = Pattern.compile("[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)+");
-    private static final String IOT_CONTENT_TYPE = "application/x-amz-json-1.0";
+    public static final String XSENSE_API_LIVE_PATH = "/mqtt";
+    private static final Pattern XSENSE_API_HOST_PATTERN = Pattern.compile("[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)+");
+    private static final String XSENSE_API_IOT_CONTENT_TYPE = "application/x-amz-json-1.0";
     // Mimics the X-Sense app; the same value is sent by the Home Assistant integration
-    private static final String IOT_USER_AGENT = "aws-sdk-iOS/2.26.5 iOS/17.3 nl_NL";
+    private static final String XSENSE_API_IOT_USER_AGENT = "aws-sdk-iOS/2.26.5 iOS/17.3 nl_NL";
+    private static final String XSENSE_API_HEADER_SECURITY_TOKEN = "X-Amz-Security-Token";
+    private static final String XSENSE_API_HTTPS = "https://";
+    private static final String XSENSE_API_NO_BODY = "";
+    private static final String XSENSE_API_PARAM_USER_NAME = "userName";
     // Expiration format of the temporary AWS credentials, e.g. "2026-07-12 10:15:00+00:00"
-    private static final DateTimeFormatter AWS_EXPIRATION_FORMAT = DateTimeFormatter
+    private static final DateTimeFormatter XSENSE_API_AWS_EXPIRATION_FORMAT = DateTimeFormatter
             .ofPattern("yyyy-MM-dd HH:mm:ss[XXX][XX][X]");
 
     // The regions become part of the host names the login and the shadow requests are sent to
@@ -101,7 +105,7 @@ public class XSenseApiClient {
     private static final String UNAUTH_MAC = "abcdefg";
 
     private static final String BIZCODE_CLIENT_INFO = "101001";
-    private static final String BIZCODE_AWS_CREDENTIALS = "101003";
+    private static final String XSENSE_API_BIZCODE_AWS_CREDENTIALS = "101003";
     private static final String BIZCODE_QUERY_HOUSES = "102007";
     private static final String BIZCODE_QUERY_STATIONS = "103007";
 
@@ -258,7 +262,8 @@ public class XSenseApiClient {
         synchronized (sessionLock) {
             userName = email;
         }
-        JsonElement data = apiCall(BIZCODE_AWS_CREDENTIALS, orderedParams("userName", userName));
+        JsonElement data = apiCall(XSENSE_API_BIZCODE_AWS_CREDENTIALS,
+                orderedParams(XSENSE_API_PARAM_USER_NAME, userName));
         AwsCredentials credentials = fromJson(data, AwsCredentials.class);
         String accessKeyId = credentials != null ? credentials.accessKeyId : null;
         String secretAccessKey = credentials != null ? credentials.secretAccessKey : null;
@@ -277,7 +282,7 @@ public class XSenseApiClient {
      *
      * @param mqttRegion AWS region of the house (House.mqttRegion)
      * @param thingName AWS IoT thing name, e.g. {@link XSenseShadowRequests#stationThingName}
-     * @param shadowName named shadow, e.g. {@link XSenseStationShadow#SHADOW_NAME_MAIN_PAGE}
+     * @param shadowName named shadow, e.g. {@link XSenseStationShadow#XSENSE_SHADOW_NAME_MAIN_PAGE}
      * @param body the shadow update JSON body
      */
     public void updateStationShadow(String mqttRegion, String thingName, String shadowName, String body)
@@ -294,14 +299,14 @@ public class XSenseApiClient {
      * @param host AWS IoT endpoint of the home (mqttServer)
      */
     public Map<String, String> liveConnectionHeaders(String mqttRegion, String host) throws XSenseApiException {
-        if (!REGION_PATTERN.matcher(mqttRegion).matches() || !HOST_PATTERN.matcher(host).matches()) {
+        if (!REGION_PATTERN.matcher(mqttRegion).matches() || !XSENSE_API_HOST_PATTERN.matcher(host).matches()) {
             throw new XSenseApiException("Home provides an invalid AWS IoT region or endpoint");
         }
         AwsSession session = getAwsSession();
-        URI uri = URI.create("https://" + host + LIVE_PATH);
-        Map<String, String> headers = new HashMap<>(Map.of("X-Amz-Security-Token", session.sessionToken));
-        headers.putAll(new XSenseAwsSigV4(mqttRegion, IOT_SERVICE).sign("GET", uri, headers, "", session.accessKeyId,
-                session.secretAccessKey, Instant.now()));
+        URI uri = URI.create(XSENSE_API_HTTPS + host + XSENSE_API_LIVE_PATH);
+        Map<String, String> headers = new HashMap<>(Map.of(XSENSE_API_HEADER_SECURITY_TOKEN, session.sessionToken));
+        headers.putAll(new XSenseAwsSigV4(mqttRegion, XSENSE_API_IOT_SERVICE).sign(HttpMethod.GET.asString(), uri,
+                headers, XSENSE_API_NO_BODY, session.accessKeyId, session.secretAccessKey, Instant.now()));
         return headers;
     }
 
@@ -312,7 +317,7 @@ public class XSenseApiClient {
      */
     public JsonObject getStationShadow(String mqttRegion, String thingName, String shadowName)
             throws XSenseApiException {
-        String content = shadowRequest(HttpMethod.GET, mqttRegion, thingName, shadowName, "");
+        String content = shadowRequest(HttpMethod.GET, mqttRegion, thingName, shadowName, XSENSE_API_NO_BODY);
         JsonObject shadow = fromJson(content, JsonObject.class);
         if (shadow == null) {
             throw new XSenseApiException("Shadow " + shadowName + " of " + thingName + " is empty");
@@ -330,7 +335,7 @@ public class XSenseApiClient {
             throw new XSenseApiException("Home provides an invalid AWS IoT region");
         }
         String url = shadowUrl(mqttRegion, thingName, shadowName);
-        XSenseAwsSigV4 signer = new XSenseAwsSigV4(mqttRegion, IOT_SERVICE);
+        XSenseAwsSigV4 signer = new XSenseAwsSigV4(mqttRegion, XSENSE_API_IOT_SERVICE);
         ContentResponse response = sendSigned(signer, method, url, body, getAwsSession());
         if (response.getStatus() == 401 || response.getStatus() == 403) {
             response = sendSigned(signer, method, url, body, renewAwsSession());
@@ -345,22 +350,23 @@ public class XSenseApiClient {
 
     private ContentResponse sendSigned(XSenseAwsSigV4 signer, HttpMethod method, String url, String body,
             AwsSession session) throws XSenseApiException {
-        Map<String, String> headers = Map.of("Content-Type", IOT_CONTENT_TYPE, "User-Agent", IOT_USER_AGENT,
-                "X-Amz-Security-Token", session.sessionToken);
+        Map<String, String> headers = Map.of(HttpHeader.CONTENT_TYPE.asString(), XSENSE_API_IOT_CONTENT_TYPE,
+                HttpHeader.USER_AGENT.asString(), XSENSE_API_IOT_USER_AGENT, XSENSE_API_HEADER_SECURITY_TOKEN,
+                session.sessionToken);
         Map<String, String> signature = signer.sign(method.asString(), URI.create(url), headers, body,
                 session.accessKeyId, session.secretAccessKey, Instant.now());
         try {
-            var request = httpClient.newRequest(url).method(method).agent(IOT_USER_AGENT).headers(h -> {
-                h.put("X-Amz-Security-Token", session.sessionToken);
+            var request = httpClient.newRequest(url).method(method).agent(XSENSE_API_IOT_USER_AGENT).headers(h -> {
+                h.put(XSENSE_API_HEADER_SECURITY_TOKEN, session.sessionToken);
                 signature.forEach((name, value) -> h.put(name, value));
             }).timeout(REQUEST_TIMEOUT_SEC, TimeUnit.SECONDS)
                     // The signature is only valid for the requested host
                     .followRedirects(false);
             if (body.isEmpty()) {
                 // Part of the signature, otherwise set by the request content
-                request.headers(h -> h.put(HttpHeader.CONTENT_TYPE, IOT_CONTENT_TYPE));
+                request.headers(h -> h.put(HttpHeader.CONTENT_TYPE, XSENSE_API_IOT_CONTENT_TYPE));
             } else {
-                request.body(new StringRequestContent(IOT_CONTENT_TYPE, body, StandardCharsets.UTF_8));
+                request.body(new StringRequestContent(XSENSE_API_IOT_CONTENT_TYPE, body, StandardCharsets.UTF_8));
             }
             return request.send();
         } catch (ExecutionException | TimeoutException e) {
@@ -376,7 +382,7 @@ public class XSenseApiClient {
      * Builds the shadow REST URL: https://{mqttRegion}.x-sense-iot.com/things/{thingName}/shadow?name={shadowName}.
      */
     static String shadowUrl(String mqttRegion, String thingName, String shadowName) {
-        return String.format(IOT_URL_FORMAT, mqttRegion, XSenseAwsSigV4.uriEncode(thingName),
+        return String.format(XSENSE_API_IOT_URL_FORMAT, mqttRegion, XSenseAwsSigV4.uriEncode(thingName),
                 XSenseAwsSigV4.uriEncode(shadowName));
     }
 
@@ -389,7 +395,7 @@ public class XSenseApiClient {
             return Instant.EPOCH;
         }
         try {
-            return OffsetDateTime.parse(expiration.trim(), AWS_EXPIRATION_FORMAT).toInstant();
+            return OffsetDateTime.parse(expiration.trim(), XSENSE_API_AWS_EXPIRATION_FORMAT).toInstant();
         } catch (DateTimeParseException e) {
             return Instant.EPOCH;
         }

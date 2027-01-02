@@ -13,6 +13,7 @@
 package org.openhab.binding.xsense.internal.api;
 
 import java.util.Locale;
+import java.util.Set;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -29,6 +30,9 @@ public enum XSenseSafeMode {
     DISARMED("Disarmed"),
     HOME("Home"),
     AWAY("Away");
+
+    // The cloud may report the disarmed state with these synonyms
+    private static final Set<String> XSENSE_SAFE_MODE_DISARMED_SYNONYMS = Set.of("disarm", "off", "0");
 
     private final String value;
 
@@ -51,12 +55,8 @@ public enum XSenseSafeMode {
         if (raw == null) {
             return null;
         }
-        return switch (raw.trim().toLowerCase(Locale.ROOT)) {
-            case "disarmed", "disarm", "off", "0" -> DISARMED;
-            case "home" -> HOME;
-            case "away" -> AWAY;
-            default -> null;
-        };
+        String normalized = raw.trim().toLowerCase(Locale.ROOT);
+        return XSENSE_SAFE_MODE_DISARMED_SYNONYMS.contains(normalized) ? DISARMED : fromCommand(normalized);
     }
 
     /**

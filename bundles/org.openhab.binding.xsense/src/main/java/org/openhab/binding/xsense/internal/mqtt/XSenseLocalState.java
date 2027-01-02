@@ -31,7 +31,7 @@ import org.eclipse.jdt.annotation.Nullable;
 public record XSenseLocalState(@Nullable Boolean online, @Nullable Boolean alarm, long alarmTime,
         @Nullable Double coPpm, @Nullable Boolean fault) {
 
-    public static final XSenseLocalState UNKNOWN = new XSenseLocalState(null, null, 0, null, null);
+    public static final XSenseLocalState XSENSE_LOCAL_STATE_UNKNOWN = new XSenseLocalState(null, null, 0, null, null);
 
     /**
      * Creates the state without a fault state.

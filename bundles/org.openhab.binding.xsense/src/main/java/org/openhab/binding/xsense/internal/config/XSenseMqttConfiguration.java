@@ -32,17 +32,26 @@ import org.eclipse.jdt.annotation.Nullable;
 @NonNullByDefault
 public record XSenseMqttConfiguration(String host, int port, String user, String password, boolean secure) {
 
-    public static final XSenseMqttConfiguration DISABLED = new XSenseMqttConfiguration("", 0, "", "", false);
+    private static final String XSENSE_MQTT_CONFIG_EMPTY = "";
+    private static final String XSENSE_MQTT_CONFIG_HOST = "mqttHost";
+    private static final String XSENSE_MQTT_CONFIG_PORT = "mqttPort";
+    private static final String XSENSE_MQTT_CONFIG_USER = "mqttUser";
+    private static final String XSENSE_MQTT_CONFIG_PASSWORD = "mqttPassword";
+    private static final String XSENSE_MQTT_CONFIG_SECURE = "mqttSecure";
 
-    private static final int MAX_PORT = 65535;
+    public static final XSenseMqttConfiguration XSENSE_MQTT_CONFIG_DISABLED = new XSenseMqttConfiguration(
+            XSENSE_MQTT_CONFIG_EMPTY, 0, XSENSE_MQTT_CONFIG_EMPTY, XSENSE_MQTT_CONFIG_EMPTY, false);
+
+    private static final int XSENSE_MQTT_CONFIG_MAX_PORT = 65535;
 
     /**
      * Reads the broker settings from the binding configuration. The values are strings when they come from a text file.
      */
     static XSenseMqttConfiguration fromConfig(Map<String, Object> properties) {
-        return new XSenseMqttConfiguration(text(properties.get("mqttHost")).trim(), port(properties.get("mqttPort")),
-                text(properties.get("mqttUser")).trim(), text(properties.get("mqttPassword")),
-                Boolean.parseBoolean(text(properties.get("mqttSecure")).trim()));
+        return new XSenseMqttConfiguration(text(properties.get(XSENSE_MQTT_CONFIG_HOST)).trim(),
+                port(properties.get(XSENSE_MQTT_CONFIG_PORT)), text(properties.get(XSENSE_MQTT_CONFIG_USER)).trim(),
+                text(properties.get(XSENSE_MQTT_CONFIG_PASSWORD)),
+                Boolean.parseBoolean(text(properties.get(XSENSE_MQTT_CONFIG_SECURE)).trim()));
     }
 
     public boolean isEnabled() {
@@ -50,13 +59,13 @@ public record XSenseMqttConfiguration(String host, int port, String user, String
     }
 
     private static String text(@Nullable Object value) {
-        return value != null ? value.toString() : "";
+        return value != null ? value.toString() : XSENSE_MQTT_CONFIG_EMPTY;
     }
 
     private static int port(@Nullable Object value) {
         try {
             int port = value instanceof Number number ? number.intValue() : Integer.parseInt(text(value).trim());
-            return port > 0 && port <= MAX_PORT ? port : 0;
+            return port > 0 && port <= XSENSE_MQTT_CONFIG_MAX_PORT ? port : 0;
         } catch (NumberFormatException e) {
             return 0;
         }

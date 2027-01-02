@@ -50,8 +50,8 @@ import jakarta.ws.rs.core.SecurityContext;
 @NonNullByDefault
 public class XSenseManagerServletTest {
 
-    private static final String URI = XSenseManagerServlet.SERVLET_URI;
-    private static final String LOGIN = XSenseManagerAuth.LOGIN_URI;
+    private static final String URI = XSenseManagerServlet.XSENSE_MANAGER_SERVLET_URI;
+    private static final String LOGIN = XSenseManagerAuth.XSENSE_AUTH_LOGIN_URI;
     private static final String TOKEN = "access-token";
     private static final ThingUID ACCOUNT = new ThingUID("xsense:account:1");
 
@@ -156,7 +156,7 @@ public class XSenseManagerServletTest {
         HttpServletRequest request = request("POST", URI);
         when(request.getParameter("action")).thenReturn(action);
         when(request.getParameter("uid")).thenReturn(ACCOUNT.getAsString());
-        when(request.getParameter(XSenseManagerAuth.CSRF_PARAMETER)).thenReturn(csrf);
+        when(request.getParameter(XSenseManagerAuth.XSENSE_AUTH_CSRF_PARAMETER)).thenReturn(csrf);
         return request;
     }
 

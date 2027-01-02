@@ -64,10 +64,10 @@ import org.slf4j.LoggerFactory;
 public class XSenseSensorHandler extends BaseThingHandler {
 
     // The X-Sense app reports a low battery up to this level
-    private static final int LOW_BATTERY_LEVEL = 1;
+    private static final int XSENSE_SENSOR_LOW_BATTERY_LEVEL = 1;
 
     // Channels updated from the live state; thing types not listed here have none
-    private static final Map<ThingTypeUID, Map<String, Function<XSenseDeviceState, State>>> LIVE_CHANNELS = Map
+    private static final Map<ThingTypeUID, Map<String, Function<XSenseDeviceState, State>>> XSENSE_SENSOR_LIVE_CHANNELS = Map
             .ofEntries(
                     // The alarm and the CO level are combined with the local ones, see publishLocalChannels()
                     Map.entry(THING_TYPE_SMOKE, Map.of()), Map.entry(THING_TYPE_CO, Map.of()),
@@ -92,11 +92,13 @@ public class XSenseSensorHandler extends BaseThingHandler {
                             CHANNEL_HUMIDITY,
                             state -> toState(state.humidity(), value -> new QuantityType<>(value, Units.PERCENT)))));
 
-    // Live channels common to all thing types in LIVE_CHANNELS
-    private static final Map<String, Function<XSenseDeviceState, State>> DEVICE_CHANNELS = Map.of(CHANNEL_BATTERY,
+    // Live channels common to all thing types in XSENSE_SENSOR_LIVE_CHANNELS
+    private static final Map<String, Function<XSenseDeviceState, State>> XSENSE_SENSOR_DEVICE_CHANNELS = Map.of(
+            CHANNEL_BATTERY,
             state -> toState(state.battery(),
-                    level -> new DecimalType(Math.round(level * 100f / XSenseDeviceState.MAX_LEVEL))),
-            CHANNEL_LOW_BATTERY, state -> toState(state.battery(), level -> OnOffType.from(level <= LOW_BATTERY_LEVEL)),
+                    level -> new DecimalType(Math.round(level * 100f / XSenseDeviceState.XSENSE_STATE_MAX_LEVEL))),
+            CHANNEL_LOW_BATTERY,
+            state -> toState(state.battery(), level -> OnOffType.from(level <= XSENSE_SENSOR_LOW_BATTERY_LEVEL)),
             CHANNEL_SIGNAL, state -> toState(state.signal(), DecimalType::new));
 
     private final Logger logger = LoggerFactory.getLogger(XSenseSensorHandler.class);
@@ -110,7 +112,7 @@ public class XSenseSensorHandler extends BaseThingHandler {
     // Inventory, local state and bridge status arrive on different threads and all decide on the status
     private final Object statusLock = new Object();
     // Guarded by statusLock
-    private XSenseLocalState localState = XSenseLocalState.UNKNOWN;
+    private XSenseLocalState localState = XSenseLocalState.XSENSE_LOCAL_STATE_UNKNOWN;
     // Guarded by statusLock
     private XSenseCombinedAlarm combinedAlarm = new XSenseCombinedAlarm();
     // Guarded by statusLock. The CO level of the last cloud report
@@ -223,7 +225,8 @@ public class XSenseSensorHandler extends BaseThingHandler {
     void publishSelfTestResult(boolean passed) {
         if (getThing().getChannel(CHANNEL_SELF_TEST_RESULT) != null) {
             channelState.invalidate(CHANNEL_SELF_TEST_RESULT);
-            updateChannel(CHANNEL_SELF_TEST_RESULT, new StringType(passed ? SELF_TEST_PASSED : SELF_TEST_FAILED));
+            updateChannel(CHANNEL_SELF_TEST_RESULT,
+                    new StringType(passed ? XSENSE_SELF_TEST_PASSED : XSENSE_SELF_TEST_FAILED));
         }
     }
 
@@ -274,20 +277,22 @@ public class XSenseSensorHandler extends BaseThingHandler {
             return;
         }
         // A newer local report that the detector is connected makes the reported values current
-        boolean hasLiveChannels = updateLiveChannels(state != null ? state : XSenseDeviceState.EMPTY, time);
+        boolean hasLiveChannels = updateLiveChannels(state != null ? state : XSenseDeviceState.XSENSE_STATE_EMPTY,
+                time);
         updateInventoryStatus(offline ? ThingStatus.OFFLINE
                 : state != null || !hasLiveChannels ? ThingStatus.ONLINE : ThingStatus.UNKNOWN);
     }
 
     private void clearLiveChannels() {
-        updateLiveChannels(XSenseDeviceState.EMPTY, 0);
+        updateLiveChannels(XSenseDeviceState.XSENSE_STATE_EMPTY, 0);
     }
 
     /**
      * Updates the live channels of this thing type and returns whether it has any.
      */
     private boolean updateLiveChannels(XSenseDeviceState state, long time) {
-        Map<String, Function<XSenseDeviceState, State>> channels = LIVE_CHANNELS.get(getThing().getThingTypeUID());
+        Map<String, Function<XSenseDeviceState, State>> channels = XSENSE_SENSOR_LIVE_CHANNELS
+                .get(getThing().getThingTypeUID());
         if (channels == null) {
             return false;
         }
@@ -299,7 +304,7 @@ public class XSenseSensorHandler extends BaseThingHandler {
             }
         }
         channels.forEach((channelId, value) -> updateChannel(channelId, value.apply(state)));
-        DEVICE_CHANNELS.forEach((channelId, value) -> updateChannel(channelId, value.apply(state)));
+        XSENSE_SENSOR_DEVICE_CHANNELS.forEach((channelId, value) -> updateChannel(channelId, value.apply(state)));
         return true;
     }
 
@@ -338,7 +343,8 @@ public class XSenseSensorHandler extends BaseThingHandler {
      */
     void updateLocalState(XSenseLocalState state) {
         synchronized (statusLock) {
-            if (state.equals(XSenseLocalState.UNKNOWN) && localState.equals(XSenseLocalState.UNKNOWN)) {
+            if (state.equals(XSenseLocalState.XSENSE_LOCAL_STATE_UNKNOWN)
+                    && localState.equals(XSenseLocalState.XSENSE_LOCAL_STATE_UNKNOWN)) {
                 // Local MQTT is not used or has not reported anything yet
                 return;
             }

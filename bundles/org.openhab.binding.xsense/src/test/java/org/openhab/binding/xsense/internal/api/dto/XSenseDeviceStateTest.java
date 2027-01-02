@@ -104,7 +104,7 @@ public class XSenseDeviceStateTest {
             "{\"alarmStatus\":-1,\"online\":2,\"batInfo\":4,\"rfLevel\":-1,\"coPpm\":-1}",
             "{\"alarmStatus\":1.5,\"batInfo\":2.5,\"coPpm\":99999999999}" })
     public void unusableValuesAreIgnored(String json) {
-        assertEquals(XSenseDeviceState.EMPTY, state(json));
+        assertEquals(XSenseDeviceState.XSENSE_STATE_EMPTY, state(json));
     }
 
     @Test

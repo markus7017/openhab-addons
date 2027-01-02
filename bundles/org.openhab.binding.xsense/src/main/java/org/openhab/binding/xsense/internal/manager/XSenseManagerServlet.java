@@ -24,6 +24,8 @@ import java.util.stream.Stream;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
+import org.eclipse.jetty.http.HttpHeader;
+import org.eclipse.jetty.http.HttpMethod;
 import org.openhab.binding.xsense.internal.api.XSenseDtoUtil;
 import org.openhab.binding.xsense.internal.handler.XSenseAccountHandler;
 import org.openhab.binding.xsense.internal.manager.XSenseManagerPage.Row;
@@ -31,6 +33,7 @@ import org.openhab.core.io.rest.auth.AuthFilter;
 import org.openhab.core.thing.Bridge;
 import org.openhab.core.thing.Thing;
 import org.openhab.core.thing.ThingRegistry;
+import org.openhab.core.thing.ThingStatusDetail;
 import org.openhab.core.thing.ThingStatusInfo;
 import org.openhab.core.thing.ThingUID;
 import org.osgi.service.component.annotations.Activate;
@@ -56,11 +59,26 @@ import jakarta.servlet.http.HttpServletResponse;
  */
 @NonNullByDefault
 @Component(service = Servlet.class)
-@HttpWhiteboardServletName(XSenseManagerServlet.SERVLET_URI)
-@HttpWhiteboardServletPattern(XSenseManagerServlet.SERVLET_URI + "/*")
+@HttpWhiteboardServletName(XSenseManagerServlet.XSENSE_MANAGER_SERVLET_URI)
+@HttpWhiteboardServletPattern(XSenseManagerServlet.XSENSE_MANAGER_SERVLET_URI
+        + XSenseManagerServlet.XSENSE_MANAGER_WILDCARD)
 public class XSenseManagerServlet extends HttpServlet {
 
-    public static final String SERVLET_URI = "/xsense/manager";
+    public static final String XSENSE_MANAGER_SERVLET_URI = "/xsense/manager";
+    static final String XSENSE_MANAGER_WILDCARD = "/*";
+    static final String XSENSE_MANAGER_HEADER_FRAME_OPTIONS = "X-Frame-Options";
+    static final String XSENSE_MANAGER_FRAME_OPTIONS_DENY = "DENY";
+    static final String XSENSE_MANAGER_PARAM_ACTION = "action";
+    static final String XSENSE_MANAGER_PARAM_UID = "uid";
+    static final String XSENSE_MANAGER_ACTION_RESCAN = "rescan";
+    static final String XSENSE_MANAGER_ACTION_RECONNECT = "reconnect";
+    private static final String XSENSE_MANAGER_NO_STORE = "no-store";
+    private static final String XSENSE_MANAGER_CONTENT_TYPE = "text/html; charset=utf-8";
+    private static final String XSENSE_MANAGER_CONFIG_EMAIL = "email";
+    private static final String XSENSE_MANAGER_CONFIG_PASSWORD = "password";
+    private static final String XSENSE_MANAGER_CONFIG_ASSIGNMENT = "=";
+    private static final String XSENSE_MANAGER_CONFIG_SEPARATOR = ", ";
+    private static final String XSENSE_MANAGER_EMPTY = "";
     private static final long serialVersionUID = 1L;
 
     private final Logger logger = LoggerFactory.getLogger(XSenseManagerServlet.class);
@@ -79,27 +97,27 @@ public class XSenseManagerServlet extends HttpServlet {
         if (request == null || response == null) {
             return;
         }
-        response.setHeader("Cache-Control", "no-store");
-        response.setHeader("X-Frame-Options", "DENY");
-        if (XSenseManagerAuth.LOGIN_URI.equals(request.getRequestURI())) {
+        response.setHeader(HttpHeader.CACHE_CONTROL.asString(), XSENSE_MANAGER_NO_STORE);
+        response.setHeader(XSENSE_MANAGER_HEADER_FRAME_OPTIONS, XSENSE_MANAGER_FRAME_OPTIONS_DENY);
+        if (XSenseManagerAuth.XSENSE_AUTH_LOGIN_URI.equals(request.getRequestURI())) {
             auth.handleLogin(request, response);
             return;
         }
-        boolean get = "GET".equals(request.getMethod());
-        if (!get && !"POST".equals(request.getMethod())) {
+        boolean get = HttpMethod.GET.asString().equals(request.getMethod());
+        if (!get && !HttpMethod.POST.asString().equals(request.getMethod())) {
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             return;
         }
         String csrfToken = auth.csrfToken(request);
         if (csrfToken == null) {
             if (get) {
-                response.sendRedirect(XSenseManagerAuth.LOGIN_URI);
+                response.sendRedirect(XSenseManagerAuth.XSENSE_AUTH_LOGIN_URI);
             } else {
                 response.sendError(HttpServletResponse.SC_UNAUTHORIZED);
             }
         } else if (get) {
             renderPage(response, csrfToken);
-        } else if (csrfToken.equals(request.getParameter(XSenseManagerAuth.CSRF_PARAMETER))) {
+        } else if (csrfToken.equals(request.getParameter(XSenseManagerAuth.XSENSE_AUTH_CSRF_PARAMETER))) {
             executeAction(request, response);
         } else {
             response.sendError(HttpServletResponse.SC_FORBIDDEN);
@@ -107,27 +125,27 @@ public class XSenseManagerServlet extends HttpServlet {
     }
 
     private void renderPage(HttpServletResponse response, String csrfToken) throws IOException {
-        response.setContentType("text/html; charset=utf-8");
+        response.setContentType(XSENSE_MANAGER_CONTENT_TYPE);
         response.setCharacterEncoding(StandardCharsets.UTF_8.name());
-        response.getWriter().write(XSenseManagerPage.render(buildRows(), SERVLET_URI, csrfToken));
+        response.getWriter().write(XSenseManagerPage.render(buildRows(), XSENSE_MANAGER_SERVLET_URI, csrfToken));
     }
 
     private void executeAction(HttpServletRequest request, HttpServletResponse response) {
-        String action = request.getParameter("action");
-        String uid = request.getParameter("uid");
+        String action = request.getParameter(XSENSE_MANAGER_PARAM_ACTION);
+        String uid = request.getParameter(XSENSE_MANAGER_PARAM_UID);
         if (action != null && uid != null) {
             Thing thing = findThing(uid);
             if (thing != null && thing.getHandler() instanceof XSenseAccountHandler accountHandler) {
                 switch (action) {
-                    case "rescan" -> accountHandler.requestRefresh();
-                    case "reconnect" -> accountHandler.reconnect();
+                    case XSENSE_MANAGER_ACTION_RESCAN -> accountHandler.requestRefresh();
+                    case XSENSE_MANAGER_ACTION_RECONNECT -> accountHandler.reconnect();
                     default -> logger.debug("Unknown manager action {}", action);
                 }
             }
         }
         // Redirect so a browser refresh never repeats the action
         response.setStatus(HttpServletResponse.SC_SEE_OTHER);
-        response.setHeader("Location", SERVLET_URI);
+        response.setHeader(HttpHeader.LOCATION.asString(), XSENSE_MANAGER_SERVLET_URI);
     }
 
     private @Nullable Thing findThing(String uid) {
@@ -161,10 +179,11 @@ public class XSenseManagerServlet extends HttpServlet {
         ThingStatusInfo statusInfo = thing.getStatusInfo();
         String detail = statusInfo.getDescription();
         if (detail == null) {
-            detail = "NONE".equals(statusInfo.getStatusDetail().name()) ? "" : statusInfo.getStatusDetail().name();
+            detail = statusInfo.getStatusDetail() == ThingStatusDetail.NONE ? XSENSE_MANAGER_EMPTY
+                    : statusInfo.getStatusDetail().name();
         }
         String label = thing.getLabel();
-        String uniqueId = thing.getProperties().getOrDefault(PROPERTY_UNIQUE_ID, "");
+        String uniqueId = thing.getProperties().getOrDefault(PROPERTY_UNIQUE_ID, XSENSE_MANAGER_EMPTY);
         return new Row(level, thing.getUID().getAsString(), thing.getThingTypeUID().getId(),
                 label != null ? label : thing.getUID().getId(), thing.getStatus().name(), detail, configSummary(thing),
                 uniqueId, level == 0);
@@ -175,10 +194,11 @@ public class XSenseManagerServlet extends HttpServlet {
      */
     private static String configSummary(Thing thing) {
         return thing.getConfiguration().getProperties().entrySet().stream()
-                .filter(entry -> !"password".equals(entry.getKey())).map(entry -> {
+                .filter(entry -> !XSENSE_MANAGER_CONFIG_PASSWORD.equals(entry.getKey())).map(entry -> {
                     String value = entry.getValue().toString();
-                    return entry.getKey() + "="
-                            + ("email".equals(entry.getKey()) ? XSenseDtoUtil.maskEmail(value) : value);
-                }).collect(Collectors.joining(", "));
+                    return entry.getKey() + XSENSE_MANAGER_CONFIG_ASSIGNMENT
+                            + (XSENSE_MANAGER_CONFIG_EMAIL.equals(entry.getKey()) ? XSenseDtoUtil.maskEmail(value)
+                                    : value);
+                }).collect(Collectors.joining(XSENSE_MANAGER_CONFIG_SEPARATOR));
     }
 }

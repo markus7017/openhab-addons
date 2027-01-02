@@ -45,7 +45,7 @@ public class XSenseManagerPageTest {
         assertTrue(html.contains("My Account"));
         assertTrue(html.contains("Kitchen"));
         assertTrue(html.contains("BRIDGE_OFFLINE"));
-        assertTrue(html.contains(XSenseManagerPage.LOGO_URL));
+        assertTrue(html.contains(XSenseManagerPage.XSENSE_PAGE_LOGO_URL));
         assertTrue(html.contains("value=\"rescan\""));
         assertTrue(html.contains("value=\"reconnect\""));
         // Actions only on the account row: exactly one rescan and one reconnect form

@@ -34,7 +34,7 @@ public class XSenseBindingConfiguration {
     public static final int MIN_REFRESH_INTERVAL_SEC = 30;
 
     public int refreshInterval = DEFAULT_REFRESH_INTERVAL_SEC;
-    public XSenseMqttConfiguration mqtt = XSenseMqttConfiguration.DISABLED;
+    public XSenseMqttConfiguration mqtt = XSenseMqttConfiguration.XSENSE_MQTT_CONFIG_DISABLED;
 
     /**
      * Maps the framework provided binding configuration into a typed configuration, applying

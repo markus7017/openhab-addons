@@ -33,6 +33,7 @@ import javax.crypto.spec.SecretKeySpec;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
+import org.eclipse.jetty.http.HttpHeader;
 
 /**
  * The {@link XSenseAwsSigV4} signs HTTP requests with the AWS Signature Version 4 scheme. It is a
@@ -46,9 +47,26 @@ import org.eclipse.jdt.annotation.Nullable;
 @NonNullByDefault
 public class XSenseAwsSigV4 {
 
-    private static final String ALGORITHM = "AWS4-HMAC-SHA256";
-    private static final DateTimeFormatter AMZ_DATE_FORMAT = DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss'Z'")
-            .withZone(ZoneOffset.UTC);
+    private static final String XSENSE_SIGV4_ALGORITHM = "AWS4-HMAC-SHA256";
+    private static final DateTimeFormatter XSENSE_SIGV4_AMZ_DATE_FORMAT = DateTimeFormatter
+            .ofPattern("yyyyMMdd'T'HHmmss'Z'").withZone(ZoneOffset.UTC);
+    private static final String XSENSE_SIGV4_HEADER_HOST = "host";
+    private static final String XSENSE_SIGV4_HEADER_AMZ_DATE = "X-Amz-Date";
+    private static final String XSENSE_SIGV4_KEY_PREFIX = "AWS4";
+    private static final String XSENSE_SIGV4_TERMINATOR = "aws4_request";
+    private static final String XSENSE_SIGV4_CREDENTIAL = " Credential=";
+    private static final String XSENSE_SIGV4_SIGNED_HEADERS = ", SignedHeaders=";
+    private static final String XSENSE_SIGV4_SIGNATURE = ", Signature=";
+    private static final String XSENSE_SIGV4_HASH_ALGORITHM = "SHA-256";
+    private static final String XSENSE_SIGV4_HMAC_ALGORITHM = "HmacSHA256";
+    private static final String XSENSE_SIGV4_PORT_SEPARATOR = ":";
+    private static final String XSENSE_SIGV4_HEADER_SEPARATOR = ";";
+    private static final String XSENSE_SIGV4_SCOPE_SEPARATOR = "/";
+    private static final String XSENSE_SIGV4_LINE_SEPARATOR = "\n";
+    private static final String XSENSE_SIGV4_QUERY_SEPARATOR = "&";
+    private static final String XSENSE_SIGV4_QUERY_ASSIGNMENT = "=";
+    private static final String XSENSE_SIGV4_ROOT_PATH = "/";
+    private static final String XSENSE_SIGV4_EMPTY = "";
 
     private final String region;
     private final String service;
@@ -75,22 +93,24 @@ public class XSenseAwsSigV4 {
      */
     public Map<String, String> sign(String method, URI uri, Map<String, String> headers, String body,
             String accessKeyId, String secretAccessKey, Instant signingTime) throws XSenseApiException {
-        String amzDate = AMZ_DATE_FORMAT.format(signingTime);
+        String amzDate = XSENSE_SIGV4_AMZ_DATE_FORMAT.format(signingTime);
         String dateStamp = amzDate.substring(0, 8);
 
         Map<String, String> signedHeaders = new TreeMap<>();
         headers.forEach((name, value) -> signedHeaders.put(name.toLowerCase(Locale.ROOT), value.trim()));
-        signedHeaders.put("host", uri.getHost() + (uri.getPort() > 0 ? ":" + uri.getPort() : ""));
-        signedHeaders.put("x-amz-date", amzDate);
+        signedHeaders.put(XSENSE_SIGV4_HEADER_HOST,
+                uri.getHost() + (uri.getPort() > 0 ? XSENSE_SIGV4_PORT_SEPARATOR + uri.getPort() : XSENSE_SIGV4_EMPTY));
+        signedHeaders.put(XSENSE_SIGV4_HEADER_AMZ_DATE.toLowerCase(Locale.ROOT), amzDate);
 
-        String signedHeaderNames = String.join(";", signedHeaders.keySet());
+        String signedHeaderNames = String.join(XSENSE_SIGV4_HEADER_SEPARATOR, signedHeaders.keySet());
 
-        String scope = dateStamp + "/" + region + "/" + service + "/aws4_request";
-        String stringToSign = ALGORITHM + "\n" + amzDate + "\n" + scope + "\n"
-                + hexSha256(canonicalRequest(method, uri, signedHeaders, signedHeaderNames, body));
+        String scope = String.join(XSENSE_SIGV4_SCOPE_SEPARATOR, dateStamp, region, service, XSENSE_SIGV4_TERMINATOR);
+        String stringToSign = String.join(XSENSE_SIGV4_LINE_SEPARATOR, XSENSE_SIGV4_ALGORITHM, amzDate, scope,
+                hexSha256(canonicalRequest(method, uri, signedHeaders, signedHeaderNames, body)));
         String signature = HexFormat.of().formatHex(hmacSha256(signingKey(secretAccessKey, dateStamp), stringToSign));
-        return Map.of("X-Amz-Date", amzDate, "Authorization", ALGORITHM + " Credential=" + accessKeyId + "/" + scope
-                + ", SignedHeaders=" + signedHeaderNames + ", Signature=" + signature);
+        return Map.of(XSENSE_SIGV4_HEADER_AMZ_DATE, amzDate, HttpHeader.AUTHORIZATION.asString(),
+                XSENSE_SIGV4_ALGORITHM + XSENSE_SIGV4_CREDENTIAL + accessKeyId + XSENSE_SIGV4_SCOPE_SEPARATOR + scope
+                        + XSENSE_SIGV4_SIGNED_HEADERS + signedHeaderNames + XSENSE_SIGV4_SIGNATURE + signature);
     }
 
     /**
@@ -102,7 +122,7 @@ public class XSenseAwsSigV4 {
         StringBuilder sb = new StringBuilder();
         sb.append(method).append('\n');
         String path = uri.getRawPath();
-        sb.append(path.isEmpty() ? "/" : path).append('\n');
+        sb.append(path.isEmpty() ? XSENSE_SIGV4_ROOT_PATH : path).append('\n');
         sb.append(canonicalQueryString(uri.getRawQuery())).append('\n');
         signedHeaders.forEach((name, value) -> sb.append(name).append(':').append(value).append('\n'));
         sb.append('\n').append(signedHeaderNames).append('\n');
@@ -116,21 +136,21 @@ public class XSenseAwsSigV4 {
      */
     static String canonicalQueryString(@Nullable String rawQuery) {
         if (rawQuery == null || rawQuery.isEmpty()) {
-            return "";
+            return XSENSE_SIGV4_EMPTY;
         }
         List<String> encoded = new ArrayList<>();
-        for (String pair : rawQuery.split("&")) {
+        for (String pair : rawQuery.split(XSENSE_SIGV4_QUERY_SEPARATOR)) {
             if (pair.isEmpty()) {
                 continue;
             }
             int idx = pair.indexOf('=');
             String key = idx >= 0 ? pair.substring(0, idx) : pair;
-            String value = idx >= 0 ? pair.substring(idx + 1) : "";
-            encoded.add(uriEncode(URLDecoder.decode(key, StandardCharsets.UTF_8)) + "="
+            String value = idx >= 0 ? pair.substring(idx + 1) : XSENSE_SIGV4_EMPTY;
+            encoded.add(uriEncode(URLDecoder.decode(key, StandardCharsets.UTF_8)) + XSENSE_SIGV4_QUERY_ASSIGNMENT
                     + uriEncode(URLDecoder.decode(value, StandardCharsets.UTF_8)));
         }
         encoded.sort(Comparator.naturalOrder());
-        return String.join("&", encoded);
+        return String.join(XSENSE_SIGV4_QUERY_SEPARATOR, encoded);
     }
 
     /**
@@ -138,15 +158,16 @@ public class XSenseAwsSigV4 {
      * service -> "aws4_request".
      */
     private byte[] signingKey(String secretAccessKey, String dateStamp) throws XSenseApiException {
-        byte[] kDate = hmacSha256(("AWS4" + secretAccessKey).getBytes(StandardCharsets.UTF_8), dateStamp);
+        byte[] kDate = hmacSha256((XSENSE_SIGV4_KEY_PREFIX + secretAccessKey).getBytes(StandardCharsets.UTF_8),
+                dateStamp);
         byte[] kRegion = hmacSha256(kDate, region);
         byte[] kService = hmacSha256(kRegion, service);
-        return hmacSha256(kService, "aws4_request");
+        return hmacSha256(kService, XSENSE_SIGV4_TERMINATOR);
     }
 
     private static String hexSha256(String data) throws XSenseApiException {
         try {
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            MessageDigest digest = MessageDigest.getInstance(XSENSE_SIGV4_HASH_ALGORITHM);
             return HexFormat.of().formatHex(digest.digest(data.getBytes(StandardCharsets.UTF_8)));
         } catch (GeneralSecurityException e) {
             throw new XSenseApiException("SHA-256 not available", e);
@@ -155,8 +176,8 @@ public class XSenseAwsSigV4 {
 
     private static byte[] hmacSha256(byte[] key, String data) throws XSenseApiException {
         try {
-            Mac mac = Mac.getInstance("HmacSHA256");
-            mac.init(new SecretKeySpec(key, "HmacSHA256"));
+            Mac mac = Mac.getInstance(XSENSE_SIGV4_HMAC_ALGORITHM);
+            mac.init(new SecretKeySpec(key, XSENSE_SIGV4_HMAC_ALGORITHM));
             return mac.doFinal(data.getBytes(StandardCharsets.UTF_8));
         } catch (GeneralSecurityException e) {
             throw new XSenseApiException("HmacSHA256 not available", e);

@@ -44,18 +44,25 @@ import com.google.gson.JsonPrimitive;
 public class XSenseStationShadow {
 
     /** Named shadow the station reports the state of its sensors in. */
-    public static final String SHADOW_NAME_MAIN_PAGE = "2nd_mainpage";
+    public static final String XSENSE_SHADOW_NAME_MAIN_PAGE = "2nd_mainpage";
 
     /** Named shadow the station reports the result of a self test in. */
-    public static final String SHADOW_NAME_SELF_TEST_REPORT = "2nd_selftestup";
+    public static final String XSENSE_SHADOW_NAME_SELF_TEST_REPORT = "2nd_selftestup";
 
-    private static final String KEY_DEVICE_SN = "deviceSN";
-    private static final String KEY_SELF_TEST = "selfTest";
-    private static final Set<String> SELF_TEST_PASSED = Set.of("0", "success", "successful", "ok", "pass", "passed");
-    private static final Set<String> SELF_TEST_FAILED = Set.of("1", "fail", "failed", "failure", "error");
+    static final String XSENSE_SHADOW_KEY_DEVICE_SN = "deviceSN";
+    static final String XSENSE_SHADOW_KEY_STATE = "state";
+    private static final String XSENSE_SHADOW_KEY_REPORTED = "reported";
+    private static final String XSENSE_SHADOW_KEY_DEVS = "devs";
+    private static final String XSENSE_SHADOW_KEY_SELF_TEST = "selfTest";
+    private static final Set<String> XSENSE_SHADOW_SELF_TEST_PASSED = Set.of("0", "success", "successful", "ok", "pass",
+            "passed");
+    private static final Set<String> XSENSE_SHADOW_SELF_TEST_FAILED = Set.of("1", "fail", "failed", "failure", "error");
     // Newer detectors report one flag per possible fault instead of a result
-    private static final List<String> SELF_TEST_FAULT_KEYS = List.of("selfTestCoFault", "selfTestSmokeFault",
-            "selfTestLowPower", "selfTestLifeEnd");
+    private static final List<String> XSENSE_SHADOW_SELF_TEST_FAULT_KEYS = List.of("selfTestCoFault",
+            "selfTestSmokeFault", "selfTestLowPower", "selfTestLifeEnd");
+    private static final Set<String> XSENSE_SHADOW_FAULT_SET = Set.of("1", "true");
+    private static final Set<String> XSENSE_SHADOW_FAULT_CLEAR = Set.of("0", "false");
+    private static final String XSENSE_SHADOW_NO_TEXT = "";
 
     private static final Logger LOGGER = LoggerFactory.getLogger(XSenseStationShadow.class);
 
@@ -85,14 +92,14 @@ public class XSenseStationShadow {
             if (passed != null) {
                 results.merge(serial, passed, Boolean::logicalAnd);
             } else {
-                LOGGER.debug("Unknown self test report of {}: result {}, fields {}", serial, record.get(KEY_SELF_TEST),
-                        record.keySet());
+                LOGGER.debug("Unknown self test report of {}: result {}, fields {}", serial,
+                        record.get(XSENSE_SHADOW_KEY_SELF_TEST), record.keySet());
             }
         };
         forEachRecord(shadow, devices, consumer);
         // The report of a single sensor may also be located directly in the reported state
-        JsonObject reported = child(child(shadow, "state"), "reported");
-        if (reported != null && reported.get(KEY_DEVICE_SN) instanceof JsonPrimitive deviceSn) {
+        JsonObject reported = child(child(shadow, XSENSE_SHADOW_KEY_STATE), XSENSE_SHADOW_KEY_REPORTED);
+        if (reported != null && reported.get(XSENSE_SHADOW_KEY_DEVICE_SN) instanceof JsonPrimitive deviceSn) {
             String serial = serialByKey(devices).get(deviceSn.getAsString());
             if (serial != null) {
                 consumer.accept(serial, reported);
@@ -102,31 +109,32 @@ public class XSenseStationShadow {
     }
 
     private static @Nullable Boolean selfTestPassed(JsonObject record) {
-        String result = text(record, KEY_SELF_TEST);
-        if (SELF_TEST_FAILED.contains(result)) {
+        String result = text(record, XSENSE_SHADOW_KEY_SELF_TEST);
+        if (XSENSE_SHADOW_SELF_TEST_FAILED.contains(result)) {
             return false;
         }
-        List<String> faults = SELF_TEST_FAULT_KEYS.stream().filter(record::has).map(key -> text(record, key)).toList();
-        if (faults.stream().anyMatch(fault -> "1".equals(fault) || "true".equals(fault))) {
+        List<String> faults = XSENSE_SHADOW_SELF_TEST_FAULT_KEYS.stream().filter(record::has)
+                .map(key -> text(record, key)).toList();
+        if (faults.stream().anyMatch(XSENSE_SHADOW_FAULT_SET::contains)) {
             return false;
         }
-        if (result.isEmpty() ? faults.isEmpty() : !SELF_TEST_PASSED.contains(result)) {
+        if (result.isEmpty() ? faults.isEmpty() : !XSENSE_SHADOW_SELF_TEST_PASSED.contains(result)) {
             return null;
         }
-        return faults.stream().allMatch(fault -> "0".equals(fault) || "false".equals(fault)) ? true : null;
+        return faults.stream().allMatch(XSENSE_SHADOW_FAULT_CLEAR::contains) ? true : null;
     }
 
     private static String text(JsonObject record, String key) {
         return record.get(key) instanceof JsonPrimitive value ? value.getAsString().trim().toLowerCase(Locale.ROOT)
-                : "";
+                : XSENSE_SHADOW_NO_TEXT;
     }
 
     private static void forEachRecord(JsonObject shadow, Collection<Device> devices,
             BiConsumer<String, JsonObject> consumer) {
         Map<String, String> serialByKey = serialByKey(devices);
-        JsonObject reported = child(child(shadow, "state"), "reported");
+        JsonObject reported = child(child(shadow, XSENSE_SHADOW_KEY_STATE), XSENSE_SHADOW_KEY_REPORTED);
         collect(reported, serialByKey, consumer);
-        collect(child(reported, "devs"), serialByKey, consumer);
+        collect(child(reported, XSENSE_SHADOW_KEY_DEVS), serialByKey, consumer);
     }
 
     private static Map<String, String> serialByKey(Collection<Device> devices) {

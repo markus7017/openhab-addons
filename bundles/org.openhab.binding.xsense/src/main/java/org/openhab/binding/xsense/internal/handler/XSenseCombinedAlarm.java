@@ -32,7 +32,7 @@ class XSenseCombinedAlarm {
     // When the current cloud alarm was first seen, null after an all-clear of the cloud
     private @Nullable Long cloudAlarmSince;
 
-    private XSenseLocalState local = XSenseLocalState.UNKNOWN;
+    private XSenseLocalState local = XSenseLocalState.XSENSE_LOCAL_STATE_UNKNOWN;
     // The latest known local value, kept when it is no longer current
     private @Nullable Boolean lastLocalAlarm;
     private long lastLocalTime;

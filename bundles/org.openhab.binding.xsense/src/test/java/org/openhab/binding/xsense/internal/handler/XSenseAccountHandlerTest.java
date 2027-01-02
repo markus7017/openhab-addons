@@ -762,7 +762,7 @@ public class XSenseAccountHandlerTest {
         clearInvocations(sensor);
         accountHandler.dispose();
         verify(client).close();
-        verify(sensor).updateLocalState(XSenseLocalState.UNKNOWN);
+        verify(sensor).updateLocalState(XSenseLocalState.XSENSE_LOCAL_STATE_UNKNOWN);
         clearInvocations(sensor);
         stateChanged.run();
         verify(sensor, never()).updateLocalState(any());
@@ -804,7 +804,8 @@ public class XSenseAccountHandlerTest {
         accountHandler.updateLocalDetectors();
 
         assertEquals(List.of(), localClients);
-        verify(sensor, never()).updateLocalState(argThat(state -> !XSenseLocalState.UNKNOWN.equals(state)));
+        verify(sensor, never())
+                .updateLocalState(argThat(state -> !XSenseLocalState.XSENSE_LOCAL_STATE_UNKNOWN.equals(state)));
     }
 
     @Test
@@ -825,11 +826,11 @@ public class XSenseAccountHandlerTest {
         order.verify(localClients.get(1)).start();
         order.verify(localClients.get(1)).setDetectors(Set.of(new Detector("SN1", "D1", Kind.SMOKE)));
 
-        bindingConfig.mqtt = XSenseMqttConfiguration.DISABLED;
+        bindingConfig.mqtt = XSenseMqttConfiguration.XSENSE_MQTT_CONFIG_DISABLED;
         clearInvocations(sensor);
         restart.run();
         verify(localClients.get(1)).close();
-        verify(sensor).updateLocalState(XSenseLocalState.UNKNOWN);
+        verify(sensor).updateLocalState(XSenseLocalState.XSENSE_LOCAL_STATE_UNKNOWN);
 
         bindingConfig.mqtt = broker("third");
         accountHandler.dispose();
@@ -873,7 +874,7 @@ public class XSenseAccountHandlerTest {
                 XSenseLocalMqttClient createLocalClient(XSenseMqttConfiguration mqttConfig, boolean requestReports,
                         Runnable listener) {
                     XSenseLocalMqttClient client = mock(XSenseLocalMqttClient.class);
-                    when(client.getState(any())).thenReturn(XSenseLocalState.UNKNOWN);
+                    when(client.getState(any())).thenReturn(XSenseLocalState.XSENSE_LOCAL_STATE_UNKNOWN);
                     brokers.add(mqttConfig);
                     reportRequests.add(requestReports);
                     localListeners.add(listener);

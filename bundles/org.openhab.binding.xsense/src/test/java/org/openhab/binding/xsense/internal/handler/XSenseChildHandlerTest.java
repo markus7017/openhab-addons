@@ -130,10 +130,10 @@ public class XSenseChildHandlerTest {
 
         home.publishSelfTestResult("D1", true);
         home.publishSelfTestResult("D1", true);
-        verify(callback, times(2)).stateUpdated(result, new StringType(SELF_TEST_PASSED));
+        verify(callback, times(2)).stateUpdated(result, new StringType(XSENSE_SELF_TEST_PASSED));
 
         home.publishSelfTestResult("D1", false);
-        verify(callback).stateUpdated(result, new StringType(SELF_TEST_FAILED));
+        verify(callback).stateUpdated(result, new StringType(XSENSE_SELF_TEST_FAILED));
     }
 
     private void assertLastStatus(ThingStatus status, ThingStatusDetail detail) {
@@ -307,7 +307,7 @@ public class XSenseChildHandlerTest {
         handler.updateFromInventory(device, HOME_PATH);
         assertLastStatus(ThingStatus.OFFLINE, ThingStatusDetail.COMMUNICATION_ERROR);
 
-        handler.updateLocalState(XSenseLocalState.UNKNOWN);
+        handler.updateLocalState(XSenseLocalState.XSENSE_LOCAL_STATE_UNKNOWN);
         assertLastStatus(ThingStatus.ONLINE, ThingStatusDetail.NONE);
     }
 
@@ -350,7 +350,7 @@ public class XSenseChildHandlerTest {
 
     @Test
     public void unusedLocalMqttChangesNothing() {
-        sensorHandler().updateLocalState(XSenseLocalState.UNKNOWN);
+        sensorHandler().updateLocalState(XSenseLocalState.XSENSE_LOCAL_STATE_UNKNOWN);
 
         verify(callback, never()).stateUpdated(any(), any());
         verify(callback, never()).statusUpdated(any(), any());

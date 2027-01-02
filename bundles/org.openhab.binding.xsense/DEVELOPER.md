@@ -38,7 +38,7 @@ The MQTT transport does not tell retained messages from live ones, so the client
 A report counts as repeated if its status changed, if it arrives at least 60 seconds after the previous one, or if it arrives at least 3 seconds after the report request of the connection was confirmed.
 With `requestLocalReports` (default off) the client publishes `online` to `homeassistant/status` (QoS 1, not retained) whenever the transport reports the connection, which it does only after restoring all subscriptions.
 The broker sends the retained messages of a subscription before the PUBACK of the later request, but Paho delivers incoming messages and completed tokens on separate queues, so the PUBACK may overtake retained messages still queued.
-The client therefore records when the request completed and treats reports of those topics as live only after a grace period of 3 seconds (`REQUEST_GRACE_SEC`); a report the station repeats within it counts as retained.
+The client therefore records when the request completed and treats reports of those topics as live only after a grace period of 3 seconds (`XSENSE_MQTT_REQUEST_GRACE_SEC`); a report the station repeats within it counts as retained.
 Topics subscribed after the connect are excluded, because their retained message may arrive even later, and so are the topics of a base station that went offline during the connection.
 Whether the SBS50 reacts to the birth message is not verified; without a reaction the rules above apply unchanged.
 The fault states (`Fault`/`Normal`) follow the rules of the alarm (`Detected`/`Cleared`) and only feed `alarm#smokeFault`/`alarm#coFault`, the cloud does not provide them.
@@ -90,7 +90,7 @@ There is no synchronous confirmation, so channels are not updated optimistically
 - `XSenseDeviceState` decodes a record.
   Two records for the same sensor are merged, and the more critical value wins if they contradict each other.
 - The result is stored in `Device.state` and applied by `XSenseSensorHandler.updateFromInventory()`.
-  `LIVE_CHANNELS` in that class defines the channels per thing type.
+  `XSENSE_SENSOR_LIVE_CHANNELS` in that class defines the channels per thing type.
 - If the shadow can't be read, the inventory is still applied and only the sensor channels change to `UNDEF`.
 
 The combined smoke/CO detectors report a single alarm code, so there are no separate smoke and CO alarm channels.
@@ -117,7 +117,7 @@ Most new models are just a mapping addition:
    parameters, and register it in `XSenseHandlerFactory` and `XSenseBindingConstants`.
 1. Regenerate i18n: `mvn i18n:generate-default-translations`, then add any thing-status keys the
    handler references (see the existing `offline.*` keys).
-1. Live states need an entry in `LIVE_CHANNELS` of `XSenseSensorHandler`, muting needs one in `MUTE_DEFINITIONS` of `XSenseShadowRequests`.
+1. Live states need an entry in `XSENSE_SENSOR_LIVE_CHANNELS` of `XSenseSensorHandler`, muting needs one in `XSENSE_REQUEST_MUTE_DEFINITIONS` of `XSenseShadowRequests`.
 1. Add a DTO test with a real (or representative) JSON payload for the model.
 
 ## Adding a New Channel

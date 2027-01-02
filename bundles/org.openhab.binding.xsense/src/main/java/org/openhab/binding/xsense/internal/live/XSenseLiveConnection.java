@@ -75,15 +75,15 @@ public class XSenseLiveConnection {
     }
 
     // The user name the X-Sense app connects with, the password stays empty
-    private static final String USER_NAME = "?SDK=iOS&Version=2.26.5";
-    private static final int PORT = 443;
-    private static final int KEEP_ALIVE_SEC = 60;
-    private static final int MAX_PAYLOAD_BYTES = 64 * 1024;
-    private static final long RECONNECT_DELAY_MIN_SEC = 5;
-    private static final long RECONNECT_DELAY_MAX_SEC = 300;
+    private static final String XSENSE_LIVE_USER_NAME = "?SDK=iOS&Version=2.26.5";
+    private static final int XSENSE_LIVE_PORT = 443;
+    private static final int XSENSE_LIVE_KEEP_ALIVE_SEC = 60;
+    private static final int XSENSE_LIVE_MAX_PAYLOAD_BYTES = 64 * 1024;
+    private static final long XSENSE_LIVE_RECONNECT_DELAY_MIN_SEC = 5;
+    private static final long XSENSE_LIVE_RECONNECT_DELAY_MAX_SEC = 300;
     // AWS IoT accepts a connection and closes it again when a subscription isn't permitted, so only a connection that
     // lasted this long counts as successful
-    private static final long STABLE_CONNECTION_SEC = 60;
+    private static final long XSENSE_LIVE_STABLE_CONNECTION_SEC = 60;
 
     private final Logger logger = LoggerFactory.getLogger(XSenseLiveConnection.class);
     private final String host;
@@ -158,21 +158,21 @@ public class XSenseLiveConnection {
             Mqtt3AsyncClient newClient = createClient(transport);
             newClient.publishes(MqttGlobalPublishFilter.SUBSCRIBED, this::publishReceived);
             client = newClient;
-            newClient.connectWith().cleanSession(true).keepAlive(KEEP_ALIVE_SEC).send();
+            newClient.connectWith().cleanSession(true).keepAlive(XSENSE_LIVE_KEEP_ALIVE_SEC).send();
         }
     }
 
     Mqtt3AsyncClient createClient(MqttClientTransportConfig transport) {
-        Mqtt3SimpleAuth auth = Mqtt3SimpleAuth.builder().username(USER_NAME).build();
+        Mqtt3SimpleAuth auth = Mqtt3SimpleAuth.builder().username(XSENSE_LIVE_USER_NAME).build();
         return MqttClient.builder().useMqttVersion3().identifier(UUID.randomUUID().toString())
                 .transportConfig(transport).simpleAuth(auth).addConnectedListener(this::connected)
                 .addDisconnectedListener(this::disconnected).buildAsync();
     }
 
     MqttClientTransportConfig transportConfig() throws XSenseApiException {
-        MqttWebSocketConfig webSocket = MqttWebSocketConfig.builder().serverPath(XSenseApiClient.LIVE_PATH.substring(1))
-                .httpHeaders(headers.get()).build();
-        return MqttClientTransportConfig.builder().serverHost(host).serverPort(PORT).sslWithDefaultConfig()
+        MqttWebSocketConfig webSocket = MqttWebSocketConfig.builder()
+                .serverPath(XSenseApiClient.XSENSE_API_LIVE_PATH.substring(1)).httpHeaders(headers.get()).build();
+        return MqttClientTransportConfig.builder().serverHost(host).serverPort(XSENSE_LIVE_PORT).sslWithDefaultConfig()
                 .webSocketConfig(webSocket).build();
     }
 
@@ -214,7 +214,8 @@ public class XSenseLiveConnection {
             client = null;
             Long since = connectedSince;
             connectedSince = null;
-            if (since != null && System.nanoTime() - since >= TimeUnit.SECONDS.toNanos(STABLE_CONNECTION_SEC)) {
+            if (since != null
+                    && System.nanoTime() - since >= TimeUnit.SECONDS.toNanos(XSENSE_LIVE_STABLE_CONNECTION_SEC)) {
                 failures = 0;
             }
             scheduleRestart();
@@ -223,7 +224,8 @@ public class XSenseLiveConnection {
 
     // Called with lock held
     private void scheduleRestart() {
-        long delay = Math.min(RECONNECT_DELAY_MAX_SEC, RECONNECT_DELAY_MIN_SEC << Math.min(failures, 6));
+        long delay = Math.min(XSENSE_LIVE_RECONNECT_DELAY_MAX_SEC,
+                XSENSE_LIVE_RECONNECT_DELAY_MIN_SEC << Math.min(failures, 6));
         failures++;
         restartJob = scheduler.schedule(() -> {
             synchronized (lock) {
@@ -266,7 +268,7 @@ public class XSenseLiveConnection {
             return;
         }
         byte[] payload = publish.getPayloadAsBytes();
-        if (payload.length > MAX_PAYLOAD_BYTES) {
+        if (payload.length > XSENSE_LIVE_MAX_PAYLOAD_BYTES) {
             logger.debug("Live updates from {}: ignoring a message of {} bytes", host, payload.length);
             return;
         }
