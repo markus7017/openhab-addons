@@ -23,19 +23,27 @@ import org.eclipse.jdt.annotation.Nullable;
  * @param alarm whether the detector reports a smoke or CO alarm, depending on its kind
  * @param alarmTime when that report was received ({@link System#nanoTime()}), meaningless without a value
  * @param coPpm the carbon monoxide concentration in ppm, always null for a smoke detector
+ * @param fault whether the detector reports a fault of its smoke or CO sensor, depending on its kind
  *
  * @author Markus Michels - Initial contribution
  */
 @NonNullByDefault
 public record XSenseLocalState(@Nullable Boolean online, @Nullable Boolean alarm, long alarmTime,
-        @Nullable Double coPpm) {
+        @Nullable Double coPpm, @Nullable Boolean fault) {
 
-    public static final XSenseLocalState UNKNOWN = new XSenseLocalState(null, null, 0, null);
+    public static final XSenseLocalState UNKNOWN = new XSenseLocalState(null, null, 0, null, null);
 
     /**
-     * Creates the state without a CO level.
+     * Creates the state without a fault state.
+     */
+    public XSenseLocalState(@Nullable Boolean online, @Nullable Boolean alarm, long alarmTime, @Nullable Double coPpm) {
+        this(online, alarm, alarmTime, coPpm, null);
+    }
+
+    /**
+     * Creates the state without a CO level and a fault state.
      */
     public XSenseLocalState(@Nullable Boolean online, @Nullable Boolean alarm, long alarmTime) {
-        this(online, alarm, alarmTime, null);
+        this(online, alarm, alarmTime, null, null);
     }
 }

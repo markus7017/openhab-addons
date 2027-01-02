@@ -228,9 +228,9 @@ public class XSenseSensorHandlerTest {
         assertEquals(QuantityType.valueOf("4 ppm"), states.get(CHANNEL_CO_PPM));
 
         handler.bridgeStatusChanged(ThingStatusInfoBuilder.create(ThingStatus.OFFLINE).build());
-        assertLiveStates(
-                Map.of(CHANNEL_ALARM_CO, OnOffType.OFF, CHANNEL_CO_PPM, QuantityType.valueOf("4 ppm"), CHANNEL_BATTERY,
-                        UnDefType.UNDEF, CHANNEL_LOW_BATTERY, UnDefType.UNDEF, CHANNEL_SIGNAL, UnDefType.UNDEF));
+        assertLiveStates(Map.of(CHANNEL_ALARM_CO, OnOffType.OFF, CHANNEL_CO_PPM, QuantityType.valueOf("4 ppm"),
+                CHANNEL_CO_FAULT, UnDefType.UNDEF, CHANNEL_BATTERY, UnDefType.UNDEF, CHANNEL_LOW_BATTERY,
+                UnDefType.UNDEF, CHANNEL_SIGNAL, UnDefType.UNDEF));
 
         handler.updateLocalState(new XSenseLocalState(true, true, 2, 95.0));
         assertEquals(OnOffType.ON, states.get(CHANNEL_ALARM_CO));
@@ -239,6 +239,27 @@ public class XSenseSensorHandlerTest {
         handler.updateLocalState(XSenseLocalState.UNKNOWN);
         assertEquals(UnDefType.UNDEF, states.get(CHANNEL_ALARM_CO));
         assertEquals(UnDefType.UNDEF, states.get(CHANNEL_CO_PPM));
+    }
+
+    @Test
+    public void localFaultIsPublishedRegardlessOfTheCloud() {
+        XSenseSensorHandler smoke = handler(THING_TYPE_SMOKE);
+        smoke.updateFromInventory(device(QUIET), PATH);
+        assertNull(states.get(CHANNEL_SMOKE_FAULT), "only reported locally");
+
+        smoke.updateLocalState(new XSenseLocalState(true, false, 1, null, true));
+        assertEquals(OnOffType.ON, states.get(CHANNEL_SMOKE_FAULT));
+        smoke.bridgeStatusChanged(ThingStatusInfoBuilder.create(ThingStatus.OFFLINE).build());
+        assertEquals(OnOffType.ON, states.get(CHANNEL_SMOKE_FAULT));
+
+        smoke.updateLocalState(new XSenseLocalState(true, false, 1, null, false));
+        assertEquals(OnOffType.OFF, states.get(CHANNEL_SMOKE_FAULT));
+        smoke.updateLocalState(XSenseLocalState.UNKNOWN);
+        assertEquals(UnDefType.UNDEF, states.get(CHANNEL_SMOKE_FAULT));
+        assertNull(states.get(CHANNEL_CO_FAULT));
+
+        handler(THING_TYPE_CO).updateLocalState(new XSenseLocalState(true, false, 1, 0.0, true));
+        assertEquals(OnOffType.ON, states.get(CHANNEL_CO_FAULT));
     }
 
     @Test

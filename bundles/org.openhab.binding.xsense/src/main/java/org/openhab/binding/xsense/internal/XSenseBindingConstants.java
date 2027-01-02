@@ -131,6 +131,8 @@ public class XSenseBindingConstants {
     public static final String CHANNEL_ALARM = "alarm#alarm";
     public static final String CHANNEL_ALARM_SMOKE = "alarm#smoke";
     public static final String CHANNEL_ALARM_CO = "alarm#co";
+    public static final String CHANNEL_SMOKE_FAULT = "alarm#smokeFault";
+    public static final String CHANNEL_CO_FAULT = "alarm#coFault";
     public static final String CHANNEL_ALARM_HEAT = "alarm#heat";
     public static final String CHANNEL_ALARM_WATER = "alarm#water";
     public static final String CHANNEL_CO_PPM = "alarm#coPpm";

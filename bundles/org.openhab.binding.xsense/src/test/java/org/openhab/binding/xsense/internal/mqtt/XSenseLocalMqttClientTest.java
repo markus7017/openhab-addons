@@ -52,6 +52,7 @@ public class XSenseLocalMqttClientTest {
     private static final String NODE = "homeassistant/binary_sensor/SBS500A1B2C3D_00000003/SBS500A1B2C3D_00000003_";
     private static final String ONLINE_TOPIC = NODE + "online/state";
     private static final String ALARM_TOPIC = NODE + "smokealarm/state";
+    private static final String FAULT_TOPIC = NODE + "smokefault/state";
     private static final String AVAILABILITY_TOPIC = "xsense/sbs50/SBS500A1B2C3D/availability";
     private static final String CO_DETECTOR = "00000007";
     private static final String CO_NODE = "SBS500A1B2C3D_00000007";
@@ -59,6 +60,8 @@ public class XSenseLocalMqttClientTest {
             + "_online/state";
     private static final String CO_ALARM_TOPIC = "homeassistant/binary_sensor/" + CO_NODE + "/" + CO_NODE
             + "_coalarm/state";
+    private static final String CO_FAULT_TOPIC = "homeassistant/binary_sensor/" + CO_NODE + "/" + CO_NODE
+            + "_cofault/state";
     private static final String CO_PPM_TOPIC = "homeassistant/sensor/" + CO_NODE + "/" + CO_NODE + "_co_ppm/state";
 
     private static final XSenseLocalState ALARM = new XSenseLocalState(true, true, 0);
@@ -300,11 +303,13 @@ public class XSenseLocalMqttClientTest {
         verify(connection).subscribe(AVAILABILITY_TOPIC, client());
         verify(connection).subscribe(ONLINE_TOPIC, client());
         verify(connection).subscribe(ALARM_TOPIC, client());
+        verify(connection).subscribe(FAULT_TOPIC, client());
         verifyNoMoreInteractions(connection);
 
         client().setDetectors(detectors(STATION, "00000004"));
         verify(connection).unsubscribe(ONLINE_TOPIC, client());
         verify(connection).unsubscribe(ALARM_TOPIC, client());
+        verify(connection).unsubscribe(FAULT_TOPIC, client());
         verify(connection, never()).unsubscribe(AVAILABILITY_TOPIC, client());
 
         connectionState(MqttConnectionState.CONNECTED);
@@ -463,6 +468,7 @@ public class XSenseLocalMqttClientTest {
         verify(connection).subscribe(AVAILABILITY_TOPIC, client());
         verify(connection).subscribe(CO_ONLINE_TOPIC, client());
         verify(connection).subscribe(CO_ALARM_TOPIC, client());
+        verify(connection).subscribe(CO_FAULT_TOPIC, client());
         verify(connection).subscribe(CO_PPM_TOPIC, client());
         verifyNoMoreInteractions(connection);
     }
@@ -569,6 +575,85 @@ public class XSenseLocalMqttClientTest {
         receiveOnce("Online", "Cleared");
         receiveOnce("Online", "Cleared");
         assertEquals(XSenseLocalState.UNKNOWN, state());
+    }
+
+    private @Nullable Boolean fault() {
+        return client().getState(new Detector(STATION, DETECTOR, Kind.SMOKE)).fault();
+    }
+
+    @Test
+    public void smokeFaultIsReportedAndCleared() {
+        connectWithDetector();
+        receiveAll("Online", "Cleared");
+        assertNull(fault());
+
+        receiveStatus(FAULT_TOPIC, "Fault");
+        assertEquals(true, fault());
+        receiveStatus(FAULT_TOPIC, "Normal");
+        assertEquals(false, fault());
+    }
+
+    @Test
+    public void retainedFaultIsUsedButRetainedNormalIsNot() {
+        connectWithDetector();
+        receiveOnce("Online", "Cleared");
+        receiveStatus(FAULT_TOPIC, "Normal");
+        assertNull(fault());
+
+        connectionState(MqttConnectionState.DISCONNECTED);
+        connectionState(MqttConnectionState.CONNECTED);
+        receiveOnce("Online", "Cleared");
+        receiveStatus(FAULT_TOPIC, "Fault");
+        assertEquals(true, fault());
+    }
+
+    @Test
+    public void normalRequiresAConnectedDetectorAndStation() {
+        connectWithDetector();
+        receiveAll("Online", "Cleared");
+        receiveStatus(FAULT_TOPIC, "Fault");
+        receiveStatus(FAULT_TOPIC, "Normal");
+
+        receiveStatus(ONLINE_TOPIC, "Offline");
+        assertNull(fault());
+        receiveStatus(FAULT_TOPIC, "Fault");
+        assertEquals(true, fault(), "a fault is kept");
+
+        receive(AVAILABILITY_TOPIC, "offline");
+        assertNull(fault());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "", "Normal", "{\"status\":\"Detected\"}", "{\"status\":\"fault\"}", "{\"status\":1}" })
+    public void unusableFaultPayloadIsUnknown(String payload) {
+        connectWithDetector();
+        receiveAll("Online", "Cleared");
+        receiveStatus(FAULT_TOPIC, "Fault");
+
+        receive(FAULT_TOPIC, payload);
+        assertNull(fault());
+    }
+
+    @Test
+    public void faultExpires() {
+        connectWithDetector();
+        receiveAll("Online", "Cleared");
+        receiveStatus(FAULT_TOPIC, "Fault");
+
+        time.addAndGet(TimeUnit.MINUTES.toNanos(XSenseLocalMqttClient.REPORT_VALIDITY_MIN));
+        assertNull(fault());
+    }
+
+    @Test
+    public void coFaultIsReported() {
+        connectWithCoDetector();
+        receiveCo("Online", "Cleared", "0", true);
+        receiveStatus(CO_FAULT_TOPIC, "Fault");
+        receiveStatus(FAULT_TOPIC, "Normal");
+
+        XSenseLocalState state = client().getState(new Detector(STATION, CO_DETECTOR, Kind.CO));
+        assertEquals(new XSenseLocalState(true, false, 0, 0.0, true),
+                new XSenseLocalState(state.online(), state.alarm(), 0, state.coPpm(), state.fault()));
     }
 
     @Test

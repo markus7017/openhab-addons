@@ -28,6 +28,7 @@
 		<description>Alarm status of the detector.</description>
 		<channels>
 			<channel id="smoke" typeId="smoke-alarm"/>
+			<channel id="smokeFault" typeId="smoke-fault"/>
 		</channels>
 	</channel-group-type>
 
@@ -37,6 +38,7 @@
 		<channels>
 			<channel id="co" typeId="co-alarm"/>
 			<channel id="coPpm" typeId="co-ppm"/>
+			<channel id="coFault" typeId="co-fault"/>
 		</channels>
 	</channel-group-type>
 
@@ -214,6 +216,26 @@
 		<tags>
 			<point>Alarm</point>
 			<property>CO</property>
+		</tags>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="smoke-fault" advanced="true">
+		<item-type>Switch</item-type>
+		<label>Smoke Sensor Fault</label>
+		<description>Indicates whether the base station reports a fault of the smoke sensor through local MQTT.</description>
+		<tags>
+			<point>Alarm</point>
+		</tags>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="co-fault" advanced="true">
+		<item-type>Switch</item-type>
+		<label>CO Sensor Fault</label>
+		<description>Indicates whether the base station reports a fault of the carbon monoxide sensor through local MQTT.</description>
+		<tags>
+			<point>Alarm</point>
 		</tags>
 		<state readOnly="true"/>
 	</channel-type>

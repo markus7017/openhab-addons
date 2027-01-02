@@ -46,7 +46,8 @@ import com.google.gson.JsonPrimitive;
 
 /**
  * The {@link XSenseLocalMqttClient} receives the states an SBS50 base station publishes for Home Assistant on the MQTT
- * broker of the user: the alarm of smoke and CO detectors and the CO level of CO detectors. Only the topics of the
+ * broker of the user: the alarm and the fault state of smoke and CO detectors and the CO level of CO detectors. Only
+ * the topics of the
  * given detectors are subscribed, so messages of unknown devices are never received and the number of kept reports
  * is limited.
  * <p>
@@ -79,13 +80,15 @@ public class XSenseLocalMqttClient implements MqttMessageSubscriber, MqttConnect
      * The kind of detector, which decides on the subscribed topics.
      */
     public enum Kind {
-        SMOKE("smokealarm"),
-        CO("coalarm");
+        SMOKE("smokealarm", "smokefault"),
+        CO("coalarm", "cofault");
 
         private final String alarmEntity;
+        private final String faultEntity;
 
-        Kind(String alarmEntity) {
+        Kind(String alarmEntity, String faultEntity) {
             this.alarmEntity = alarmEntity;
+            this.faultEntity = faultEntity;
         }
     }
 
@@ -213,6 +216,7 @@ public class XSenseLocalMqttClient implements MqttMessageSubscriber, MqttConnect
                 topics.add(availabilityTopic(stationSn));
                 topics.add(onlineTopic(stationSn, deviceSn));
                 topics.add(alarmTopic(detector));
+                topics.add(faultTopic(detector));
                 if (detector.kind == Kind.CO) {
                     topics.add(coPpmTopic(stationSn, deviceSn));
                 }
@@ -253,7 +257,7 @@ public class XSenseLocalMqttClient implements MqttMessageSubscriber, MqttConnect
      * Returns the current state of a detector. A reported alarm is only dropped when the broker or the base station is
      * gone or the report expired. No alarm is only returned when the detector is known to be connected and the base
      * station has reported it during this connection, because a retained report may be from before an alarm. For the
-     * same reason the CO level is only returned from such a report.
+     * same reason the CO level is only returned from such a report. The fault state follows the rules of the alarm.
      */
     public XSenseLocalState getState(Detector detector) {
         String stationSn = detector.stationSn;
@@ -271,12 +275,16 @@ public class XSenseLocalMqttClient implements MqttMessageSubscriber, MqttConnect
             if (Boolean.FALSE.equals(alarm) && !Boolean.TRUE.equals(online)) {
                 alarm = null;
             }
+            Boolean fault = toBoolean(currentStatus(faultTopic(detector), "Normal"), "Fault", "Normal");
+            if (Boolean.FALSE.equals(fault) && !Boolean.TRUE.equals(online)) {
+                fault = null;
+            }
             Report alarmReport = reports.get(alarmTopic);
             Double coPpm = detector.kind == Kind.CO && Boolean.TRUE.equals(online)
                     ? toPpm(liveStatus(coPpmTopic(stationSn, deviceSn)))
                     : null;
             return new XSenseLocalState(online, alarm, alarm != null && alarmReport != null ? alarmReport.time : 0,
-                    coPpm);
+                    coPpm, fault);
         }
     }
 
@@ -427,6 +435,10 @@ public class XSenseLocalMqttClient implements MqttMessageSubscriber, MqttConnect
 
     private static String alarmTopic(Detector detector) {
         return detectorTopic(detector.stationSn, detector.deviceSn, detector.kind.alarmEntity);
+    }
+
+    private static String faultTopic(Detector detector) {
+        return detectorTopic(detector.stationSn, detector.deviceSn, detector.kind.faultEntity);
     }
 
     private static String coPpmTopic(String stationSn, String deviceSn) {

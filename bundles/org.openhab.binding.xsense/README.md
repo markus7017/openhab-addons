@@ -76,15 +76,19 @@ The cloud account is still required, because it provides the devices.
 
 Local values are received for all existing `smoke` and `co` things, even while the cloud is not reachable or if openHAB was started without it:
 
-| Thing type | Channel       | Topic                                                        | Payload                                           |
-|------------|---------------|--------------------------------------------------------------|---------------------------------------------------|
-| `smoke`    | `alarm#smoke` | `homeassistant/binary_sensor/<node>/<node>_smokealarm/state` | `{"status":"Detected"}` or `{"status":"Cleared"}` |
-| `co`       | `alarm#co`    | `homeassistant/binary_sensor/<node>/<node>_coalarm/state`    | `{"status":"Detected"}` or `{"status":"Cleared"}` |
-| `co`       | `alarm#coPpm` | `homeassistant/sensor/<node>/<node>_co_ppm/state`            | CO level in ppm, e.g. `0`                         |
-| both       | thing status  | `homeassistant/binary_sensor/<node>/<node>_online/state`     | `{"status":"Online"}` or `{"status":"Offline"}`   |
+| Thing type | Channel            | Topic                                                        | Payload                                           |
+|------------|--------------------|--------------------------------------------------------------|---------------------------------------------------|
+| `smoke`    | `alarm#smoke`      | `homeassistant/binary_sensor/<node>/<node>_smokealarm/state` | `{"status":"Detected"}` or `{"status":"Cleared"}` |
+| `co`       | `alarm#co`         | `homeassistant/binary_sensor/<node>/<node>_coalarm/state`    | `{"status":"Detected"}` or `{"status":"Cleared"}` |
+| `co`       | `alarm#coPpm`      | `homeassistant/sensor/<node>/<node>_co_ppm/state`            | CO level in ppm, e.g. `0`                         |
+| `smoke`    | `alarm#smokeFault` | `homeassistant/binary_sensor/<node>/<node>_smokefault/state` | `{"status":"Fault"}` or `{"status":"Normal"}`     |
+| `co`       | `alarm#coFault`    | `homeassistant/binary_sensor/<node>/<node>_cofault/state`    | `{"status":"Fault"}` or `{"status":"Normal"}`     |
+| both       | thing status       | `homeassistant/binary_sensor/<node>/<node>_online/state`     | `{"status":"Online"}` or `{"status":"Offline"}`   |
 
 `<node>` is `SBS50<station serial>_<detector serial>`.
-The fault states (`..._smokefault`, `..._cofault`) are not used, the binding has no fault channel.
+`alarm#smokeFault` and `alarm#coFault` are only available through Local MQTT (`UNDEF` or `NULL` without it).
+They follow the rules of the alarm channels below: a reported fault is used immediately, "Normal" only once the base station repeated it while the detector is connected, and the value is `UNDEF` if the local value is not current.
+Things created with an earlier version of the binding have to be created again to get these channels.
 The `smokeco` and all other thing types only use the cloud.
 Self test results are only reported through the cloud, the base station does not publish them locally.
 
@@ -239,6 +243,8 @@ These channels depend on the thing type, where "sensors with states" are `smoke`
 | `device#signal`          | sensors with states         | Number               | R          | RF signal strength between sensor and base station (0-3)                 |
 | `alarm#smoke`            | `smoke`                     | Switch               | R          | `ON` during a smoke alarm                                                |
 | `alarm#co`               | `co`                        | Switch               | R          | `ON` during a carbon monoxide alarm                                      |
+| `alarm#smokeFault`       | `smoke`                     | Switch               | R          | `ON` on a smoke sensor fault, see [Local MQTT](#local-mqtt)              |
+| `alarm#coFault`          | `co`                        | Switch               | R          | `ON` on a CO sensor fault, see [Local MQTT](#local-mqtt)                 |
 | `alarm#alarm`            | `smokeco`                   | Switch               | R          | `ON` during a smoke or CO alarm, the station does not report which one   |
 | `alarm#alarm`            | `listener`                  | Switch               | R          | `ON` while the listener hears the alarm sound of another detector        |
 | `alarm#alarm`            | `driveway`, `mailbox`       | Switch               | R          | `ON` while the driveway or mailbox alarm reports a detection             |
@@ -260,7 +266,7 @@ These channels depend on the thing type, where "sensors with states" are `smoke`
 ### Sensor States
 
 If there is no current report for a sensor, its `device`, `alarm` and `sensor` channels are `UNDEF` instead of keeping an outdated value.
-Only `alarm#smoke`, `alarm#co` and `alarm#coPpm` of `co` things keep showing the local value if [Local MQTT](#local-mqtt) provides one.
+Only `alarm#smoke`, `alarm#co`, `alarm#coPpm` of `co` things and the fault channels keep showing the local value if [Local MQTT](#local-mqtt) provides one.
 Rules should therefore handle `UNDEF`, and it is recommended to monitor the thing status as well:
 
 | Thing Status                    | Meaning                                                                   |
